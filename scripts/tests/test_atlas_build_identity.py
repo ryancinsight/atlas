@@ -1823,7 +1823,7 @@ class BuildIdentityTestCase(unittest.TestCase):
         self.assertTrue(any(deps.glob("libdep-variant*.rlib")))
         self.assertFalse(self.clean_log.exists())
 
-    def test_shared_records_reuse_the_stable_census_digest(self) -> None:
+    def test_shared_records_reuse_the_content_proved_census_digest(self) -> None:
         self.root.mkdir()
         recorded = self.artifact.parent / "libdep-0ecdeded.rlib"
         recorded.write_bytes(b"dependency")
