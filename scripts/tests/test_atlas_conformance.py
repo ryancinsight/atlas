@@ -2405,6 +2405,37 @@ class DetectorPrecisionTests(unittest.TestCase):
         self.assertEqual(len(conformance.PRINT_DBG.findall(production)), 1)
 
 
+class ManifestBodyTests(unittest.TestCase):
+    def test_wrapped_and_single_line_imports_have_the_same_body_count(self):
+        imports = [
+            "pub use family::{self, nested::{One as First, Two}, *};",
+            "pub(in crate::scope) use family::{\n self, /* ; */ nested::{\n"
+            " One as First, // ;\n Two,\n }, r#type, *\n};",
+            "use\n    ::family::Type as Alias;",
+            "pub(crate) use ::{family::{self, r#type as Alias, *}, other::Item};",
+        ]
+        for size in (19, 20, 21):
+            implementation = "\n".join(f"fn run_{i}() {{}}" for i in range(size))
+            for item in imports:
+                with self.subTest(item=item, size=size):
+                    self.assertEqual(conformance.manifest_body_lines(item + "\n" + implementation), size)
+
+    def test_comments_and_literals_cannot_start_or_terminate_an_import(self):
+        source = '/* use phantom::{ */\nfn live() {}\nconst R: &str = r#"\nuse fake::{\nToken,\n};\n"#;'
+        self.assertEqual(conformance.manifest_body_lines(source), 6)
+
+    def test_incomplete_import_cannot_consume_a_real_declaration(self):
+        functions = "\n".join(f"fn run_{i}() {{}}" for i in range(20))
+        for opening in ("use family::{", "use family::Item", "use family::{} as"):
+            with self.subTest(opening=opening):
+                source = opening + "\nstruct Hidden {};\n" + functions
+                self.assertGreaterEqual(conformance.manifest_body_lines(source), 21)
+
+    def test_code_on_both_sides_of_a_wrapped_use_keeps_both_lines(self):
+        source = "fn first() {} use family::{\n    Type,\n}; fn second() {}"
+        self.assertEqual(conformance.manifest_body_lines(source), 2)
+
+
 class MaterializedMemberTests(unittest.TestCase):
     """Member scans always read an immutable snapshot of the recorded gitlink."""
 
