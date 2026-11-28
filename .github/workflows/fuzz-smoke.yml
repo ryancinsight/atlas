@@ -1,0 +1,49 @@
+name: Fuzz workspace smoke test
+
+on:
+  workflow_call:
+
+permissions:
+  contents: read
+
+jobs:
+  fuzz:
+    name: Linux AddressSanitizer
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    env:
+      FUZZ_TARGET: x86_64-unknown-linux-gnu
+      RUSTUP_TOOLCHAIN: nightly-2026-08-01
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@4cda84d5c5c54efe2404f9d843567869ab1699d4
+        with:
+          toolchain: ${{ env.RUSTUP_TOOLCHAIN }}
+          targets: ${{ env.FUZZ_TARGET }}
+      - uses: taiki-e/install-action@a6b2e2dcd845ddd7f509ce4f3ed3d922b80cc5d9 # v2.84.0
+        with:
+          tool: cargo-fuzz@0.13.2
+          checksum: true
+      - uses: Swatinem/rust-cache@23869a5bd66c73db3c0ac40331f3206eb23791dc # v2.9.1
+        with:
+          workspaces: fuzz
+          key: fuzz-gnu
+      - name: Exercise each locked fuzz target
+        working-directory: fuzz
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo metadata --locked --format-version 1 >/dev/null
+          targets="$(cargo fuzz list)"
+          if [[ -z "${targets//[[:space:]]/}" ]]; then
+            echo "The fuzz workspace declares no targets" >&2
+            exit 1
+          fi
+          cargo fuzz build --target "$FUZZ_TARGET" --sanitizer address
+          while IFS= read -r target; do
+            cargo fuzz run --target "$FUZZ_TARGET" --sanitizer address "$target" -- -runs=100
+          done <<< "$targets"
+          # cargo-fuzz does not expose Cargo's --locked option.
+          git diff --exit-code HEAD -- Cargo.lock
