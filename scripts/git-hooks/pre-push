@@ -693,12 +693,14 @@ if [ -z "$python_bin" ]; then
   done
 fi
 
-# export_revision <sha> <dir>: <dir> becomes a checkout of <sha> in a
-# repository of its own that borrows this member's object store, so the
-# identity checker reads the pushed commit as its `HEAD`.
+# export_repository_revision <repository> <sha> <dir>: <dir> becomes a
+# checkout of <sha> in a repository of its own that borrows the source
+# repository's object store, so identity checks read that commit as `HEAD`.
+# export_revision retains the current member shorthand used by the main gate.
 #
-# The files are written by `read-tree -u` run in the member itself, against
-# the export's index and work tree: the member is where a partial clone's
+# The files are written by `read-tree -u` run in the source repository,
+# against the export's index and work tree: that repository is where a
+# partial clone's
 # promisor remote lives, so blobs it never fetched are fetched on demand (the
 # export repository alone refused every tree with such a blob: 13 of 28
 # members are `blob:none`). `core.longpaths` lets a deep path exceed 260
@@ -710,27 +712,36 @@ fi
 # and cargo's fingerprints stay fresh; files the tree does not track are
 # removed. The index carries stat data, so the identity checker's
 # `git diff HEAD` compares stats instead of re-hashing the tree. Automatic
-# gc and maintenance are off for the member-side read and the fetches it
-# starts: a push must not repack the member it reads (moirai's auto-gc
-# fails on a foreign ref), and the export reads the member's objects.
-export_revision() (
-  local sha="$1" directory="$2"
+# gc and maintenance are off for the source-side read and the fetches it
+# starts: a push must not repack a repository it reads (moirai's auto-gc
+# fails on a foreign ref), and the export reads that repository's objects.
+export_repository_revision() (
+  local repository="$1" sha="$2" directory="$3"
+  local repository_git_dir repository_store
   unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_PREFIX GIT_COMMON_DIR
+  repository_git_dir="$(outside_checkout git -C "$repository" rev-parse --absolute-git-dir)" \
+    || return 1
+  repository_store="$(outside_checkout git -C "$repository" rev-parse --path-format=absolute --git-common-dir)" \
+    || return 1
   # `git init` creates the directory: the lock export runs before a PATH
   # without an interpreter is refused, and such a PATH need not carry mkdir.
   if [ ! -d "$directory/.git" ]; then
     git init -q "$directory" || return 1
   fi
-  printf '%s\n' "$repo_store/objects" > "$directory/.git/objects/info/alternates" \
+  printf '%s\n' "$repository_store/objects" > "$directory/.git/objects/info/alternates" \
     && git -C "$directory" config core.longpaths true \
     && git -C "$directory" config gc.auto 0 \
     && git -C "$directory" config maintenance.auto false \
-    && GIT_DIR="$repo_git_dir" GIT_WORK_TREE="$directory" GIT_INDEX_FILE="$directory/.git/index" GIT_NO_REPLACE_OBJECTS=1 \
+    && GIT_DIR="$repository_git_dir" GIT_WORK_TREE="$directory" GIT_INDEX_FILE="$directory/.git/index" GIT_NO_REPLACE_OBJECTS=1 \
       git -c core.longpaths=true -c core.sparseCheckout=false -c gc.auto=0 -c maintenance.auto=false \
         read-tree -u --reset "$sha" \
     && git -C "$directory" update-ref HEAD "$sha" \
     && git -C "$directory" clean -ffdxq
 )
+
+export_revision() {
+  export_repository_revision "$repo_root" "$1" "$2"
+}
 
 # Exports a killed push left behind (ritk's reached 1.5 GB each). A directory
 # naming its owner (`.pre-push-owner`) goes only once that pid is gone. One
