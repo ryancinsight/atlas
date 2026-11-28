@@ -4732,9 +4732,9 @@ class ExportSourceTestCase(unittest.TestCase):
     @staticmethod
     def _export_function() -> str:
         source = SCRIPT.read_text(encoding="utf-8")
-        start = source.index("export_revision() (")
-        end = source.index("\n)\n\n# Exports a killed push", start) + 2
-        return source[start:end]
+        start = source.index("export_repository_revision() (")
+        end = source.index("\n}\n\n# Exports a killed push", start) + 2
+        return "outside_checkout() { env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_PREFIX -u GIT_COMMON_DIR \"$@\"; }\n" + source[start:end]
 
     def _run_export(
         self,
@@ -4743,22 +4743,23 @@ class ExportSourceTestCase(unittest.TestCase):
         revision: str,
         destination: pathlib.Path,
         declaration: str,
+        entry: str = "repository",
     ) -> subprocess.CompletedProcess:
         before = destination.parent / f"{destination.name}-{declaration}-before"
         after = destination.parent / f"{destination.name}-{declaration}-after"
         script = self._export_function() + r'''
-repo_git_dir="$1"
-repo_store="$2"
-revision="$3"
-destination="$4"
-declaration="$5"
-before="$6"
-after="$7"
-outer_git_dir="$8"
-outer_work_tree="$9"
-outer_index="${10}"
-outer_prefix="${11}"
-outer_common_dir="${12}"
+source="$1"
+revision="$2"
+destination="$3"
+declaration="$4"
+before="$5"
+after="$6"
+outer_git_dir="$7"
+outer_work_tree="$8"
+outer_index="$9"
+outer_prefix="${10}"
+outer_common_dir="${11}"
+entry="${12}"
 case "$declaration" in
   absent)
     unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_PREFIX GIT_COMMON_DIR
@@ -4780,7 +4781,11 @@ case "$declaration" in
   *) exit 97 ;;
 esac
 { declare -p GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_PREFIX GIT_COMMON_DIR 2>/dev/null || true; } > "$before"
-export_revision "$revision" "$destination"
+case "$entry" in
+  repository) export_repository_revision "$source" "$revision" "$destination" ;;
+  member) repo_root="$source"; export_revision "$revision" "$destination" ;;
+  *) exit 98 ;;
+esac
 status=$?
 { declare -p GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_PREFIX GIT_COMMON_DIR 2>/dev/null || true; } > "$after"
 exit "$status"
@@ -4788,8 +4793,7 @@ exit "$status"
         return subprocess.run(
             [
                 "bash", "-c", script, "export-boundary",
-                _git(source, "rev-parse", "--absolute-git-dir"),
-                _git(source, "rev-parse", "--path-format=absolute", "--git-common-dir"),
+                str(source),
                 revision,
                 str(destination),
                 declaration,
@@ -4800,6 +4804,7 @@ exit "$status"
                 str(outer / ".git" / "index"),
                 "outer-prefix/",
                 _git(outer, "rev-parse", "--path-format=absolute", "--git-common-dir"),
+                entry,
             ],
             capture_output=True,
         )
@@ -4828,11 +4833,9 @@ exit "$status"
         return subprocess.run(
             [
                 "bash", "-c",
-                'repo_git_dir="$1"; repo_store="$2"; gate_sha="$3"; '
-                'gate_export="$4"; shift 4; ' + script,
+                'repo_root="$1"; gate_sha="$2"; gate_export="$3"; shift 3; ' + script,
                 "gate-export",
-                _git(source, "rev-parse", "--absolute-git-dir"),
-                _git(source, "rev-parse", "--path-format=absolute", "--git-common-dir"),
+                str(source),
                 revision,
                 str(destination),
             ],
@@ -5013,6 +5016,18 @@ exit "$status"
             self.assertEqual(_git(reused, "write-tree"), source_tree)
             self.assertEqual((reused / "value.txt").read_bytes(), b"source-content")
             self.assertFalse(untracked.exists())
+
+            shorthand = base / "export-member"
+            member = self._run_export(
+                source, outer, source_head, shorthand, "exported", "member"
+            )
+            self.assertEqual(
+                member.returncode,
+                0,
+                member.stderr.decode("utf-8", errors="replace"),
+            )
+            self.assertEqual(_git(shorthand, "rev-parse", "HEAD"), source_head)
+            self.assertEqual((shorthand / "value.txt").read_bytes(), b"source-content")
 
             for repository, state in repository_states.items():
                 self.assertEqual(
