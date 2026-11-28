@@ -1823,6 +1823,62 @@ class BuildIdentityTestCase(unittest.TestCase):
         self.assertTrue(any(deps.glob("libdep-variant*.rlib")))
         self.assertFalse(self.clean_log.exists())
 
+    def test_shared_records_reuse_the_stable_census_digest(self) -> None:
+        init_repo(self.root, "fn main() {}\n")
+        recorded = self.artifact.parent / "libdep-0ecdeded.rlib"
+        recorded.write_bytes(b"dependency")
+        snapshot = {
+            "root": "demo",
+            "packages": path_records("demo", "dep"),
+            "edges": [],
+            "clean_packages": ["demo", "dep"],
+            "digest": "dependency-digest",
+        }
+        owners = {"demo": frozenset({"demo"}), "dep": frozenset({"dep"})}
+
+        def build() -> tuple[identity.BuildResult, ...]:
+            with (
+                patch.object(
+                    identity,
+                    "_dependency_data",
+                    return_value={"demo": snapshot, "dep": snapshot},
+                ),
+                patch.object(artifacts, "_workspace_artifact_owners", return_value=owners),
+                patch.object(build_inputs, "toolchain_identity", return_value="rustc-test"),
+                patch.dict(
+                    os.environ,
+                    {
+                        "ARTIFACT": str(self.artifact),
+                        "SOURCE_TOKEN": "first",
+                        "CLEAN_LOG": str(self.clean_log),
+                    },
+                ),
+            ):
+                return identity.run_build(
+                    self.root,
+                    self.root / "Cargo.toml",
+                    ("demo", "dep"),
+                    self.target,
+                    [sys.executable, str(self.build_script)],
+                    artifact_paths=(),
+                    clean_command=[sys.executable, str(self.clean_script)],
+                    lease_wait_seconds=3,
+                )
+
+        self.assertEqual([result.status for result in build()], ["rebuilt", "rebuilt"])
+        settled: list[Path] = []
+        settle = artifacts.settled_digest
+
+        def record_settlement(path: Path, deadline_ns: int) -> str | None:
+            settled.append(path)
+            return settle(path, deadline_ns)
+
+        with patch.object(artifacts, "settled_digest", side_effect=record_settlement):
+            results = build()
+
+        self.assertEqual([result.status for result in results], ["reused", "reused"])
+        self.assertNotIn(recorded.resolve(), settled)
+
     @unittest.skipUnless(os.name == "nt", "only Windows refuses reads during a rewrite")
     def rewritten_during_the_rehash(self, script: str, *arguments: str) -> dict[str, str]:
         """Record `dep` while a peer rewrites its named file; return the recorded digests."""

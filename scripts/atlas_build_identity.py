@@ -850,6 +850,12 @@ def _run_build(
                     if state.matched
                 },
             )
+            # Discovery already proved these bytes stable across two complete
+            # censuses. Shared records can name the same files, so carry those
+            # digests into their per-file settlement instead of hashing the
+            # stable closure a third time.
+            for artifact in discovered.values():
+                settled.update(artifact["files"])
         prepared = []
         for package in packages:
             dependencies, spec = inputs[package]
