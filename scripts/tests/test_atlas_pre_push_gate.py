@@ -6061,6 +6061,142 @@ class CastGateTestCase(unittest.TestCase):
             self.assertIn("cargo metadata fails for Cargo.toml at the pushed base", stderr)
             self.assertFalse(cast_log.exists() and cast_log.read_text(encoding="utf-8").strip())
 
+    def _member_with_historical_path_dependency(
+        self, temp: str, provide_sibling: bool
+    ) -> tuple[GateFixture, str, str, str, pathlib.Path]:
+        fixture, _, _ = self._member(temp, 0)
+        stack = pathlib.Path(temp)
+        root = fixture.root
+        _git(root, "checkout", "-q", "main")
+        manifest = root / "contracts" / "atlas-device" / "Cargo.toml"
+        _write(
+            manifest,
+            '[package]\nname = "member-contract"\nversion = "0.1.0"\n'
+            'edition = "2024"\n\n[workspace]\n\n[dependencies]\n'
+            'sibling-core = { path = "../../../sibling/crates/sibling-core" }\n',
+        )
+        _write(manifest.parent / "src" / "lib.rs", "pub fn contract() {}\n")
+        _write(manifest.parent / "Cargo.lock", "# historical lock\nversion = 4\n")
+        base = _commit_all(root, "path base")
+        _git(root, "branch", "-f", "feat", base)
+        _git(root, "checkout", "-q", "feat")
+        _write(
+            manifest,
+            '[package]\nname = "member-contract"\nversion = "0.1.0"\n'
+            'edition = "2024"\n\n[workspace]\n\n[dependencies]\n'
+            'sibling-core = { git = "https://example.invalid/sibling" }\n',
+        )
+        _git(root, "commit", "-q", "-am", "git source")
+        tip = _git(root, "rev-parse", "HEAD")
+        _git(root, "checkout", "-q", "-B", "lock-only", base)
+        _write(manifest.parent / "Cargo.lock", "# repaired lock\nversion = 4\n")
+        lock_tip = _commit_all(root, "repair lock")
+        sibling = stack / "repos" / "sibling"
+        sibling_revision = ""
+        if provide_sibling:
+            _git_init_repo(sibling)
+            _write(
+                sibling / "crates" / "sibling-core" / "Cargo.toml",
+                '[package]\nname = "sibling-core"\nversion = "0.1.0"\nedition = "2024"\n',
+            )
+            _write(
+                sibling / "crates" / "sibling-core" / "src" / "lib.rs",
+                "pub fn f() {}\n",
+            )
+            _write(sibling / "PINNED", "pinned\n")
+            sibling_revision = _commit_all(sibling, "sibling")
+        _register_stack(stack)
+        _git(
+            stack, "update-index", "--add", "--cacheinfo",
+            f"160000,{base},repos/member",
+        )
+        if provide_sibling:
+            _git(
+                stack, "update-index", "--add", "--cacheinfo",
+                f"160000,{sibling_revision},repos/sibling",
+            )
+        _git(stack, "add", ".gitmodules")
+        _git(stack, "commit", "-q", "-m", "historical stack")
+        if provide_sibling:
+            _write(sibling / "PINNED", "newer\n")
+            _git(sibling, "commit", "-q", "-am", "newer sibling")
+            newer_revision = _git(sibling, "rev-parse", "HEAD")
+            _git(
+                stack, "update-index", "--cacheinfo",
+                f"160000,{newer_revision},repos/sibling",
+            )
+            _git(stack, "commit", "-q", "-m", "newer sibling stack")
+        _git(
+            stack,
+            "update-ref",
+            "refs/remotes/origin/main",
+            _git(stack, "rev-parse", "HEAD"),
+        )
+        cargo = fixture.bin / "cargo"
+        source = cargo.read_text(encoding="utf-8")
+        probe = (
+            '  case "$*" in *contracts/atlas-device/Cargo.toml*)\n'
+            '    if grep -q \'path = \' "$here/Cargo.toml"; then\n'
+            '      marker="$here/../../../sibling/PINNED"\n'
+            '      [ -f "$marker" ] || { echo "missing historical sibling" >&2; exit 1; }\n'
+            '      cat "$marker" > "$FIXTURE_ROOT/historical-sibling.log"\n'
+            '      grep -qx pinned "$marker" || { echo "wrong sibling revision" >&2; exit 1; }\n'
+            '    fi\n'
+            '    grep -q stale "$here/contracts/atlas-device/Cargo.lock" && exit 89\n'
+            '    printf \'{"packages":[{"name":"member-contract"}]}\\n\'\n'
+            '    exit 0 ;;\n'
+            '  esac\n'
+        )
+        _write(
+            cargo,
+            source.replace(
+                'if [ "$1" = "metadata" ]; then\n',
+                'if [ "$1" = "metadata" ]; then\n' + probe,
+                1,
+            ),
+            executable=True,
+        )
+        return fixture, base, tip, lock_tip, sibling
+
+    def test_historical_sibling_gitlink_supplies_base_and_lock_tip(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="atlas-gate-") as temp:
+            fixture, base, tip, lock_tip, sibling = (
+                self._member_with_historical_path_dependency(temp, provide_sibling=True)
+            )
+            _write(sibling / "PINNED", "dirty\n")
+            code, stderr = fixture.run_hook(
+                f"refs/heads/feat {tip} refs/heads/feat {base}\n"
+                f"refs/heads/lock-only {lock_tip} refs/heads/lock-only {base}\n"
+            )
+            self.assertEqual(code, 0, stderr)
+            self.assertEqual(
+                (fixture.root / "historical-sibling.log").read_text(encoding="utf-8"),
+                "pinned\n",
+            )
+            root = fixture.root
+            _git(root, "checkout", "-q", "-B", "stale-lock", base)
+            lock = root / "contracts" / "atlas-device" / "Cargo.lock"
+            _write(lock, "# stale lock\n")
+            _git(root, "add", str(lock.relative_to(root)))
+            _git(root, "commit", "-m", "stale lock")
+            stale_tip = _git(root, "rev-parse", "HEAD")
+            code, stderr = fixture.run_hook(
+                f"refs/heads/stale-lock {stale_tip} refs/heads/stale-lock {base}\n"
+            )
+            self.assertEqual(code, 1, stderr)
+            self.assertIn("resolve under --locked", stderr)
+
+    def test_an_unregistered_historical_sibling_refuses(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="atlas-gate-") as temp:
+            fixture, base, tip, _, _ = self._member_with_historical_path_dependency(
+                temp, provide_sibling=False
+            )
+            code, stderr = fixture.run_hook(
+                f"refs/heads/feat {tip} refs/heads/feat {base}\n"
+            )
+            self.assertEqual(code, 1, stderr)
+            self.assertIn("does not provide registered sibling repos/sibling", stderr)
+
     def test_a_failed_base_leaves_only_its_own_packages_to_their_rows(self) -> None:
         with tempfile.TemporaryDirectory(prefix="atlas-gate-") as temp:
             code, stderr, cast_log = self._push_fuzz_change(
