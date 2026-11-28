@@ -10,6 +10,8 @@ jobs:
   fuzz:
     name: Linux AddressSanitizer
     runs-on: ubuntu-latest
+    # Gaia's cold GNU AddressSanitizer build exercised OBJ, STL and PLY.
+    # bound: 127 s (run 46176706846) -> 20 min = 9.448x
     timeout-minutes: 20
     env:
       FUZZ_TARGET: x86_64-unknown-linux-gnu
