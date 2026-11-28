@@ -201,21 +201,40 @@ def _optional_diagnostic(path: Path, target_dir: Path) -> bool:
     return ".fingerprint" in parts and len(parts) == parts.index(".fingerprint") + 3 and path.name.startswith("output-")
 
 
-def recorded_artifact_identity(target_dir: Path, relative_paths: Iterable[str]) -> dict[str, object]:
-    """Hash exactly the named artifacts, without discovering others.
-
-    A shared reader compares a dependency against the files its record
-    names: a variant another reader's build writes beside them is not part
-    of that comparison, so it cannot tear it. A missing or unreadable file
-    raises.
-    """
+def _recorded_artifact_paths(
+    target_dir: Path,
+    relative_paths: Iterable[str],
+) -> Iterable[tuple[str, Path]]:
+    """Yield validated recorded paths inside the shared target."""
     target_dir = _canonical(target_dir)
-    files = {}
     for relative in sorted(set(relative_paths)):
         path = target_dir / relative
         if not _is_within(_canonical(path), target_dir):
             raise BuildIdentityError(f"artifact is outside the shared target: {path}")
-        files[relative] = _file_digest(path)
+        yield relative, path
+
+
+def recorded_artifact_identity(target_dir: Path, relative_paths: Iterable[str]) -> dict[str, object]:
+    """Hash exactly the named artifacts, refusing a missing or unreadable file."""
+    files = {
+        relative: _file_digest(path)
+        for relative, path in _recorded_artifact_paths(target_dir, relative_paths)
+    }
+    return {"files": files, "digest": artifact_digest(files)}
+
+
+def available_recorded_artifact_identity(
+    target_dir: Path, relative_paths: Iterable[str]
+) -> dict[str, object]:
+    """Hash each named artifact still present, refusing every other read error."""
+    files = {}
+    for relative, path in _recorded_artifact_paths(target_dir, relative_paths):
+        try:
+            files[relative] = _file_digest(path)
+        except BuildIdentityError as error:
+            if isinstance(error.__cause__, FileNotFoundError):
+                continue
+            raise
     return {"files": files, "digest": artifact_digest(files)}
 
 
@@ -226,14 +245,22 @@ def changed_packages(
     metadata_cwd: Path | None,
     packages: Sequence[str],
     owners: dict[str, frozenset[str]] | None = None,
+    *,
+    include_missing: bool = True,
 ) -> set[str] | None:
     """The packages owning the artifact files whose digests changed.
 
-    None when a changed file cannot be attributed to exactly one of
-    `packages`; the caller then cleans them all. `owners` is the workspace's
-    artifact stems when the caller has read them already (`artifact_owners`).
+    Missing recorded files count by default; `include_missing=False` limits
+    the result to files still present with changed bytes. None means a changed
+    file cannot be attributed to exactly one of `packages`; the caller then
+    cleans them all. `owners` is the workspace's artifact stems when the
+    caller has read them already (`artifact_owners`).
     """
-    changed = [relative for relative, digest in recorded.items() if current.get(relative) != digest]
+    changed = [
+        relative
+        for relative, digest in recorded.items()
+        if (include_missing or relative in current) and current.get(relative) != digest
+    ]
     if owners is None:
         owners = _workspace_artifact_owners(manifest, metadata_cwd)
     owners = {name: stems for name, stems in owners.items() if name in packages}
@@ -244,6 +271,32 @@ def changed_packages(
             return None
         names.add(owner)
     return names
+
+
+def missing_only_packages(
+    recorded: dict[str, str],
+    current: dict[str, str],
+    manifest: Path,
+    metadata_cwd: Path | None,
+    packages: Sequence[str],
+    owners: dict[str, frozenset[str]] | None = None,
+) -> set[str] | None:
+    """Owners whose recorded files are absent but whose remaining bytes match."""
+    every = changed_packages(
+        recorded, current, manifest, metadata_cwd, packages, owners
+    )
+    changed = changed_packages(
+        recorded,
+        current,
+        manifest,
+        metadata_cwd,
+        packages,
+        owners,
+        include_missing=False,
+    )
+    if every is None or changed is None:
+        return None
+    return every - changed
 
 
 def _listed_units(paths: set[Path], target_dir: Path, names: Iterable[str] | None) -> set[Path]:

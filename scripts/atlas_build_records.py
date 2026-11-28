@@ -9,7 +9,7 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Sequence
 
-from atlas_build_artifacts import UNVERIFIED, recorded_artifact_identity
+from atlas_build_artifacts import UNVERIFIED, available_recorded_artifact_identity
 from atlas_build_lease import BuildIdentityError
 from atlas_build_lock import SHARING_RETRY_ATTEMPTS, retry_sharing_violation
 from atlas_build_source import SourceIdentity, _sha256_bytes
@@ -324,7 +324,7 @@ def _recorded_artifact(
     }:
         return None
     try:
-        return recorded_artifact_identity(target_dir, names)
+        return available_recorded_artifact_identity(target_dir, names)
     except BuildIdentityError:
         return None
 

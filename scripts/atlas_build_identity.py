@@ -16,10 +16,11 @@ from typing import Sequence
 
 from atlas_build_artifacts import (
     ARTIFACT_CENSUS_SECONDS,
-    changed_packages,
     artifact_identities,
     artifact_identity,
     artifact_owners,
+    changed_packages,
+    missing_only_packages,
     prune_plan,
     prune_units,
     recorded_artifact_identity,
@@ -576,6 +577,7 @@ def _run_build(
         prune_paths: list[Path] = []
         marked: frozenset[str] = frozenset()
         custom_clean = False
+        rebuild_without_clean: frozenset[str] = frozenset()
         if any(stale.values()):
             # A stamp naming other content vetoes a resume; the building
             # sentinel does not. The writer mark's run identity digests the
@@ -614,7 +616,51 @@ def _run_build(
                     owned[package] = own
                     resumed |= own & marked
                     targets |= own - marked
-                rebuilt = targets
+                missing_only: dict[str, frozenset[str]] = {}
+                for package, state in states.items():
+                    dependencies, spec = inputs[package]
+                    reasons = (
+                        _record_mismatch_reasons(
+                            state.existing, spec, dependencies, state.current, state.inputs
+                        )
+                        if state.existing is not None
+                        else ()
+                    )
+                    if (
+                        not stale[package]
+                        or siblings[package] is not None
+                        or reasons != ("artifact",)
+                        or state.current is None
+                    ):
+                        missing_only[package] = frozenset()
+                        continue
+                    scope = tuple(
+                        sorted({*_path_packages(dependencies), spec.package})
+                    )
+                    missing = missing_only_packages(
+                        state.existing["artifact"]["files"],
+                        state.current["files"],
+                        manifest,
+                        execution_root,
+                        scope,
+                        workspace_owners(),
+                    )
+                    missing_only[package] = (
+                        frozenset(missing) if missing is not None else frozenset()
+                    )
+                must_clean = frozenset().union(
+                    *(
+                        asked[package] - missing_only[package]
+                        for package in packages
+                        if stale[package]
+                    ),
+                    frozenset(),
+                )
+                rebuild_without_clean = (
+                    frozenset().union(*missing_only.values(), frozenset()) - must_clean
+                )
+                targets -= rebuild_without_clean
+                rebuilt = targets | rebuild_without_clean
         # A package whose record fails only in the bytes of some listed
         # artifacts, or for which a sibling stands in, loses the units no
         # record vouches for in place of a clean: Cargo rebuilds a unit whose
@@ -659,7 +705,7 @@ def _run_build(
             pruned |= frozenset(owner for owner, paths in doomed.items() if paths)
             prune_paths = sum(doomed.values(), [])
             targets -= pruned
-            rebuilt = targets | pruned
+            rebuilt = targets | pruned | rebuild_without_clean
         package_decisions = {}
         for package, state in states.items():
             if state.existing is None:
@@ -687,7 +733,7 @@ def _run_build(
             }
         requested = frozenset().union(*asked.values())
         clean_plan = {
-            "clean": sorted(rebuilt - pruned),
+            "clean": sorted(rebuilt - pruned - rebuild_without_clean),
             "prune": sorted(pruned),
             "packages": package_decisions,
             "phase": phases[0],
