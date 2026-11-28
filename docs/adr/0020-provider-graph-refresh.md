@@ -159,6 +159,19 @@ order — bumping a requirement to match a parked checkout can move a consumer
 backwards. Only a fetched remote default can be advanced to, and a dirty
 working tree cannot enter `G(P)` at all.
 
+For a controlled pointer advance, commit the gitlink delta first. The pinned
+reader takes its input from Atlas HEAD. Run `generate --pinned` at that
+commit, inspect the config diff, and commit a changed block in a sibling
+commit on the same PR. Run `check --pinned` on the final tree. An advance
+that reproduces the existing block needs no config commit.
+
+`check --tips` checks first-party version requirements and member root
+locks using each fetched default commit for both inputs. A provider can
+relocate a package while both checks pass. To inspect the future block,
+run `generate --tips` in a disposable copy: it writes the config there.
+The hosted workflow acquires direct members independently for each check,
+so an unavailable gitlink has its own failing verdict.
+
 The sweep's source views isolate Git configuration so no global `insteadOf`
 can redirect a provider URL. Isolation must still inherit the caller's
 `safe.directory` entries: a stack shared between accounts is readable only

@@ -23,7 +23,9 @@ Two modes:
               produces the "local X cannot replace git-sourced Y" resolver
               failure.
 
-Exit status is nonzero when `check` finds lag, so CI can gate on it.
+check --pinned verifies overlay freshness, requirements and locks at the recorded
+gitlinks. check --tips verifies requirements and locks at fetched member defaults.
+A plain check keeps the full working-tree check for local development.
 """
 
 from __future__ import annotations
@@ -37,7 +39,7 @@ from pathlib import Path, PurePosixPath
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import lockfile  # noqa: E402
-from atlas_stack import registered_member_names  # noqa: E402
+from atlas_stack import member_pins, registered_member_names  # noqa: E402
 
 ATLAS_ROOT = Path(__file__).resolve().parent.parent
 REPOS = ATLAS_ROOT / "repos"
@@ -111,39 +113,11 @@ def repo_manifests() -> list[Path]:
     return sorted(manifests)
 
 
-def member_pins() -> dict[str, str]:
-    """The gitlink commit each member is recorded at, keyed by member name.
-
-    Read from the Atlas index rather than from any member's own remote, so
-    the answer is the reproducible revision the stack records and not
-    whatever a developer happens to have fetched.
-    """
-    return _gitlinks("HEAD")
-
-
-def _gitlinks(ref: str) -> dict[str, str]:
-    """The gitlink commits recorded at ``ref``, keyed by member name."""
-    proc = subprocess.run(
-        ["git", "ls-tree", ref, "repos/"],
-        cwd=ATLAS_ROOT,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-    )
-    if proc.returncode != 0:
-        detail = (proc.stderr or proc.stdout or "").strip()
-        raise SystemExit(f"git ls-tree failed for the recorded gitlinks: {detail}")
-    pins: dict[str, str] = {}
-    for line in proc.stdout.splitlines():
-        meta, _, path = line.partition("\t")
-        fields = meta.split()
-        if len(fields) < 3 or fields[1] != "commit":
-            continue
-        member = PurePosixPath(path).name
-        if member:
-            pins[member] = fields[2]
-    return pins
+def _member_git(member: str) -> list[str]:
+    """Address the member explicitly, including bare object stores and submodule gitfiles."""
+    root = REPOS / member
+    gitdir = root / ".git"
+    return ["git", "--git-dir", str(gitdir if gitdir.exists() else root)]
 
 
 def member_tips() -> dict[str, str]:
@@ -154,55 +128,27 @@ def member_tips() -> dict[str, str]:
     published, rather than the one the parent repository happens to pin.
     """
     tips: dict[str, str] = {}
-    for member in sorted(registered_member_names()):
-        member_root = REPOS / member
-        if not member_root.is_dir():
-            continue
-        rc, ref, _ = _git(member_root, "symbolic-ref", "--quiet", "refs/remotes/origin/HEAD")
-        default = PurePosixPath(ref).name if rc == 0 and ref else "main"
-        rc, sha, _ = _git(member_root, "rev-parse", f"origin/{default}")
-        if rc != 0 or not sha:
-            continue
-        tips[member] = sha
+    for member in sorted(registered_member_names(ATLAS_ROOT, "HEAD")):
+        proc = subprocess.run(
+            [*_member_git(member), "rev-parse", "--verify", "refs/remotes/origin/HEAD^{commit}"],
+            capture_output=True, text=True, encoding="utf-8", errors="replace",
+        )
+        if proc.returncode:
+            raise SystemExit(f"cannot resolve fetched default for {member!r}: {proc.stderr.strip()}")
+        tips[member] = proc.stdout.strip()
     return tips
 
 
-def _git(repo: Path, *args: str) -> tuple[int, str, str]:
-    proc = subprocess.run(
-        ["git", *args],
-        cwd=repo,
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-    )
-    return proc.returncode, proc.stdout.strip(), proc.stderr.strip()
-
-
-def _pinned_manifests(pins: dict[str, str]) -> list[tuple[Path, str]]:
-    """Every member manifest as the recorded gitlink commit holds it.
-
-    The paths come from ``git ls-tree`` and the bytes from
-    ``git cat-file --batch``, with no checkout and no temporary tree, so a
-    generation taken here is the same whichever branch a developer has
-    parked a member on. A failed listing raises rather than yielding an
-    empty set: a member that cannot be read must leave the overlay
-    incomplete and loud, never quietly absent.
-    """
+def _revision_inputs(
+    revisions: dict[str, str], with_locks: bool,
+) -> tuple[list[tuple[Path, str]], list[tuple[Path, str]]]:
+    """List manifests and the optional root lock in each selected commit once."""
+    locks: list[tuple[Path, str]] = []
     manifests: list[tuple[Path, str]] = []
-    for member in sorted(registered_member_names()):
-        member_root = REPOS / member
-        if not member_root.is_dir():
-            continue
-        pin = pins.get(member)
-        if pin is None:
-            raise SystemExit(
-                f"member {member!r} has no recorded gitlink; "
-                "the stack overlay cannot be generated from pins"
-            )
+    for member, pin in sorted(revisions.items()):
+        git = _member_git(member)
         listing = subprocess.run(
-            ["git", "ls-tree", "-r", "--name-only", pin],
-            cwd=member_root,
+            [*git, "ls-tree", "-r", "--name-only", pin],
             capture_output=True,
             text=True,
             encoding="utf-8",
@@ -217,21 +163,27 @@ def _pinned_manifests(pins: dict[str, str]) -> list[tuple[Path, str]]:
         paths = [
             name
             for name in listing.stdout.splitlines()
-            if name.endswith("Cargo.toml") and not _skip(PurePosixPath(name))
+            if (PurePosixPath(name).name == "Cargo.toml" and not _skip(PurePosixPath(name)))
+            or (with_locks and name == "Cargo.lock")
         ]
         if not paths:
             continue
         blobs = subprocess.run(
-            ["git", "cat-file", "--batch"],
-            cwd=member_root,
+            [*git, "cat-file", "--batch"],
             input="".join(f"{pin}:{name}\n" for name in paths).encode(),
             capture_output=True,
         )
+        if blobs.returncode:
+            detail = blobs.stderr.decode("utf-8", errors="replace").strip()
+            raise SystemExit(f"cannot read {member!r} at {pin}: {detail}")
         texts = _batch_blobs(blobs.stdout, len(paths))
         for name, text in zip(paths, texts):
-            rel = Path("repos") / member / PurePosixPath(name).parent
-            manifests.append((rel, text))
-    return sorted(manifests)
+            rel = Path("repos") / member / name
+            if name == "Cargo.lock":
+                locks.append((rel, text))
+            else:
+                manifests.append((rel.parent, text))
+    return sorted(manifests), locks
 
 
 def _batch_blobs(stream: bytes, count: int) -> list[str]:
@@ -255,18 +207,23 @@ def _batch_blobs(stream: bytes, count: int) -> list[str]:
     return payloads
 
 
-def read_manifests(pinned: bool, tips: bool = False) -> list[tuple[Path, str]]:
-    """Every member manifest, as ``(path relative to the root, text)``.
-
-    The default reads the working tree; ``pinned`` reads the recorded
-    gitlink commits and ``tips`` the members' fetched default branches.
-    All three feed the same generator, so a generation is reproducible from
-    the recorded stack without a checkout.
-    """
-    if tips:
-        return _pinned_manifests(member_tips())
-    if pinned:
-        return _pinned_manifests(member_pins())
+def read_inputs(
+    pinned: bool, tips: bool = False, *, with_locks: bool = False,
+) -> tuple[list[tuple[Path, str]], list[tuple[Path, str]]]:
+    """Choose each member revision once for both manifests and root locks."""
+    if tips or pinned:
+        revisions = member_tips() if tips else member_pins(ATLAS_ROOT)
+        if pinned:
+            missing = registered_member_names(ATLAS_ROOT, "HEAD") - revisions.keys()
+            if missing:
+                raise SystemExit(f"registered members without recorded gitlinks: {sorted(missing)}")
+        return _revision_inputs(revisions, with_locks)
+    locks = []
+    if with_locks:
+        for member in sorted(registered_member_names()):
+            path = REPOS / member / "Cargo.lock"
+            if path.is_file():
+                locks.append((path.relative_to(ATLAS_ROOT), path.read_text(encoding="utf-8")))
     manifests: list[tuple[Path, str]] = []
     for manifest in repo_manifests():
         try:
@@ -274,7 +231,7 @@ def read_manifests(pinned: bool, tips: bool = False) -> list[tuple[Path, str]]:
         except OSError:
             continue
         manifests.append((manifest.parent.relative_to(ATLAS_ROOT), text))
-    return sorted(manifests)
+    return sorted(manifests), locks
 
 
 def load_packages(
@@ -773,44 +730,15 @@ def satisfies(version: str, requirement: str) -> bool:
 
 def check_locks(
     packages: dict[str, tuple[Path, str | None]],
-    pinned: bool,
+    locks: list[tuple[Path, str]],
 ) -> list[str]:
-    """Report committed locks that pin a first-party version the local tree no
-    longer provides.
-
-    This is the failure the overlay actually hits. A requirement can be
-    perfectly satisfiable while the committed `Cargo.lock` still pins an older
-    provider version; Cargo then refuses the patch with "candidate versions
-    found which didn't match", which reads as a resolver mystery rather than
-    the pin drift it is.
-
-    In pinned mode the lock is read from the recorded gitlink commit, so the
-    verdict describes the stack as recorded rather than whichever revision a
-    developer has checked out.
-    """
+    """Compare first-party git package versions in the selected root locks."""
     drift: list[str] = []
-    pins = member_pins() if pinned else {}
-    for member in sorted(registered_member_names()):
-        rel = Path("repos") / member / "Cargo.lock"
-        if pinned:
-            pin = pins.get(member)
-            if pin is None:
-                continue
-            text = _git_blob(REPOS / member, f"{pin}:Cargo.lock")
-            if text is None:
-                continue
-        else:
-            lock = REPOS / member / "Cargo.lock"
-            if not lock.is_file():
-                continue
-            try:
-                text = lock.read_text(encoding="utf-8")
-            except OSError:
-                continue
+    for rel, text in locks:
         try:
             data = tomllib.loads(text)
-        except tomllib.TOMLDecodeError:
-            continue
+        except tomllib.TOMLDecodeError as error:
+            raise SystemExit(f"cannot verify {rel.as_posix()}: {error}") from error
         for pkg in data.get("package", []):
             if FIRST_PARTY_HOST not in pkg.get("source", ""):
                 continue
@@ -819,18 +747,6 @@ def check_locks(
             if local is not None and locked != local:
                 drift.append(f"{rel.as_posix()}: `{name}` locked {locked}, local tree {local}")
     return drift
-
-
-def _git_blob(repo: Path, spec: str) -> str | None:
-    """The text of ``<spec>``, or None when the object is absent."""
-    proc = subprocess.run(
-        ["git", "cat-file", "blob", spec],
-        cwd=repo,
-        capture_output=True,
-    )
-    if proc.returncode != 0:
-        return None
-    return proc.stdout.decode("utf-8", errors="replace")
 
 
 def _normalize(text: str) -> str:
@@ -888,7 +804,7 @@ def check_overlay_freshness(
     if _normalize(committed) != _normalize(expected_body):
         problems.append(
             "overlay differs from a fresh generation -- run "
-            "`python scripts/atlas-stack-overlay.py generate` and commit the result"
+            "`generate --pinned` for recorded gitlinks or `generate` for a working-tree check"
         )
     return sorted(set(problems))
 
@@ -896,7 +812,9 @@ def check_overlay_freshness(
 def check(
     packages: dict[str, tuple[Path, str | None]],
     manifests: list[tuple[Path, str]],
-    pinned: bool,
+    locks: list[tuple[Path, str]],
+    *,
+    verify_overlay: bool,
 ) -> int:
     lag: list[str] = []
     unresolved: list[str] = []
@@ -920,11 +838,11 @@ def check(
     for line in sorted(set(lag)):
         print(f"REQUIREMENT LAG: {line}")
 
-    stale = check_overlay_freshness(packages, manifests)
+    stale = check_overlay_freshness(packages, manifests) if verify_overlay else []
     for line in stale:
         print(f"OVERLAY: {line}")
 
-    drift = check_locks(packages, pinned)
+    drift = check_locks(packages, locks)
     by_repo: dict[str, list[str]] = {}
     for line in sorted(set(drift)):
         by_repo.setdefault(line.split(":", 1)[0], []).append(line.split(": ", 1)[1])
@@ -940,9 +858,7 @@ def check(
             "Requirement lag: advance the consumer requirement to the provider's "
             "current workspace version.\n"
             "Pin drift: run `cargo update` in the repo to re-resolve onto the "
-            "current provider heads, then verify and commit the lock.\n"
-            "Overlay: regenerate and commit -- a stale or dangling entry fails "
-            "every build in the stack at resolution time."
+            "current provider heads, then verify and commit the lock."
         )
         return 1
     print("stack aligned: requirements satisfiable and locks match the local trees")
@@ -961,21 +877,22 @@ def main() -> int:
 def run() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("mode", choices=("generate", "check", "off", "on"))
-    parser.add_argument(
+    sources = parser.add_mutually_exclusive_group()
+    sources.add_argument(
         "--pinned",
         action="store_true",
         help=(
-            "read member manifests from the gitlink commits HEAD records rather "
+            "read member manifests and root locks from the gitlink commits HEAD records rather "
             "than from the working tree, so a generation is reproducible from "
             "the recorded stack without a checkout"
         ),
     )
-    parser.add_argument(
+    sources.add_argument(
         "--tips",
         action="store_true",
         help=(
-            "read member manifests from each member's fetched default branch, "
-            "which is the graph a gitlink advance would record"
+            "read manifests and root locks from fetched member defaults; check "
+            "tests compatibility only, and generate previews that stack in the config"
         ),
     )
     args = parser.parse_args()
@@ -989,7 +906,7 @@ def run() -> int:
                   "once the provider-graph refresh is committed")
         return 0
 
-    manifests = read_manifests(args.pinned, args.tips)
+    manifests, locks = read_inputs(args.pinned, args.tips, with_locks=args.mode == "check")
     packages = load_packages(manifests)
     source = "tips" if args.tips else ("pins" if args.pinned else "working tree")
     if args.mode == "generate":
@@ -1005,7 +922,7 @@ def run() -> int:
         for item in lag:
             print(f"version lag (consumer must advance): {item}")
         return 0
-    return check(packages, manifests, args.pinned)
+    return check(packages, manifests, locks, verify_overlay=not args.tips)
 
 
 if __name__ == "__main__":
