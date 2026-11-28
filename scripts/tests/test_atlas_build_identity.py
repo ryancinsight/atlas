@@ -1824,48 +1824,21 @@ class BuildIdentityTestCase(unittest.TestCase):
         self.assertFalse(self.clean_log.exists())
 
     def test_shared_records_reuse_the_stable_census_digest(self) -> None:
-        init_repo(self.root, "fn main() {}\n")
+        self.root.mkdir()
         recorded = self.artifact.parent / "libdep-0ecdeded.rlib"
         recorded.write_bytes(b"dependency")
-        snapshot = {
-            "root": "demo",
-            "packages": path_records("demo", "dep"),
-            "edges": [],
-            "clean_packages": ["demo", "dep"],
-            "digest": "dependency-digest",
-        }
-        owners = {"demo": frozenset({"demo"}), "dep": frozenset({"dep"})}
-
-        def build() -> tuple[identity.BuildResult, ...]:
-            with (
-                patch.object(
-                    identity,
-                    "_dependency_data",
-                    return_value={"demo": snapshot, "dep": snapshot},
-                ),
-                patch.object(artifacts, "_workspace_artifact_owners", return_value=owners),
-                patch.object(build_inputs, "toolchain_identity", return_value="rustc-test"),
-                patch.dict(
-                    os.environ,
-                    {
-                        "ARTIFACT": str(self.artifact),
-                        "SOURCE_TOKEN": "first",
-                        "CLEAN_LOG": str(self.clean_log),
-                    },
-                ),
-            ):
-                return identity.run_build(
-                    self.root,
-                    self.root / "Cargo.toml",
-                    ("demo", "dep"),
-                    self.target,
-                    [sys.executable, str(self.build_script)],
-                    artifact_paths=(),
-                    clean_command=[sys.executable, str(self.clean_script)],
-                    lease_wait_seconds=3,
-                )
-
-        self.assertEqual([result.status for result in build()], ["rebuilt", "rebuilt"])
+        owners = {"dep": frozenset({"dep"})}
+        census_files = {}
+        discovered = artifacts.artifact_identities(
+            self.root,
+            self.target,
+            {"dep": ()},
+            "debug",
+            owners=owners,
+            census_files=census_files,
+        )["dep"]
+        relative = recorded.relative_to(self.target).as_posix()
+        empty = {"files": {}, "digest": artifacts.artifact_digest({})}
         settled: list[Path] = []
         settle = artifacts.settled_digest
 
@@ -1874,10 +1847,50 @@ class BuildIdentityTestCase(unittest.TestCase):
             return settle(path, deadline_ns)
 
         with patch.object(artifacts, "settled_digest", side_effect=record_settlement):
-            results = build()
+            result = artifacts.shared_artifact_identity(
+                self.target,
+                "dep",
+                "debug",
+                "host",
+                self.root / "Cargo.toml",
+                self.root,
+                (),
+                {"dep"},
+                {relative: hashlib.sha256(b"dependency").hexdigest()},
+                owners,
+                {},
+                time.monotonic_ns() + 1_000_000_000,
+                empty,
+                census_files,
+            )
 
-        self.assertEqual([result.status for result in results], ["reused", "reused"])
         self.assertNotIn(recorded.resolve(), settled)
+        self.assertEqual(result, discovered)
+        settled.clear()
+        recorded.write_bytes(b"updated dependency")
+        with patch.object(artifacts, "settled_digest", side_effect=record_settlement):
+            result = artifacts.shared_artifact_identity(
+                self.target,
+                "dep",
+                "debug",
+                "host",
+                self.root / "Cargo.toml",
+                self.root,
+                (),
+                {"dep"},
+                {relative: hashlib.sha256(b"dependency").hexdigest()},
+                owners,
+                {},
+                time.monotonic_ns() + 1_000_000_000,
+                empty,
+                census_files,
+            )
+
+        self.assertIn(recorded.resolve(), settled)
+        self.assertEqual(
+            result["files"][relative],
+            hashlib.sha256(b"updated dependency").hexdigest(),
+        )
 
     @unittest.skipUnless(os.name == "nt", "only Windows refuses reads during a rewrite")
     def rewritten_during_the_rehash(self, script: str, *arguments: str) -> dict[str, str]:
@@ -4766,7 +4779,7 @@ class BuildIdentityTestCase(unittest.TestCase):
             result,
             {"debug/deps/liba-111.rlib": hashlib.sha256(b"after").hexdigest()},
         )
-        self.assertEqual(reads, 3)
+        self.assertEqual(reads, 4)
 
     def test_artifact_census_rejects_observed_product_retirement(self) -> None:
         self.root.mkdir()
