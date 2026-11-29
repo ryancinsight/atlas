@@ -32,6 +32,15 @@ ARTIFACT_SUFFIXES = frozenset(
 )
 # A live 20-file moirai-utils census took 16.5383022 s; three charges are 49.6149066 s.
 ARTIFACT_CENSUS_SECONDS = 60.0
+_ArtifactState = tuple[int, int, int, int, int]
+
+
+def _artifact_state(path: Path) -> _ArtifactState:
+    try:
+        state = path.stat()
+    except OSError as error:
+        raise BuildIdentityError(f"cannot inspect artifact {path}: {error}") from error
+    return (state.st_dev, state.st_ino, state.st_size, state.st_mtime_ns, state.st_ctime_ns)
 
 
 def _file_digest(path: Path, deadline_ns: int | None = None) -> str:
@@ -109,6 +118,7 @@ def artifact_identities(
     metadata_cwd: Path | None = None,
     owners: dict[str, frozenset[str]] | None = None, *, deadline_ns: int | None = None,
     listed: dict[str, Iterable[str]] | None = None,
+    census_files: dict[str, tuple[str, _ArtifactState]] | None = None,
 ) -> dict[str, dict[str, object]]:
     """Prove stable artifact closures before returning their shared census.
 
@@ -128,7 +138,9 @@ def artifact_identities(
         else:
             owners = _workspace_artifact_owners(manifest, metadata_cwd)
     required: set[Path] | None = None
-    previous: tuple[dict[str, set[Path]], dict[Path, str]] | None = None
+    previous: tuple[
+        dict[str, set[Path]], dict[Path, str], dict[Path, _ArtifactState]
+    ] | None = None
     requested = frozenset(
         owner for package, related in packages.items() for owner in (package, *related)
     )
@@ -167,22 +179,36 @@ def artifact_identities(
             if added:
                 raise BuildIdentityError(f"artifact appeared after the first census: {min(added)}")
         digests: dict[Path, str] = {}
+        states: dict[Path, _ArtifactState] = {}
         restart = False
         for path in sorted(paths):
             try:
+                before = _artifact_state(path)
                 digests[path] = _file_digest(path, deadline_ns)
+                after = _artifact_state(path)
             except BuildIdentityError as error:
                 retired_diagnostic = _optional_diagnostic(path, target_dir)
-                if retired_diagnostic and isinstance(error.__cause__, FileNotFoundError):
+                if isinstance(error.__cause__, FileNotFoundError):
                     restart = True
                     break
                 raise
+            if before != after:
+                restart = True
+                break
+            states[path] = after
         if restart:
             continue
-        snapshot = (selected, digests)
+        snapshot = (selected, digests, states)
         if snapshot == previous:
             if time.monotonic_ns() >= deadline_ns:
                 raise BuildIdentityError("artifact census did not converge before its deadline")
+            if census_files is not None:
+                census_files.update(
+                    {
+                        path.relative_to(target_dir).as_posix(): (digest, states[path])
+                        for path, digest in digests.items()
+                    }
+                )
             return {package: _identity_from_digests(target_dir, values, digests) for package, values in selected.items()}
         previous = snapshot
 
@@ -373,12 +399,19 @@ def artifact_owners(manifest: Path, metadata_cwd: Path | None = None) -> dict[st
 
 def artifact_package(relative: str, owners: dict[str, frozenset[str]]) -> str | None:
     """The one package in `owners` that a recorded artifact path belongs to, or None."""
+    return _artifact_package(relative, _artifact_owners_by_stem(owners))
+
+
+def _artifact_package(
+    relative: str, owners_by_stem: dict[str, frozenset[str]]
+) -> str | None:
+    """The package for an artifact path, using a previously built owner index."""
     parts = relative.split("/")
     # `<profile>/deps/<file>` names the file; `.../.fingerprint/<unit>/<file>`
     # and `<profile>/build/<unit>/<file>` the unit, since every build
     # script's files are `build_script_build-*`, whatever its package.
     unit = _unit_directory(parts) or parts[-1]
-    return _artifact_owner(unit, _artifact_owners_by_stem(owners))
+    return _artifact_owner(unit, owners_by_stem)
 
 
 # Recorded in place of a digest when a dependency file never read the same
@@ -440,6 +473,7 @@ def shared_artifact_identity(
     settled: dict[str, str],
     deadline_ns: int,
     exclusive_artifact: dict[str, object] | None = None,
+    census_files: dict[str, tuple[str, _ArtifactState]] | None = None,
 ) -> dict[str, object]:
     """A run's record of `package`'s artifacts when it held some path packages shared.
 
@@ -474,13 +508,27 @@ def shared_artifact_identity(
             ],
         )
     files = {}
+    owners_by_stem = _artifact_owners_by_stem(owners)
     for relative, verified in named.items():
-        if artifact_package(relative, owners) not in shared_packages:
+        if _artifact_package(relative, owners_by_stem) not in shared_packages:
             continue
         if relative not in settled:
-            budget = min(time.monotonic_ns() + int(SETTLE_SECONDS * 1_000_000_000), deadline_ns)
-            digest = settled_digest(target_dir / relative, budget)
-            settled[relative] = verified if digest is None else digest
+            path = target_dir / relative
+            census = census_files.get(relative) if census_files is not None else None
+            if census is not None:
+                try:
+                    unchanged = _artifact_state(path) == census[1]
+                except BuildIdentityError:
+                    unchanged = False
+                if unchanged:
+                    settled[relative] = census[0]
+            if relative not in settled:
+                budget = min(
+                    time.monotonic_ns() + int(SETTLE_SECONDS * 1_000_000_000),
+                    deadline_ns,
+                )
+                digest = settled_digest(path, budget)
+                settled[relative] = verified if digest is None else digest
         files[relative] = settled[relative]
     files.update(own["files"])
     return {"files": files, "digest": artifact_digest(files)}

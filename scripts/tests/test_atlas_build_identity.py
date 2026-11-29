@@ -1823,6 +1823,111 @@ class BuildIdentityTestCase(unittest.TestCase):
         self.assertTrue(any(deps.glob("libdep-variant*.rlib")))
         self.assertFalse(self.clean_log.exists())
 
+    def test_shared_records_reuse_the_content_proved_census_digest(self) -> None:
+        self.root.mkdir()
+        recorded = self.artifact.parent / "libdep-0ecdeded.rlib"
+        recorded.write_bytes(b"dependency")
+        metadata = self.artifact.parent / "libdep-0ecdeded.rmeta"
+        metadata.write_bytes(b"metadata")
+        owners = {"dep": frozenset({"dep"})}
+        census_files = {}
+        discovered = artifacts.artifact_identities(
+            self.root,
+            self.target,
+            {"dep": ()},
+            "debug",
+            owners=owners,
+            census_files=census_files,
+        )["dep"]
+        relative = recorded.relative_to(self.target).as_posix()
+        metadata_relative = metadata.relative_to(self.target).as_posix()
+        empty = {"files": {}, "digest": artifacts.artifact_digest({})}
+        settled: list[Path] = []
+        settle = artifacts.settled_digest
+        owner_index = artifacts._artifact_owners_by_stem
+        owner_index_calls = 0
+
+        def record_settlement(path: Path, deadline_ns: int) -> str | None:
+            settled.append(path)
+            return settle(path, deadline_ns)
+
+        def record_owner_index(
+            value: dict[str, frozenset[str]],
+        ) -> dict[str, frozenset[str]]:
+            nonlocal owner_index_calls
+            owner_index_calls += 1
+            return owner_index(value)
+
+        with (
+            patch.object(artifacts, "settled_digest", side_effect=record_settlement),
+            patch.object(
+                artifacts,
+                "_artifact_owners_by_stem",
+                side_effect=record_owner_index,
+            ),
+        ):
+            result = artifacts.shared_artifact_identity(
+                self.target,
+                "dep",
+                "debug",
+                "host",
+                self.root / "Cargo.toml",
+                self.root,
+                (),
+                {"dep"},
+                {
+                    relative: hashlib.sha256(b"dependency").hexdigest(),
+                    metadata_relative: hashlib.sha256(b"metadata").hexdigest(),
+                },
+                owners,
+                {},
+                time.monotonic_ns() + 1_000_000_000,
+                empty,
+                census_files,
+            )
+
+        self.assertNotIn(recorded.resolve(), settled)
+        self.assertNotIn(metadata.resolve(), settled)
+        self.assertEqual(result, discovered)
+        self.assertEqual(owner_index_calls, 1)
+        settled.clear()
+        recorded.write_bytes(b"updated dependency")
+        with (
+            patch.object(artifacts, "settled_digest", side_effect=record_settlement),
+            patch.object(
+                artifacts,
+                "_artifact_owners_by_stem",
+                side_effect=record_owner_index,
+            ),
+        ):
+            result = artifacts.shared_artifact_identity(
+                self.target,
+                "dep",
+                "debug",
+                "host",
+                self.root / "Cargo.toml",
+                self.root,
+                (),
+                {"dep"},
+                {
+                    relative: hashlib.sha256(b"dependency").hexdigest(),
+                    metadata_relative: hashlib.sha256(b"metadata").hexdigest(),
+                },
+                owners,
+                {},
+                time.monotonic_ns() + 1_000_000_000,
+                empty,
+                census_files,
+            )
+
+        self.assertIn(recorded.resolve(), settled)
+        self.assertNotIn(metadata.resolve(), settled)
+        self.assertEqual(owner_index_calls, 2)
+        self.assertEqual(
+            result["files"][relative],
+            hashlib.sha256(b"updated dependency").hexdigest(),
+        )
+
     @unittest.skipUnless(os.name == "nt", "only Windows refuses reads during a rewrite")
     def rewritten_during_the_rehash(self, script: str, *arguments: str) -> dict[str, str]:
         """Record `dep` while a peer rewrites its named file; return the recorded digests."""
@@ -4710,7 +4815,7 @@ class BuildIdentityTestCase(unittest.TestCase):
             result,
             {"debug/deps/liba-111.rlib": hashlib.sha256(b"after").hexdigest()},
         )
-        self.assertEqual(reads, 3)
+        self.assertEqual(reads, 4)
 
     def test_artifact_census_rejects_observed_product_retirement(self) -> None:
         self.root.mkdir()

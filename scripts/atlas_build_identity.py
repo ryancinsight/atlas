@@ -824,6 +824,7 @@ def _run_build(
         progress.advance("census-inputs")
         # A file several packages' records list is read once per run.
         settled: dict[str, str] = {}
+        census_files = {}
         census_deadline_ns = time.monotonic_ns() + int(
             ARTIFACT_CENSUS_SECONDS * 1_000_000_000
         )
@@ -849,6 +850,7 @@ def _run_build(
                     for package, state in states.items()
                     if state.matched
                 },
+                census_files=census_files,
             )
         prepared = []
         for package in packages:
@@ -878,6 +880,7 @@ def _run_build(
                     settled,
                     census_deadline_ns,
                     discovered[package],
+                    census_files,
                 )
             else:
                 # Declared paths are hashed as named; otherwise every recorded
