@@ -154,7 +154,7 @@ class PinDriftTestCase(unittest.TestCase):
         # answers with first: reading that as the tip printed `@ ref: refs/`
         # for every member and would have hidden a wrong tip behind a right count.
         self.assertIn(f"ok: {MEMBER} -- 0 behind main @ {tip[:10]}", output)
-        self.assertIn("atlas-pin-drift: OK", output)
+        self.assertIn("atlas-pin-drift: OK - 1 member(s) within 1", output)
 
     def test_one_commit_behind_is_within_the_sweep_allowance(self) -> None:
         self.publish(commits=2)
@@ -241,6 +241,7 @@ class PinDriftTestCase(unittest.TestCase):
         self.assertEqual(status, 0, output)
         self.assertIn(f"waived: {MEMBER} -- 4 behind main", output)
         self.assertIn("re-open: member PR #7 merges", output)
+        self.assertIn("atlas-pin-drift: OK - 0 member(s) within 1", output)
         self.assertIn("1 waived", output)
 
     def test_waiver_missing_the_reopen_trigger_fails(self) -> None:

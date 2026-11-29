@@ -410,7 +410,8 @@ def main(argv: list[str] | None = None) -> int:
             f"could not be measured{suffix}; this is not a pass"
         )
         return 2
-    print(f"atlas-pin-drift: OK - {len(readings)} member(s) within {args.max_behind}{suffix}")
+    within = len(readings) - waived
+    print(f"atlas-pin-drift: OK - {within} member(s) within {args.max_behind}{suffix}")
     return 0
 
 
