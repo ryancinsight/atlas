@@ -199,6 +199,7 @@ def check_manifest(
         return [], []  # virtual manifest
 
     workspace = {}
+    workspace_root: Path | None = None
     ws_manifest = manifest
     for _ in range(7):  # include a root package's own workspace table
         if ws_manifest.is_file():
@@ -211,6 +212,7 @@ def check_manifest(
                 package = workspace_table.get("package")
                 if isinstance(package, dict):
                     workspace = package
+                    workspace_root = ws_manifest.parent
                     break
         parent = ws_manifest.parent.parent / "Cargo.toml"
         if parent == ws_manifest:
@@ -256,8 +258,16 @@ def check_manifest(
     if not (inherited(pkg, workspace, "license") or inherited(pkg, workspace, "license-file")):
         violations.append(f"{where} [{name}]: publishable crate declares no license")
 
+    readme_value = pkg.get("readme")
     readme = inherited(pkg, workspace, "readme")
-    if isinstance(readme, str) and not (manifest.parent / readme).is_file():
+    readme_root = (
+        workspace_root
+        if isinstance(readme_value, dict)
+        and readme_value.get("workspace")
+        and workspace_root is not None
+        else manifest.parent
+    )
+    if isinstance(readme, str) and not (readme_root / readme).is_file():
         violations.append(f"{where} [{name}]: declared readme {readme!r} does not exist")
 
     return violations, unverified
