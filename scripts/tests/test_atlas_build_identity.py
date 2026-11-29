@@ -2040,7 +2040,8 @@ class BuildIdentityTestCase(unittest.TestCase):
                 (recorded_relative,),
                 observed,
             )
-        self.assertIsInstance(raised.exception.__cause__, PermissionError)
+        expected = PermissionError if os.name == "nt" else IsADirectoryError
+        self.assertIsInstance(raised.exception.__cause__, expected)
 
     @unittest.skipUnless(os.name == "nt", "only Windows refuses reads during a rewrite")
     def rewritten_during_the_rehash(self, script: str, *arguments: str) -> dict[str, str]:
