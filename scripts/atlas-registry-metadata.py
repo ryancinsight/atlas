@@ -200,8 +200,13 @@ def check_manifest(
 
     workspace = {}
     workspace_root: Path | None = None
-    ws_manifest = manifest
-    for _ in range(7):  # include a root package's own workspace table
+    package_workspace = pkg.get("workspace")
+    explicit_workspace = isinstance(package_workspace, str)
+    if isinstance(package_workspace, str):
+        ws_manifest = (manifest.parent / package_workspace / "Cargo.toml").resolve()
+    else:
+        ws_manifest = manifest
+    for _ in range(1 if explicit_workspace else 7):  # include a root package's own workspace table
         if ws_manifest.is_file():
             try:
                 ws_data = tomllib.loads(ws_manifest.read_text(encoding="utf-8"))
@@ -259,15 +264,22 @@ def check_manifest(
         violations.append(f"{where} [{name}]: publishable crate declares no license")
 
     readme_value = pkg.get("readme")
+    inherits_readme = isinstance(readme_value, dict) and readme_value.get("workspace")
     readme = inherited(pkg, workspace, "readme")
-    readme_root = (
-        workspace_root
-        if isinstance(readme_value, dict)
-        and readme_value.get("workspace")
-        and workspace_root is not None
-        else manifest.parent
-    )
-    if isinstance(readme, str) and not (readme_root / readme).is_file():
+    if inherits_readme:
+        if workspace_root is None:
+            violations.append(
+                f"{where} [{name}]: inherited readme has no resolvable workspace root"
+            )
+        elif not isinstance(readme, str):
+            violations.append(
+                f"{where} [{name}]: workspace package metadata declares no readme"
+            )
+        elif not (workspace_root / readme).is_file():
+            violations.append(
+                f"{where} [{name}]: declared readme {readme!r} does not exist"
+            )
+    elif isinstance(readme, str) and not (manifest.parent / readme).is_file():
         violations.append(f"{where} [{name}]: declared readme {readme!r} does not exist")
 
     return violations, unverified

@@ -206,6 +206,67 @@ license.workspace = true
         member_root = root / "crates" / "core"
         self.assertEqual((member_root / package["readme"]).resolve(), (root / "README.md").resolve())
 
+    def test_explicit_workspace_root_matches_cargo_and_missing_readme_fails(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="atlas-registry-") as temp:
+            root = Path(temp)
+            workspace_root = root / "ws"
+            member_root = root / "consumer" / "crates" / "core"
+            workspace_manifest = workspace_root / "Cargo.toml"
+            member_manifest = member_root / "Cargo.toml"
+            _write(workspace_root / "README.md", "workspace\n")
+            _write(
+                workspace_manifest,
+                """
+[workspace]
+[workspace.package]
+readme = "README.md"
+description = "A workspace"
+license = "MIT"
+""".lstrip(),
+            )
+            _write(
+                member_manifest,
+                """
+[package]
+name = "core"
+version = "0.1.0"
+workspace = "../../../ws"
+readme.workspace = true
+description.workspace = true
+license.workspace = true
+""".lstrip(),
+            )
+
+            with patch.object(registry, "REPO_ROOT", root):
+                self.assertEqual(registry.check_manifest(member_manifest, set()), ([], []))
+            (workspace_root / "README.md").unlink()
+            with patch.object(registry, "REPO_ROOT", root):
+                violations, _ = registry.check_manifest(member_manifest, set())
+
+        self.assertEqual(len(violations), 1)
+        self.assertIn("declared readme 'README.md' does not exist", violations[0])
+
+    def test_inherited_readme_without_a_workspace_is_a_violation(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="atlas-registry-") as temp:
+            root = Path(temp)
+            member = root / "repos" / "standalone" / "Cargo.toml"
+            _write(
+                member,
+                """
+[package]
+name = "standalone"
+version = "0.1.0"
+readme.workspace = true
+description = "A standalone package"
+license = "MIT"
+""".lstrip(),
+            )
+            with patch.object(registry, "REPO_ROOT", root):
+                violations, _ = registry.check_manifest(member, set())
+
+        self.assertEqual(len(violations), 1)
+        self.assertIn("no resolvable workspace root", violations[0])
+
 
 if __name__ == "__main__":
     unittest.main()
