@@ -291,7 +291,8 @@ locate_stack() {
       outer_top=""
       outer_common=""
       { IFS= read -r outer_top; IFS= read -r outer_common; } <<<"$outer_facts" || true
-      if [ "$outer_common" = "$stack_common" ]; then
+      if [ "$outer_common" = "$stack_common" ] \
+        && outside_checkout git -C "$outer" cat-file -e "HEAD:scripts/atlas-conformance.py" 2>/dev/null; then
         same_atlas_outer=1
       fi
     fi

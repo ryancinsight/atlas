@@ -3123,6 +3123,7 @@ class StackLockfileCheckerTestCase(unittest.TestCase):
             outer = pathlib.Path(temp) / "atlas"
             _git_init_repo(outer)
             _write(outer / "README.md", "outer\n")
+            _write(outer / "scripts" / "atlas-conformance.py", "# Atlas\n")
             _commit_all(outer, "outer")
             stack = outer / "nested" / "stack"
             _git(outer, "worktree", "add", "-q", "-b", "stack-lane", str(stack), "main")
