@@ -214,11 +214,10 @@ def check_manifest(
                 ws_data = {}
             workspace_table = ws_data.get("workspace")
             if isinstance(workspace_table, dict):
+                workspace_root = ws_manifest.parent
                 package = workspace_table.get("package")
-                if isinstance(package, dict):
-                    workspace = package
-                    workspace_root = ws_manifest.parent
-                    break
+                workspace = package if isinstance(package, dict) else {}
+                break
         parent = ws_manifest.parent.parent / "Cargo.toml"
         if parent == ws_manifest:
             break
@@ -272,6 +271,10 @@ def check_manifest(
         if workspace_root is None:
             violations.append(
                 f"{where} [{name}]: inherited readme has no resolvable workspace root"
+            )
+        elif readme is None:
+            violations.append(
+                f"{where} [{name}]: workspace package metadata declares no readme"
             )
         elif isinstance(readme, str) and not (workspace_root / readme).is_file():
             violations.append(
