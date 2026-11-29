@@ -203,12 +203,6 @@ hermes-simd = { path = "repos/hermes/crates/hermes-simd" }
 [patch."https://github.com/ryancinsight/hermes.git"]
 hermes-simd = { path = "repos/hermes/crates/hermes-simd" }
 
-[patch."https://github.com/ryancinsight/iris"]
-iris-viz = { path = "repos/iris" }
-
-[patch."https://github.com/ryancinsight/iris.git"]
-iris-viz = { path = "repos/iris" }
-
 [patch."https://github.com/ryancinsight/leto"]
 leto = { path = "repos/leto/crates/leto" }
 
@@ -222,14 +216,10 @@ melinoe = { path = "repos/melinoe" }
 melinoe = { path = "repos/melinoe" }
 
 [patch."https://github.com/ryancinsight/metis"]
-metis-core = { path = "repos/metis/crates/metis-core" }
-metis-platform = { path = "repos/metis/crates/metis-platform" }
 metis-ui-lang = { path = "repos/metis/crates/metis-ui-lang" }
 metis-web = { path = "repos/metis/crates/metis-web" }
 
 [patch."https://github.com/ryancinsight/metis.git"]
-metis-core = { path = "repos/metis/crates/metis-core" }
-metis-platform = { path = "repos/metis/crates/metis-platform" }
 metis-ui-lang = { path = "repos/metis/crates/metis-ui-lang" }
 metis-web = { path = "repos/metis/crates/metis-web" }
 
