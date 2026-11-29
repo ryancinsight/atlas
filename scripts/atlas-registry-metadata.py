@@ -206,7 +206,7 @@ def check_manifest(
         ws_manifest = (manifest.parent / package_workspace / "Cargo.toml").resolve()
     else:
         ws_manifest = manifest
-    for _ in range(1 if explicit_workspace else 7):  # include a root package's own workspace table
+    while True:
         if ws_manifest.is_file():
             try:
                 ws_data = tomllib.loads(ws_manifest.read_text(encoding="utf-8"))
@@ -221,6 +221,8 @@ def check_manifest(
                     break
         parent = ws_manifest.parent.parent / "Cargo.toml"
         if parent == ws_manifest:
+            break
+        if explicit_workspace:
             break
         ws_manifest = parent
 
