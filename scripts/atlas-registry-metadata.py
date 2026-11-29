@@ -264,25 +264,23 @@ def check_manifest(
     if not (inherited(pkg, workspace, "license") or inherited(pkg, workspace, "license-file")):
         violations.append(f"{where} [{name}]: publishable crate declares no license")
 
-    readme_value = pkg.get("readme")
-    inherits_readme = isinstance(readme_value, dict) and readme_value.get("workspace")
+    readme_field = pkg.get("readme")
+    inherited_readme = isinstance(readme_field, dict) and readme_field.get("workspace") is True
+    owner = workspace_root if inherited_readme else manifest.parent
     readme = inherited(pkg, workspace, "readme")
-    if inherits_readme:
-        if workspace_root is None:
-            violations.append(
-                f"{where} [{name}]: inherited readme has no resolvable workspace root"
-            )
+    if inherited_readme:
+        if owner is None:
+            violations.append(f"{where} [{name}]: inherited readme has no resolvable workspace root")
         elif readme is None:
             defaults = ("README.md", "README.txt", "README")
-            if not any((workspace_root / candidate).is_file() for candidate in defaults):
-                violations.append(
-                    f"{where} [{name}]: workspace package metadata declares no readme"
-                )
-        elif isinstance(readme, str) and not (workspace_root / readme).is_file():
-            violations.append(
-                f"{where} [{name}]: declared readme {readme!r} does not exist"
-            )
-    elif isinstance(readme, str) and not (manifest.parent / readme).is_file():
+            if not any((owner / filename).is_file() for filename in defaults):
+                violations.append(f"{where} [{name}]: workspace package metadata declares no readme")
+        elif readme is not True and not isinstance(readme, str):
+            violations.append(f"{where} [{name}]: workspace package metadata declares no readme")
+
+    if readme is True:
+        readme = "README.md"
+    if owner is not None and isinstance(readme, str) and not (owner / readme).is_file():
         violations.append(f"{where} [{name}]: declared readme {readme!r} does not exist")
 
     return violations, unverified
