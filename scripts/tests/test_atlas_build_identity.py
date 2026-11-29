@@ -1827,6 +1827,8 @@ class BuildIdentityTestCase(unittest.TestCase):
         self.root.mkdir()
         recorded = self.artifact.parent / "libdep-0ecdeded.rlib"
         recorded.write_bytes(b"dependency")
+        metadata = self.artifact.parent / "libdep-0ecdeded.rmeta"
+        metadata.write_bytes(b"metadata")
         owners = {"dep": frozenset({"dep"})}
         census_files = {}
         discovered = artifacts.artifact_identities(
@@ -1838,15 +1840,32 @@ class BuildIdentityTestCase(unittest.TestCase):
             census_files=census_files,
         )["dep"]
         relative = recorded.relative_to(self.target).as_posix()
+        metadata_relative = metadata.relative_to(self.target).as_posix()
         empty = {"files": {}, "digest": artifacts.artifact_digest({})}
         settled: list[Path] = []
         settle = artifacts.settled_digest
+        owner_index = artifacts._artifact_owners_by_stem
+        owner_index_calls = 0
 
         def record_settlement(path: Path, deadline_ns: int) -> str | None:
             settled.append(path)
             return settle(path, deadline_ns)
 
-        with patch.object(artifacts, "settled_digest", side_effect=record_settlement):
+        def record_owner_index(
+            value: dict[str, frozenset[str]],
+        ) -> dict[str, frozenset[str]]:
+            nonlocal owner_index_calls
+            owner_index_calls += 1
+            return owner_index(value)
+
+        with (
+            patch.object(artifacts, "settled_digest", side_effect=record_settlement),
+            patch.object(
+                artifacts,
+                "_artifact_owners_by_stem",
+                side_effect=record_owner_index,
+            ),
+        ):
             result = artifacts.shared_artifact_identity(
                 self.target,
                 "dep",
@@ -1856,7 +1875,10 @@ class BuildIdentityTestCase(unittest.TestCase):
                 self.root,
                 (),
                 {"dep"},
-                {relative: hashlib.sha256(b"dependency").hexdigest()},
+                {
+                    relative: hashlib.sha256(b"dependency").hexdigest(),
+                    metadata_relative: hashlib.sha256(b"metadata").hexdigest(),
+                },
                 owners,
                 {},
                 time.monotonic_ns() + 1_000_000_000,
@@ -1865,10 +1887,19 @@ class BuildIdentityTestCase(unittest.TestCase):
             )
 
         self.assertNotIn(recorded.resolve(), settled)
+        self.assertNotIn(metadata.resolve(), settled)
         self.assertEqual(result, discovered)
+        self.assertEqual(owner_index_calls, 1)
         settled.clear()
         recorded.write_bytes(b"updated dependency")
-        with patch.object(artifacts, "settled_digest", side_effect=record_settlement):
+        with (
+            patch.object(artifacts, "settled_digest", side_effect=record_settlement),
+            patch.object(
+                artifacts,
+                "_artifact_owners_by_stem",
+                side_effect=record_owner_index,
+            ),
+        ):
             result = artifacts.shared_artifact_identity(
                 self.target,
                 "dep",
@@ -1878,7 +1909,10 @@ class BuildIdentityTestCase(unittest.TestCase):
                 self.root,
                 (),
                 {"dep"},
-                {relative: hashlib.sha256(b"dependency").hexdigest()},
+                {
+                    relative: hashlib.sha256(b"dependency").hexdigest(),
+                    metadata_relative: hashlib.sha256(b"metadata").hexdigest(),
+                },
                 owners,
                 {},
                 time.monotonic_ns() + 1_000_000_000,
@@ -1887,6 +1921,8 @@ class BuildIdentityTestCase(unittest.TestCase):
             )
 
         self.assertIn(recorded.resolve(), settled)
+        self.assertNotIn(metadata.resolve(), settled)
+        self.assertEqual(owner_index_calls, 2)
         self.assertEqual(
             result["files"][relative],
             hashlib.sha256(b"updated dependency").hexdigest(),

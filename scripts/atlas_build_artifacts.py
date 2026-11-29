@@ -399,12 +399,19 @@ def artifact_owners(manifest: Path, metadata_cwd: Path | None = None) -> dict[st
 
 def artifact_package(relative: str, owners: dict[str, frozenset[str]]) -> str | None:
     """The one package in `owners` that a recorded artifact path belongs to, or None."""
+    return _artifact_package(relative, _artifact_owners_by_stem(owners))
+
+
+def _artifact_package(
+    relative: str, owners_by_stem: dict[str, frozenset[str]]
+) -> str | None:
+    """The package for an artifact path, using a previously built owner index."""
     parts = relative.split("/")
     # `<profile>/deps/<file>` names the file; `.../.fingerprint/<unit>/<file>`
     # and `<profile>/build/<unit>/<file>` the unit, since every build
     # script's files are `build_script_build-*`, whatever its package.
     unit = _unit_directory(parts) or parts[-1]
-    return _artifact_owner(unit, _artifact_owners_by_stem(owners))
+    return _artifact_owner(unit, owners_by_stem)
 
 
 # Recorded in place of a digest when a dependency file never read the same
@@ -501,8 +508,9 @@ def shared_artifact_identity(
             ],
         )
     files = {}
+    owners_by_stem = _artifact_owners_by_stem(owners)
     for relative, verified in named.items():
-        if artifact_package(relative, owners) not in shared_packages:
+        if _artifact_package(relative, owners_by_stem) not in shared_packages:
             continue
         if relative not in settled:
             path = target_dir / relative
