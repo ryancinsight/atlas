@@ -271,8 +271,6 @@ def check_manifest(
             violations.append(
                 f"{where} [{name}]: inherited readme has no resolvable workspace root"
             )
-        elif readme is False:
-            pass
         elif readme is True:
             if not (workspace_root / "README.md").is_file():
                 violations.append(

@@ -300,6 +300,48 @@ license = "MIT"
         self.assertNotEqual(cargo.returncode, 0)
         self.assertIn("workspace", cargo.stderr.lower())
 
+    def test_workspace_false_readme_is_rejected_when_member_inherits_it(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="atlas-registry-") as temp:
+            root = Path(temp)
+            member = root / "crates" / "core"
+            _write(
+                root / "Cargo.toml",
+                """
+[workspace]
+members = ["crates/core"]
+[workspace.package]
+readme = false
+description = "A workspace"
+license = "MIT"
+""".lstrip(),
+            )
+            manifest = member / "Cargo.toml"
+            _write(
+                manifest,
+                """
+[package]
+name = "core"
+version = "0.1.0"
+readme.workspace = true
+description.workspace = true
+license.workspace = true
+""".lstrip(),
+            )
+            _write(member / "src" / "lib.rs", "pub fn value() {}\n")
+            with patch.object(registry, "REPO_ROOT", root):
+                violations, _ = registry.check_manifest(manifest, set())
+            cargo = subprocess.run(
+                ["cargo", "metadata", "--format-version", "1", "--no-deps"],
+                cwd=root,
+                capture_output=True,
+                text=True,
+            )
+
+        self.assertEqual(len(violations), 1)
+        self.assertIn("workspace package metadata declares no readme", violations[0])
+        self.assertNotEqual(cargo.returncode, 0)
+        self.assertIn("readme", cargo.stderr.lower())
+
 
 if __name__ == "__main__":
     unittest.main()
