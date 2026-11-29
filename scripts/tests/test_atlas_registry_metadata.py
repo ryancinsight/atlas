@@ -271,6 +271,71 @@ license.workspace = true
         self.assertEqual(len(violations), 1)
         self.assertIn("declared readme 'README.md' does not exist", violations[0])
 
+    def test_deep_ancestor_workspace_matches_cargo(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="atlas-registry-") as temp:
+            root = Path(temp)
+            workspace_root = root / "ws"
+            member_root = workspace_root.joinpath(*(["a"] * 8), "core")
+            _write(workspace_root / "README.md", "workspace\n")
+            _write(
+                workspace_root / "Cargo.toml",
+                """
+[workspace]
+members = ["a/a/a/a/a/a/a/a/core"]
+[workspace.package]
+version = "0.1.0"
+readme = true
+description = "A deep workspace"
+license = "MIT"
+""".lstrip(),
+            )
+            manifest = member_root / "Cargo.toml"
+            _write(
+                manifest,
+                """
+[package]
+name = "core"
+version.workspace = true
+readme.workspace = true
+description.workspace = true
+license.workspace = true
+""".lstrip(),
+            )
+            _write(member_root / "src" / "lib.rs", "pub fn value() {}\n")
+            with patch.object(registry, "REPO_ROOT", root):
+                violations, _ = registry.check_manifest(manifest, set())
+            cargo = subprocess.run(
+                ["cargo", "metadata", "--format-version", "1", "--no-deps"],
+                cwd=workspace_root,
+                capture_output=True,
+                text=True,
+            )
+
+        self.assertEqual(violations, [])
+        self.assertEqual(cargo.returncode, 0, cargo.stderr)
+
+    def test_explicit_workspace_root_missing_is_reported(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="atlas-registry-") as temp:
+            root = Path(temp)
+            manifest = root / "consumer" / "core" / "Cargo.toml"
+            _write(
+                manifest,
+                """
+[package]
+name = "core"
+version = "0.1.0"
+workspace = "../../missing"
+readme.workspace = true
+description = "A package"
+license = "MIT"
+""".lstrip(),
+            )
+            with patch.object(registry, "REPO_ROOT", root):
+                violations, _ = registry.check_manifest(manifest, set())
+
+        self.assertEqual(len(violations), 1)
+        self.assertIn("no resolvable workspace root", violations[0])
+
     def test_inherited_readme_without_a_workspace_is_a_violation(self) -> None:
         with tempfile.TemporaryDirectory(prefix="atlas-registry-") as temp:
             root = Path(temp)
