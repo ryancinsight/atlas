@@ -118,11 +118,12 @@ addition.
 
 ## Current stack
 
-At this revision, [`.gitmodules`](.gitmodules) records 28 packages.
+At this revision, [`.gitmodules`](.gitmodules) records 29 packages.
 
 | Layer | Repository | Canonical role |
 | --- | --- | --- |
 | Integrator | [`CFDrs`](repos/CFDrs) | Computational fluid dynamics, coupled flow simulation, validation, and scientific output. |
+| Integrator | [`electra`](repos/electra) | Typed electrical-network, schematic, PCB, fabrication and field-coupling workflows. |
 | Integrator | [`helios`](repos/helios) | Radiation-therapy dose, planning, imaging, and delivery simulation. |
 | Integrator | [`kwavers`](repos/kwavers) | Acoustic, ultrasound, therapy, imaging, and coupled wave simulation. |
 | Integrator | [`metis`](repos/metis) | Rust desktop presentation and isolated backend sessions over Moirai execution/process transport and Iris rendering contracts; native windows and OS permission restriction remain under development. |
