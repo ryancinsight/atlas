@@ -3118,6 +3118,31 @@ class StackLockfileCheckerTestCase(unittest.TestCase):
                 "the candidate root is the export's, never the checkout's",
             )
 
+    def test_a_linked_atlas_stack_worktree_uses_the_outer_object_store(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="atlas-gate-") as temp:
+            outer = pathlib.Path(temp) / "atlas"
+            _git_init_repo(outer)
+            _write(outer / "README.md", "outer\n")
+            _commit_all(outer, "outer")
+            stack = outer / "nested" / "stack"
+            _git(outer, "worktree", "add", "-q", "-b", "stack-lane", str(stack), "main")
+            fixture = GateFixture.in_stack(stack)
+            code, stderr = self._push(fixture)
+            self.assertEqual(code, 0, stderr)
+            self.assertTrue(fixture.lockfile_calls.is_file())
+
+    def test_a_nested_stack_with_a_different_object_store_is_not_adopted(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="atlas-gate-") as temp:
+            outer = pathlib.Path(temp) / "outer"
+            _git_init_repo(outer)
+            _write(outer / "README.md", "outer\n")
+            _commit_all(outer, "outer")
+            fixture = GateFixture.in_stack(outer / "nested" / "stack")
+            code, stderr = self._push(fixture)
+            self.assertEqual(code, 1, stderr)
+            self.assertIn("no Atlas stack above this clone", stderr)
+            self.assertFalse(fixture.lockfile_calls.exists())
+
     def test_a_quoted_manifest_path_runs_the_lock_stage(self) -> None:
         with tempfile.TemporaryDirectory(prefix="atlas-gate-") as temp:
             fixture = GateFixture.in_stack(pathlib.Path(temp))
