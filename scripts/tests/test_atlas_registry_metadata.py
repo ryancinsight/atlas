@@ -336,6 +336,55 @@ license = "MIT"
         self.assertEqual(len(violations), 1)
         self.assertIn("no resolvable workspace root", violations[0])
 
+    def test_inner_workspace_without_package_metadata_stops_ancestor_search(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="atlas-registry-") as temp:
+            root = Path(temp)
+            outer = root / "ws"
+            member_root = outer / "inner" / "core"
+            _write(outer / "README.md", "outer\n")
+            _write(
+                outer / "Cargo.toml",
+                """
+[workspace]
+[workspace.package]
+description = "Outer"
+license = "MIT"
+readme = true
+""".lstrip(),
+            )
+            _write(
+                member_root.parent / "Cargo.toml",
+                "[workspace]\nmembers = [\"core\"]\n",
+            )
+            manifest = member_root / "Cargo.toml"
+            _write(
+                manifest,
+                """
+[package]
+name = "core"
+version = "0.1.0"
+readme.workspace = true
+description.workspace = true
+license.workspace = true
+""".lstrip(),
+            )
+            _write(member_root / "src" / "lib.rs", "pub fn value() {}\n")
+            with patch.object(registry, "REPO_ROOT", root):
+                violations, _ = registry.check_manifest(manifest, set())
+            cargo = subprocess.run(
+                ["cargo", "metadata", "--format-version", "1", "--no-deps"],
+                cwd=member_root.parent,
+                capture_output=True,
+                text=True,
+            )
+
+        self.assertGreaterEqual(len(violations), 1)
+        self.assertTrue(
+            any("workspace package metadata declares no readme" in item for item in violations)
+        )
+        self.assertNotEqual(cargo.returncode, 0)
+        self.assertIn("workspace.package", cargo.stderr)
+
     def test_inherited_readme_without_a_workspace_is_a_violation(self) -> None:
         with tempfile.TemporaryDirectory(prefix="atlas-registry-") as temp:
             root = Path(temp)

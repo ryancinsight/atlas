@@ -214,11 +214,10 @@ def check_manifest(
                 ws_data = {}
             workspace_table = ws_data.get("workspace")
             if isinstance(workspace_table, dict):
+                workspace_root = ws_manifest.parent
                 package = workspace_table.get("package")
-                if isinstance(package, dict):
-                    workspace = package
-                    workspace_root = ws_manifest.parent
-                    break
+                workspace = package if isinstance(package, dict) else {}
+                break
         parent = ws_manifest.parent.parent / "Cargo.toml"
         if parent == ws_manifest:
             break
@@ -278,7 +277,7 @@ def check_manifest(
                 violations.append(
                     f"{where} [{name}]: declared readme 'README.md' does not exist"
                 )
-        elif not isinstance(readme, str):
+        elif readme is None or not isinstance(readme, str):
             violations.append(
                 f"{where} [{name}]: workspace package metadata declares no readme"
             )
