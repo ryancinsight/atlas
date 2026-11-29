@@ -360,6 +360,89 @@ license.workspace = true
         self.assertNotEqual(cargo.returncode, 0)
         self.assertIn("workspace.package", cargo.stderr)
 
+    def test_workspace_readme_omitted_uses_cargo_default_names(self) -> None:
+        for default_name in ("README.md", "README.txt", "README"):
+            with self.subTest(default_name=default_name):
+                with tempfile.TemporaryDirectory(prefix="atlas-registry-") as temp:
+                    root = Path(temp)
+                    member = root / "crates" / "core"
+                    _write(
+                        root / "Cargo.toml",
+                        """
+[workspace]
+members = ["crates/core"]
+[workspace.package]
+description = "A workspace"
+license = "MIT"
+""".lstrip(),
+                    )
+                    _write(root / default_name, "workspace\n")
+                    manifest = member / "Cargo.toml"
+                    _write(
+                        manifest,
+                        """
+[package]
+name = "core"
+version = "0.1.0"
+readme.workspace = true
+description.workspace = true
+license.workspace = true
+""".lstrip(),
+                    )
+                    _write(member / "src" / "lib.rs", "pub fn value() {}\n")
+                    with patch.object(registry, "REPO_ROOT", root):
+                        violations, _ = registry.check_manifest(manifest, set())
+                    cargo = subprocess.run(
+                        ["cargo", "metadata", "--format-version", "1", "--no-deps"],
+                        cwd=root,
+                        capture_output=True,
+                        text=True,
+                    )
+
+                self.assertEqual(violations, [])
+                self.assertEqual(cargo.returncode, 0, cargo.stderr)
+
+    def test_workspace_readme_omitted_without_default_is_reported(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="atlas-registry-") as temp:
+            root = Path(temp)
+            member = root / "crates" / "core"
+            _write(
+                root / "Cargo.toml",
+                """
+[workspace]
+members = ["crates/core"]
+[workspace.package]
+description = "A workspace"
+license = "MIT"
+""".lstrip(),
+            )
+            manifest = member / "Cargo.toml"
+            _write(
+                manifest,
+                """
+[package]
+name = "core"
+version = "0.1.0"
+readme.workspace = true
+description.workspace = true
+license.workspace = true
+""".lstrip(),
+            )
+            _write(member / "src" / "lib.rs", "pub fn value() {}\n")
+            with patch.object(registry, "REPO_ROOT", root):
+                violations, _ = registry.check_manifest(manifest, set())
+            cargo = subprocess.run(
+                ["cargo", "metadata", "--format-version", "1", "--no-deps"],
+                cwd=root,
+                capture_output=True,
+                text=True,
+            )
+
+        self.assertEqual(len(violations), 1)
+        self.assertIn("no readme", violations[0])
+        self.assertNotEqual(cargo.returncode, 0)
+        self.assertIn("workspace.package.readme", cargo.stderr)
+
     def test_inherited_readme_without_a_workspace_is_a_violation(self) -> None:
         with tempfile.TemporaryDirectory(prefix="atlas-registry-") as temp:
             root = Path(temp)
