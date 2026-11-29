@@ -263,9 +263,17 @@ license = "MIT"
             )
             with patch.object(registry, "REPO_ROOT", root):
                 violations, _ = registry.check_manifest(member, set())
+            cargo = subprocess.run(
+                ["cargo", "metadata", "--format-version", "1", "--no-deps"],
+                cwd=member.parent,
+                capture_output=True,
+                text=True,
+            )
 
         self.assertEqual(len(violations), 1)
         self.assertIn("no resolvable workspace root", violations[0])
+        self.assertNotEqual(cargo.returncode, 0)
+        self.assertIn("workspace", cargo.stderr.lower())
 
 
 if __name__ == "__main__":
