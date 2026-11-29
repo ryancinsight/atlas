@@ -203,6 +203,12 @@ hermes-simd = { path = "repos/hermes/crates/hermes-simd" }
 [patch."https://github.com/ryancinsight/hermes.git"]
 hermes-simd = { path = "repos/hermes/crates/hermes-simd" }
 
+[patch."https://github.com/ryancinsight/horae"]
+horae-civil-time = { path = "repos/horae/crates/horae-civil-time" }
+
+[patch."https://github.com/ryancinsight/horae.git"]
+horae-civil-time = { path = "repos/horae/crates/horae-civil-time" }
+
 [patch."https://github.com/ryancinsight/iris"]
 iris-viz = { path = "repos/iris" }
 
