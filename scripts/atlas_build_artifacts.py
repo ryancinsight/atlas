@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import shutil
 import time
@@ -33,10 +34,114 @@ ARTIFACT_SUFFIXES = frozenset(
 # A live 20-file moirai-utils census took 16.5383022 s; three charges are 49.6149066 s.
 ARTIFACT_CENSUS_SECONDS = 60.0
 _ArtifactState = tuple[int, int, int, int, int]
+ArtifactObservation = tuple[str, _ArtifactState]
+
+
+if os.name == "nt":
+    import ctypes
+    from ctypes import wintypes
+
+    class _FileBasicInfo(ctypes.Structure):
+        _fields_ = (
+            ("creation_time", ctypes.c_longlong),
+            ("last_access_time", ctypes.c_longlong),
+            ("last_write_time", ctypes.c_longlong),
+            ("change_time", ctypes.c_longlong),
+            ("file_attributes", wintypes.DWORD),
+        )
+
+    class _ByHandleFileInfo(ctypes.Structure):
+        _fields_ = (
+            ("file_attributes", wintypes.DWORD),
+            ("creation_time", wintypes.FILETIME),
+            ("last_access_time", wintypes.FILETIME),
+            ("last_write_time", wintypes.FILETIME),
+            ("volume_serial_number", wintypes.DWORD),
+            ("file_size_high", wintypes.DWORD),
+            ("file_size_low", wintypes.DWORD),
+            ("number_of_links", wintypes.DWORD),
+            ("file_index_high", wintypes.DWORD),
+            ("file_index_low", wintypes.DWORD),
+        )
+
+    _FILE_READ_ATTRIBUTES = 0x0080
+    _FILE_SHARE_ALL = 0x0001 | 0x0002 | 0x0004
+    _OPEN_EXISTING = 3
+    _FILE_BASIC_INFO_CLASS = 0
+    _KERNEL32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    _KERNEL32.CreateFileW.argtypes = (
+        wintypes.LPCWSTR,
+        wintypes.DWORD,
+        wintypes.DWORD,
+        wintypes.LPVOID,
+        wintypes.DWORD,
+        wintypes.DWORD,
+        wintypes.HANDLE,
+    )
+    _KERNEL32.CreateFileW.restype = wintypes.HANDLE
+    _KERNEL32.GetFileInformationByHandle.argtypes = (
+        wintypes.HANDLE,
+        ctypes.POINTER(_ByHandleFileInfo),
+    )
+    _KERNEL32.GetFileInformationByHandle.restype = wintypes.BOOL
+    _KERNEL32.GetFileInformationByHandleEx.argtypes = (
+        wintypes.HANDLE,
+        ctypes.c_int,
+        wintypes.LPVOID,
+        wintypes.DWORD,
+    )
+    _KERNEL32.GetFileInformationByHandleEx.restype = wintypes.BOOL
+    _KERNEL32.CloseHandle.argtypes = (wintypes.HANDLE,)
+    _KERNEL32.CloseHandle.restype = wintypes.BOOL
+
+
+def _windows_artifact_state(path: Path) -> _ArtifactState:
+    """Read stable file identity and Windows change time from one handle."""
+    handle = _KERNEL32.CreateFileW(
+        str(path),
+        _FILE_READ_ATTRIBUTES,
+        _FILE_SHARE_ALL,
+        None,
+        _OPEN_EXISTING,
+        0,
+        None,
+    )
+    if handle == wintypes.HANDLE(-1).value:
+        raise ctypes.WinError(ctypes.get_last_error())
+    try:
+        basic = _FileBasicInfo()
+        identity = _ByHandleFileInfo()
+        if not _KERNEL32.GetFileInformationByHandle(handle, ctypes.byref(identity)):
+            raise ctypes.WinError(ctypes.get_last_error())
+        if not _KERNEL32.GetFileInformationByHandleEx(
+            handle,
+            _FILE_BASIC_INFO_CLASS,
+            ctypes.byref(basic),
+            ctypes.sizeof(basic),
+        ):
+            raise ctypes.WinError(ctypes.get_last_error())
+        file_id = (identity.file_index_high << 32) | identity.file_index_low
+        file_size = (identity.file_size_high << 32) | identity.file_size_low
+        write_time = (
+            identity.last_write_time.dwHighDateTime << 32
+        ) | identity.last_write_time.dwLowDateTime
+        return (
+            identity.volume_serial_number,
+            file_id,
+            file_size,
+            write_time,
+            basic.change_time,
+        )
+    finally:
+        _KERNEL32.CloseHandle(handle)
 
 
 def _artifact_state(path: Path) -> _ArtifactState:
     try:
+        # Windows exposes creation, not mutation, through `st_ctime_ns`.
+        # FILE_BASIC_INFO.ChangeTime detects same-inode, preserved-mtime writes.
+        if os.name == "nt":
+            return _windows_artifact_state(path)
         state = path.stat()
     except OSError as error:
         raise BuildIdentityError(f"cannot inspect artifact {path}: {error}") from error
@@ -250,17 +355,35 @@ def recorded_artifact_identity(target_dir: Path, relative_paths: Iterable[str]) 
 
 
 def available_recorded_artifact_identity(
-    target_dir: Path, relative_paths: Iterable[str]
+    target_dir: Path,
+    relative_paths: Iterable[str],
+    observed: dict[str, ArtifactObservation] | None = None,
 ) -> dict[str, object]:
     """Hash each named artifact still present, refusing every other read error."""
     files = {}
+    cache = {} if observed is None else observed
     for relative, path in _recorded_artifact_paths(target_dir, relative_paths):
+        cached = cache.get(relative)
+        if cached is not None:
+            try:
+                unchanged = _artifact_state(path) == cached[1]
+            except BuildIdentityError:
+                unchanged = False
+            if unchanged:
+                files[relative] = cached[0]
+                continue
         try:
-            files[relative] = _file_digest(path)
+            before = _artifact_state(path)
+            digest = _file_digest(path)
+            after = _artifact_state(path)
         except BuildIdentityError as error:
             if isinstance(error.__cause__, FileNotFoundError):
                 continue
             raise
+        if before != after:
+            raise BuildIdentityError(f"artifact changed while hashing: {path}")
+        cache[relative] = (digest, after)
+        files[relative] = digest
     return {"files": files, "digest": artifact_digest(files)}
 
 
