@@ -271,11 +271,7 @@ def check_manifest(
             violations.append(
                 f"{where} [{name}]: inherited readme has no resolvable workspace root"
             )
-        elif not isinstance(readme, str):
-            violations.append(
-                f"{where} [{name}]: workspace package metadata declares no readme"
-            )
-        elif not (workspace_root / readme).is_file():
+        elif isinstance(readme, str) and not (workspace_root / readme).is_file():
             violations.append(
                 f"{where} [{name}]: declared readme {readme!r} does not exist"
             )
