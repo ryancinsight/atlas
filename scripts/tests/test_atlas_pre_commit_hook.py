@@ -352,6 +352,9 @@ class PreCommitLockfileTests(unittest.TestCase):
         (member / ".gitmodules").write_text(
             '[submodule "x"]\n\tpath = repos/x\n\turl = ./x\n', encoding="utf-8", newline="\n"
         )
+        (member / "scripts" / "atlas-conformance.py").write_text(
+            "# member\n", encoding="utf-8", newline="\n"
+        )
         git(member, "add", "scripts", ".gitmodules")
         git(member, "commit", "-q", "-m", "planted")
         worktree = add_worktree(member, member / ".claude" / "worktrees" / "lane")

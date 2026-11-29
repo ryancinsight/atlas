@@ -188,6 +188,9 @@ _STACK_LOCKFILE_STUB = (
     "log = os.environ.get('LOCKFILE_CALLS_LOG')\n"
     "if log:\n"
     "    pathlib.Path(log).write_text(' '.join(sys.argv[1:]) + '\\n')\n"
+    "cwd_log = os.environ.get('LOCKFILE_CWD_LOG')\n"
+    "if cwd_log:\n"
+    "    pathlib.Path(cwd_log).write_text(str(pathlib.Path.cwd()) + '\\n')\n"
     "sys.exit(int(os.environ.get('LOCKFILE_EXIT', '0')))\n"
 )
 
@@ -236,6 +239,7 @@ class GateFixture:
         # than leaving it silently.
         weakref.finalize(self, _remove_tree, str(self.tmp))
         self.lockfile_calls: pathlib.Path = root / "lockfile-calls.log"
+        self.lockfile_cwd: pathlib.Path = root / "lockfile-cwd.log"
         self.stack: pathlib.Path = root.parent.parent
         self.layout = layout
         _git_init_repo(root)
@@ -594,6 +598,7 @@ class GateFixture:
         env["CARGO"] = str(self.cargo_launcher)
         env["TMPDIR"] = self.tmp.as_posix()
         env["LOCKFILE_CALLS_LOG"] = str(self.lockfile_calls)
+        env["LOCKFILE_CWD_LOG"] = str(self.lockfile_cwd)
         env["ATLAS_PRE_PUSH_RUNTIME"] = str(self.stack / "scripts")
         env["ATLAS_PRE_PUSH_PYTHON"] = sys.executable
         if extra_env:
@@ -3130,7 +3135,26 @@ class StackLockfileCheckerTestCase(unittest.TestCase):
             fixture = GateFixture.in_stack(stack)
             code, stderr = self._push(fixture)
             self.assertEqual(code, 0, stderr)
-            self.assertTrue(fixture.lockfile_calls.is_file())
+            arguments = fixture.lockfile_calls.read_text(encoding="utf-8").split()
+            self.assertEqual(arguments[:2], ["--check", "--check-tree"])
+            export = pathlib.Path(arguments[2])
+            self.assertEqual(export.name, "tree")
+            self.assertEqual(arguments[3], "--tree-source")
+            source = pathlib.Path(arguments[4]).resolve()
+            self.assertEqual(source, fixture.root.resolve())
+            self.assertEqual(len(arguments[5]), 40)
+            self.assertNotIn(
+                os.path.normcase(str(fixture.root.resolve())),
+                os.path.normcase(str(export.resolve())),
+            )
+            self.assertEqual(
+                pathlib.Path(fixture.lockfile_cwd.read_text(encoding="utf-8").strip()).resolve(),
+                export.resolve(),
+            )
+            self.assertEqual(
+                _git(fixture.stack, "rev-parse", "--path-format=absolute", "--git-common-dir"),
+                _git(outer, "rev-parse", "--path-format=absolute", "--git-dir"),
+            )
 
     def test_a_nested_stack_with_a_different_object_store_is_not_adopted(self) -> None:
         with tempfile.TemporaryDirectory(prefix="atlas-gate-") as temp:
@@ -3241,6 +3265,7 @@ class StackLockfileCheckerTestCase(unittest.TestCase):
                 fixture.root / ".gitmodules",
                 '[submodule "x"]\n\tpath = repos/x\n\turl = ./x\n',
             )
+            _write(fixture.root / "scripts" / "atlas-conformance.py", "# member\n")
             _commit_all(fixture.root, "planted")
             lane = fixture.add_worktree(
                 fixture.root / ".claude" / "worktrees" / "lane", "base-lane"
