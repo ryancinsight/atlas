@@ -16,6 +16,7 @@ from typing import Sequence
 
 from atlas_build_artifacts import (
     ARTIFACT_CENSUS_SECONDS,
+    ArtifactObservation,
     artifact_identities,
     artifact_identity,
     artifact_owners,
@@ -461,13 +462,16 @@ def _run_build(
                 "source or dependency inputs changed while acquiring the package leases"
             )
         states = {}
+        observed_artifacts: dict[str, ArtifactObservation] = {}
         for package, (dependencies, spec) in inputs.items():
             stale_git = _stale_git(dependencies, directory)
             existing = read_record(records[package])
             if existing is None:
                 states[package] = PackageState(None, False, None, stale_git, {})
                 continue
-            current = _recorded_artifact(existing, target_dir, artifact_paths)
+            current = _recorded_artifact(
+                existing, target_dir, artifact_paths, observed_artifacts
+            )
             now = current_inputs(existing.get("inputs"), layout)
             matched = _record_matches(existing, spec, dependencies, current, now) and not stale_git
             states[package] = PackageState(existing, matched, current, stale_git, now)

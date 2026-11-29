@@ -1928,6 +1928,120 @@ class BuildIdentityTestCase(unittest.TestCase):
             hashlib.sha256(b"updated dependency").hexdigest(),
         )
 
+    def test_one_record_observation_hashes_overlapping_artifacts_once(self) -> None:
+        first = self.artifact.parent / "libdep-0ecdeded.rlib"
+        second = self.artifact.parent / "libdep-0ecdeded.rmeta"
+        missing = self.artifact.parent / "libdep-0ecdeded.pdb"
+        first.write_bytes(b"first")
+        second.write_bytes(b"second")
+        relatives = {
+            path: path.relative_to(self.target).as_posix()
+            for path in (first, second, missing)
+        }
+        observed: dict[str, artifacts.ArtifactObservation] = {}
+        reads: list[Path] = []
+        file_digest = artifacts._file_digest
+
+        def record_read(path: Path, deadline_ns: int | None = None) -> str:
+            reads.append(path.resolve())
+            return file_digest(path, deadline_ns)
+
+        with patch.object(artifacts, "_file_digest", side_effect=record_read):
+            one = artifacts.available_recorded_artifact_identity(
+                self.target,
+                (relatives[first], relatives[second], relatives[missing]),
+                observed,
+            )
+            two = artifacts.available_recorded_artifact_identity(
+                self.target,
+                (relatives[first], relatives[missing]),
+                observed,
+            )
+
+        self.assertCountEqual(
+            reads,
+            [first.resolve(), second.resolve()],
+        )
+        self.assertEqual(two["files"], {relatives[first]: one["files"][relatives[first]]})
+
+        prior_state = artifacts._artifact_state(first)
+        write_time = first.stat().st_mtime_ns
+        first.write_bytes(b"other")
+        os.utime(first, ns=(write_time, write_time))
+        self.assertNotEqual(artifacts._artifact_state(first), prior_state)
+        with patch.object(artifacts, "_file_digest", side_effect=record_read):
+            changed = artifacts.available_recorded_artifact_identity(
+                self.target,
+                (relatives[first],),
+                observed,
+            )
+            fresh = artifacts.available_recorded_artifact_identity(
+                self.target,
+                (relatives[first],),
+                {},
+            )
+        self.assertNotEqual(changed["files"][relatives[first]], one["files"][relatives[first]])
+        self.assertEqual(fresh, changed)
+        self.assertEqual(reads[-2:], [first.resolve(), first.resolve()])
+
+        first.write_bytes(b"before")
+        write_time = first.stat().st_mtime_ns
+
+        def rewrite_after_read(path: Path, deadline_ns: int | None = None) -> str:
+            digest = file_digest(path, deadline_ns)
+            path.write_bytes(b"after!")
+            os.utime(path, ns=(write_time, write_time))
+            return digest
+
+        with (
+            patch.object(artifacts, "_file_digest", side_effect=rewrite_after_read),
+            self.assertRaisesRegex(BuildIdentityError, "artifact changed while hashing"),
+        ):
+            artifacts.available_recorded_artifact_identity(
+                self.target,
+                (relatives[first],),
+                {},
+            )
+
+    def test_record_observation_rechecks_replacements_and_absence(self) -> None:
+        recorded = self.artifact.parent / "libdep-0ecdeded.rlib"
+        missing = self.artifact.parent / "libdep-0ecdeded.pdb"
+        replacement = self.artifact.parent / "replacement"
+        recorded.write_bytes(b"first")
+        recorded_relative = recorded.relative_to(self.target).as_posix()
+        missing_relative = missing.relative_to(self.target).as_posix()
+        observed: dict[str, artifacts.ArtifactObservation] = {}
+
+        before = artifacts.available_recorded_artifact_identity(
+            self.target,
+            (recorded_relative, missing_relative),
+            observed,
+        )
+        replacement.write_bytes(b"other")
+        os.replace(replacement, recorded)
+        missing.write_bytes(b"found")
+        after = artifacts.available_recorded_artifact_identity(
+            self.target,
+            (recorded_relative, missing_relative),
+            observed,
+        )
+
+        self.assertNotEqual(after["files"][recorded_relative], before["files"][recorded_relative])
+        self.assertEqual(
+            after["files"][missing_relative],
+            hashlib.sha256(b"found").hexdigest(),
+        )
+
+        recorded.unlink()
+        recorded.mkdir()
+        with self.assertRaises(BuildIdentityError) as raised:
+            artifacts.available_recorded_artifact_identity(
+                self.target,
+                (recorded_relative,),
+                observed,
+            )
+        self.assertIsInstance(raised.exception.__cause__, PermissionError)
+
     @unittest.skipUnless(os.name == "nt", "only Windows refuses reads during a rewrite")
     def rewritten_during_the_rehash(self, script: str, *arguments: str) -> dict[str, str]:
         """Record `dep` while a peer rewrites its named file; return the recorded digests."""
@@ -5573,11 +5687,11 @@ class CommandLeaseModeTestCase(unittest.TestCase):
         recorded_artifact = identity._recorded_artifact
         reads = []
 
-        def artifact_read(existing, target_dir, paths):
+        def artifact_read(existing, target_dir, paths, observed=None):
             reads.append(None)
             if torn_first_read and len(reads) == 1:
                 return {"files": {}, "digest": "torn"}
-            return recorded_artifact(existing, target_dir, paths)
+            return recorded_artifact(existing, target_dir, paths, observed)
 
         self.answers.unlink(missing_ok=True)
         with (
