@@ -103,7 +103,7 @@ license.workspace = true
 [workspace]
 members = ["crates/core"]
 [workspace.package]
-readme = true
+readme = "README.md"
 description = "A presentation host"
 license = "MIT OR Apache-2.0"
 """.lstrip(),
@@ -189,47 +189,61 @@ license = "MIT"
         self.assertEqual(len(violations), 1)
         self.assertIn("declared readme 'README.md' does not exist", violations[0])
 
-    def test_cargo_metadata_reports_inherited_readme_at_workspace_root(self) -> None:
-        with tempfile.TemporaryDirectory(prefix="atlas-registry-") as temp:
-            root = Path(temp)
-            _write(root / "README.md", "workspace\n")
-            _write(
-                root / "Cargo.toml",
-                """
-[workspace]
-members = ["crates/core"]
-[workspace.package]
-version = "0.1.0"
-edition = "2024"
-readme = true
-description = "A workspace"
-license = "MIT"
-""".lstrip(),
-            )
-            _write(
-                root / "crates" / "core" / "Cargo.toml",
-                """
-[package]
-name = "core"
-version.workspace = true
-edition.workspace = true
-readme.workspace = true
-description.workspace = true
-license.workspace = true
-""".lstrip(),
-            )
-            _write(root / "crates" / "core" / "src" / "lib.rs", "pub fn value() {}\n")
-            metadata = subprocess.run(
-                ["cargo", "metadata", "--format-version", "1", "--no-deps"],
-                cwd=root,
-                check=True,
-                capture_output=True,
-                text=True,
-            )
-            package = json.loads(metadata.stdout)["packages"][0]
-
-        member_root = root / "crates" / "core"
-        self.assertEqual((member_root / package["readme"]).resolve(), (root / "README.md").resolve())
+    def test_readme_ownership_matches_cargo(self) -> None:
+        # A declared path may survive metadata even when its target is missing.
+        # The registry check additionally requires a packageable file.
+        cases = [
+            ("workspace", '"guides/intro.md"', "guides/intro.md"),
+            ("workspace", "true", "README.md"),
+            ("workspace", "false", None),
+            ("package", '"guides/intro.md"', "guides/intro.md"),
+            ("package", "true", "README.md"),
+            ("package", "false", None),
+        ]
+        for owner, setting, filename in cases:
+            for present in ((False, True) if filename else (False,)):
+                with (
+                    self.subTest(owner=owner, setting=setting, present=present),
+                    tempfile.TemporaryDirectory(prefix="atlas-registry-") as temp,
+                ):
+                    root = Path(temp).resolve()
+                    member = root / "crates" / "core"
+                    is_inherited = owner == "workspace"
+                    workspace_field = f"readme = {setting}" if is_inherited else ""
+                    member_field = "readme.workspace = true" if is_inherited else f"readme = {setting}"
+                    _write(root / "Cargo.toml", f'[workspace]\nmembers = ["crates/core"]\n'
+                           f'[workspace.package]\n{workspace_field}\n')
+                    manifest = member / "Cargo.toml"
+                    _write(manifest, '[package]\nname = "core"\nversion = "0.1.0"\n'
+                           f'description = "Core"\nlicense = "MIT"\n{member_field}\n')
+                    _write(member / "src/lib.rs", "")
+                    expected = ((root if is_inherited else member) / filename) if filename else None
+                    if present and expected is not None:
+                        _write(expected, "documentation\n")
+                    if filename:
+                        # A file in the other directory cannot satisfy this declaration.
+                        _write((member if is_inherited else root) / filename, "other\n")
+                    cargo = subprocess.run(
+                        ["cargo", "metadata", "--format-version", "1", "--no-deps", "--offline"],
+                        cwd=root, capture_output=True, text=True, timeout=30,
+                    )
+                    with patch.object(registry, "REPO_ROOT", root):
+                        violations, unverified = registry.check_manifest(manifest, set())
+                    self.assertEqual(unverified, [])
+                    if is_inherited and setting == "false":
+                        self.assertNotEqual(cargo.returncode, 0)
+                        self.assertIn("readme", cargo.stderr)
+                        self.assertEqual(len(violations), 1)
+                        self.assertIn("readme", violations[0])
+                        continue
+                    self.assertEqual(cargo.returncode, 0, cargo.stderr)
+                    selected = json.loads(cargo.stdout)["packages"][0]["readme"]
+                    self.assertEqual((member / selected).resolve() if selected else None, expected)
+                    if filename and not present:
+                        self.assertEqual(len(violations), 1)
+                        self.assertIn(f"declared readme {filename!r} does not exist", violations[0])
+                    else:
+                        self.assertEqual(violations, [])
 
     def test_explicit_workspace_root_matches_cargo_and_missing_readme_fails(self) -> None:
         with tempfile.TemporaryDirectory(prefix="atlas-registry-") as temp:
@@ -243,8 +257,9 @@ license.workspace = true
                 workspace_manifest,
                 """
 [workspace]
+members = ["../consumer/crates/core"]
 [workspace.package]
-readme = true
+readme = "README.md"
 description = "A workspace"
 license = "MIT"
 """.lstrip(),
@@ -262,6 +277,13 @@ license.workspace = true
 """.lstrip(),
             )
 
+            _write(member_root / "src" / "lib.rs", "")
+            metadata = subprocess.run(
+                ["cargo", "metadata", "--format-version", "1", "--no-deps", "--offline"],
+                cwd=workspace_root, capture_output=True, text=True, check=True, timeout=30,
+            )
+            readme = json.loads(metadata.stdout)["packages"][0]["readme"]
+            self.assertEqual((member_root / readme).resolve(), (workspace_root / "README.md").resolve())
             with patch.object(registry, "REPO_ROOT", root):
                 self.assertEqual(registry.check_manifest(member_manifest, set()), ([], []))
             (workspace_root / "README.md").unlink()
