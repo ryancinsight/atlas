@@ -103,7 +103,7 @@ license.workspace = true
 [workspace]
 members = ["crates/core"]
 [workspace.package]
-readme = "README.md"
+readme = true
 description = "A presentation host"
 license = "MIT OR Apache-2.0"
 """.lstrip(),
@@ -164,6 +164,31 @@ license = "MIT"
         self.assertEqual(explicit_result, ([], []))
         self.assertEqual(suppressed_result, ([], []))
 
+    def test_explicit_true_readme_uses_package_default_name(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="atlas-registry-") as temp:
+            root = Path(temp)
+            manifest = root / "repos" / "metis" / "Cargo.toml"
+            _write(
+                manifest,
+                """
+[package]
+name = "metis"
+version = "0.1.0"
+readme = true
+description = "A package"
+license = "MIT"
+""".lstrip(),
+            )
+            _write(manifest.parent / "README.md", "package\n")
+            with patch.object(registry, "REPO_ROOT", root):
+                self.assertEqual(registry.check_manifest(manifest, set()), ([], []))
+            (manifest.parent / "README.md").unlink()
+            with patch.object(registry, "REPO_ROOT", root):
+                violations, _ = registry.check_manifest(manifest, set())
+
+        self.assertEqual(len(violations), 1)
+        self.assertIn("declared readme 'README.md' does not exist", violations[0])
+
     def test_cargo_metadata_reports_inherited_readme_at_workspace_root(self) -> None:
         with tempfile.TemporaryDirectory(prefix="atlas-registry-") as temp:
             root = Path(temp)
@@ -176,7 +201,7 @@ members = ["crates/core"]
 [workspace.package]
 version = "0.1.0"
 edition = "2024"
-readme = "README.md"
+readme = true
 description = "A workspace"
 license = "MIT"
 """.lstrip(),
@@ -219,7 +244,7 @@ license.workspace = true
                 """
 [workspace]
 [workspace.package]
-readme = "README.md"
+readme = true
 description = "A workspace"
 license = "MIT"
 """.lstrip(),
