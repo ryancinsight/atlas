@@ -33,6 +33,7 @@ import pytest
 from readonly_tree import clear_readonly_tree
 from identity_fixture import PASSTHROUGH_IDENTITY
 from root_hook_support import shared_target_directory
+from pre_push_gate import DEADLINE_SECONDS as GATE_DEADLINE_SECONDS
 
 SCRIPT = (
     pathlib.Path(__file__).resolve().parents[1] / "git-hooks" / "pre-push"
@@ -2329,7 +2330,8 @@ class PhaseOwnershipTestCase(unittest.TestCase):
 
             self.assertEqual(code, 0, stderr)
             self.assertEqual(
-                deadline_log.read_text(encoding="utf-8").splitlines(), ["600"]
+                deadline_log.read_text(encoding="utf-8").splitlines(),
+                [str(GATE_DEADLINE_SECONDS)],
             )
             stages = [
                 line.split()[0]
@@ -2415,7 +2417,8 @@ class PhaseOwnershipTestCase(unittest.TestCase):
 
             self.assertEqual(code, 0, stderr)
             self.assertEqual(
-                deadline_log.read_text(encoding="utf-8").splitlines(), ["600"]
+                deadline_log.read_text(encoding="utf-8").splitlines(),
+                [str(GATE_DEADLINE_SECONDS)],
             )
             self.assertIn("pre-push: judging refs/heads/first", stderr)
             self.assertIn("pre-push: judging refs/heads/second", stderr)
