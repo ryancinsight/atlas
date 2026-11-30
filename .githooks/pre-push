@@ -592,6 +592,14 @@ budget_gate() {
         return 0
     fi
     git -C "$atlas_root" show "$tip:scripts/atlas-artifact-budget.py"         | "$python_bin" - check --root "$atlas_root" --rev "$tip" "${args[@]}"         || { echo "pre-push: BLOCKED -- a board grew past its budget or an oversized image was added." >&2; return 1; }
+    # The review budget runs the same checker's `review` mode over each commit
+    # the push adds; a checker that predates the mode has nothing to run.
+    local checker_source
+    checker_source="$(git -C "$atlas_root" show "$tip:scripts/atlas-artifact-budget.py")" || return 1
+    if [ -n "$base" ] && grep -q '^def review_failures' <<<"$checker_source"; then
+        "$python_bin" - review --root "$atlas_root" --rev "$tip" --base "$base" <<<"$checker_source" \
+            || { echo "pre-push: BLOCKED -- a pushed commit exceeds the review budget; split it, or give a mechanical transform its Transform: trailer." >&2; return 1; }
+    fi
     return 0
 }
 

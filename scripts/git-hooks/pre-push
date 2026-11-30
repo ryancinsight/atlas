@@ -1231,6 +1231,18 @@ else
 fi
 mark_step budget
 
+# Review budget (git_discipline: Cadence): each pushed commit stays inside the
+# changed-line budget of `atlas-artifact-budget.py review`.
+if [ -z "$range_base" ]; then
+  echo "pre-push: review budget not counted: the pushed range has no base revision" >&2
+elif [ -f "$budget_checker" ] && [ -n "$python_bin" ]; then
+  if ! "$python_bin" "$budget_checker" review --root "$repo_root" --rev "$range_rev" --base "$range_base"; then
+    echo "pre-push: BLOCKED -- a pushed commit exceeds the review budget; split it and push again." >&2
+    exit 1
+  fi
+fi
+mark_step review-budget
+
 # Credentials: every commit the pushed range introduces, scanned before it
 # leaves the machine (scripts/atlas-secret-scan.py). A secret that reaches a
 # remote is published -- a rewritten history does not unpublish it -- so this

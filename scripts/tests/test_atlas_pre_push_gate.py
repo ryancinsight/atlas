@@ -1840,7 +1840,8 @@ class MetaRootCargoGateTestCase(unittest.TestCase):
                 self.assertIn("BLOCKED -- could not discover", stderr)
                 self.assertNotIn("native gate not applicable", stderr)
                 self.assertEqual(
-                    len(content_log.read_text(encoding="utf-8").splitlines()), 3
+                    len(content_log.read_text(encoding="utf-8").splitlines()),
+                    4 if with_parent else 3,
                 )
                 self.assertFalse(identity_log.exists())
                 self.assertFalse(fixture.calls.exists())
@@ -1855,7 +1856,8 @@ class MetaRootCargoGateTestCase(unittest.TestCase):
 
             self.assertEqual(code, 0, stderr)
             self.assertIn("native gate not applicable", stderr)
-            self.assertEqual(len(content_log.read_text(encoding="utf-8").splitlines()), 3)
+            calls = content_log.read_text(encoding="utf-8").splitlines()
+            self.assertEqual((len(calls), sum(" review " in f"{c} " for c in calls)), (4, 1))
             self.assertFalse(identity_log.exists())
             self.assertFalse(fixture.calls.exists())
 

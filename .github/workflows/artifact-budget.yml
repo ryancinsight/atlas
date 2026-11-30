@@ -7,6 +7,7 @@
 # under it, a board over budget may not grow, and an oversized image may not be
 # added or modified -- so a member whose history already exceeds the budget is
 # not blocked outright, only from growing, and every touching PR shrinks it.
+# On a pull_request event it also runs `atlas-artifact-budget.py review --scope pr`.
 #
 # Callers:
 #   artifact-budget:
@@ -80,3 +81,21 @@ jobs:
             --line-budget "${{ inputs.line-budget }}" \
             --image-budget-bytes "${{ inputs.image-budget-bytes }}" \
             "${args[@]}"
+      - name: Check the pull request diff against the review budget
+        # The merge ref arrives at depth 1; the merge base needs the history
+        # under both parents. Labels are the event payload's, so a label added
+        # after this run needs a new event.
+        if: github.event_name == 'pull_request'
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          HEAD_REF: ${{ github.event.pull_request.head.ref }}
+          LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+        run: |
+          set -euo pipefail
+          git fetch --no-tags --filter=blob:none --unshallow origin
+          args=()
+          case ",$LABELS," in *",judge-required,"*) args=(--label judge-required) ;; esac
+          python3 _atlas/scripts/atlas-artifact-budget.py review --scope pr \
+            --base "$BASE_SHA" --rev "$HEAD_SHA" --ref "$HEAD_REF" "${args[@]}"
