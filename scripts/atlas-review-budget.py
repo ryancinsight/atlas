@@ -15,14 +15,16 @@ the real objects, so user configuration and attribute files steer neither git's
 binary detection nor the count; output is read as bytes and files are named by
 NUL-delimited lists, never by patch headers.
 
-A commit with a `Transform:` trailer (read, never run) is exempt when the
-pull request's LABELS (comma-separated, empty for none) include `judge-required`.
-Without `--labels`, as in a hook with no label source, `commits` exempts on the
-trailer alone and says so; `pr` never does. A pull request with an exempt
-commit on its first-parent chain counts each run of the other commits as the
-diff from the run's start to its end, a run starting after each exempt commit
-and after each merge from DEFAULT, which counts by `--cc`. Lines a later
-commit rewrites therefore count once.
+A non-merge commit with a `Transform:` trailer (read, never run) on the
+first-parent line of REV is exempt when the pull request's LABELS
+(comma-separated, empty for none) include `judge-required`. A merge, and a
+`Transform:` commit that reaches REV only through a merge, count like any other
+commit. Without `--labels`, as in a hook with no label source, `commits`
+exempts on the trailer alone and says so; `pr` never does. A pull request with
+an exempt commit counts each run of the other first-parent commits as the diff
+from the run's start to its end, a run starting after each exempt commit and
+after each merge from DEFAULT, which counts by `--cc`. Lines a later commit
+rewrites therefore count once.
 """
 from __future__ import annotations
 import argparse
@@ -32,7 +34,7 @@ import subprocess
 import sys
 import tempfile
 from collections.abc import Iterator
-from contextlib import contextmanager
+from contextlib import contextmanager, suppress
 from pathlib import Path
 
 REVIEW_BUDGET = 400
@@ -42,7 +44,7 @@ _CONFIG = (
     "color.diff.new=green", "color.diff.old=red", "color.diff.newMoved=bold cyan",
     "color.diff.oldMoved=bold blue", "color.diff.newMovedAlternative=bold yellow",
     "color.diff.oldMovedAlternative=bold magenta", "diff.submodule=short",
-    "diff.renames=false", f"core.attributesFile={os.devnull}",
+    "diff.renames=false", f"core.attributesFile={os.devnull}", "attr.tree=4b825dc642cb6eb9a060e54bf8d69288fbee4904",
 )
 _DIFF = (
     "diff-tree", "-r", "--root", "--no-commit-id", "--no-ext-diff", "--no-textconv",
@@ -61,14 +63,19 @@ _ENV = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")} | {"GIT
 @contextmanager
 def _scratch() -> Iterator[Path]:
     """A directory under the session scratch directory (standards: scratch lifecycle), removed on exit."""
-    base = Path(tempfile.gettempdir())
+    base, session = Path(tempfile.gettempdir()), False
     for harness, variable in (("claude", "CLAUDE_CODE_SESSION_ID"), ("codex", "CODEX_THREAD_ID")):
         if os.environ.get(variable):
-            base /= f"{harness}-{os.environ[variable]}"
+            base, session = base / f"{harness}-{os.environ[variable]}", True
             break
     base.mkdir(parents=True, exist_ok=True)
-    with tempfile.TemporaryDirectory(prefix="atlas-review-", dir=base) as name:
-        yield Path(name)
+    try:
+        with tempfile.TemporaryDirectory(prefix="atlas-review-", dir=base) as name:
+            yield Path(name)
+    finally:
+        if session:
+            with suppress(OSError):  # another run may still hold the session directory
+                base.rmdir()
 
 
 def _git(root: Path, *args: str, bare: Path | None = None, stdin: bytes = b"") -> bytes:
@@ -165,6 +172,9 @@ def _lines(root: Path, bare: Path, source: str, *revs: str, parents: int = 1) ->
 
 
 def _transform(root: Path, rev: str) -> bool:
+    """Whether `rev` is a non-merge commit with a `Transform:` trailer: a merge is never exempt."""
+    if len(_words(root, "rev-list", "--parents", "-n", "1", rev)) > 2:
+        return False
     return bool(_git(root, "log", "-1", "--format=%(trailers:key=Transform,valueonly)", rev).strip())
 
 
@@ -197,7 +207,8 @@ def review_failures(root: Path, rev: str, base: str = "", default: str = "", sco
     source = _words(root, "rev-parse", "--verify", f"{default}^{{commit}}")[0] if default else ""
     commits = _words(root, "rev-list", tip, *(f"^{r}" for r in (base, source) if r))
     exempting = EXEMPT_LABEL in (labels or ()) or (scope == "commits" and labels is None)
-    exempt = {c for c in commits if exempting and _transform(root, c)}
+    line = _words(root, "rev-list", "--first-parent", tip, *(f"^{r}" for r in (base, source) if r))
+    exempt = {c for c in line if exempting and _transform(root, c)}
     with _empty_repository(root) as bare:
         if scope == "commits":
             if exempt and labels is None and notes is not None:
@@ -206,11 +217,10 @@ def review_failures(root: Path, rev: str, base: str = "", default: str = "", sco
             parents = {c: len(_words(root, "rev-list", "--parents", "-n", "1", c)) - 1 for c in commits if c not in exempt}
             counted = {c: _lines(root, bare, source, c, parents=n) for c, n in parents.items()}
             return [f"{c[:10]}: {n} changed lines" for c, n in counted.items() if n > budget]
-        chain = _words(root, "rev-list", "--first-parent", "--reverse", tip, f"^{source}")
-        if exempt & set(chain):
-            total = _runs(root, bare, source, chain, exempt)
+        if exempt:
+            total = _runs(root, bare, source, line[::-1], exempt)
         else:
-            total = _lines(root, bare, source, _words(root, "merge-base", source, tip)[0], tip) if chain else 0
+            total = _lines(root, bare, source, _words(root, "merge-base", source, tip)[0], tip) if line else 0
     return [f"pull request: {total} changed lines"] if total > budget else []
 
 
