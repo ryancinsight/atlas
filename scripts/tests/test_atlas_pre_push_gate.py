@@ -2959,6 +2959,19 @@ class ReviewBudgetHookTestCase(unittest.TestCase):
             self.assertEqual(code, 1)
             self.assertIn("exceeds the review budget", stderr)
 
+    def test_a_new_branch_with_no_remote_tip_and_no_default_branch_is_not_counted(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="atlas-gate-") as temp:
+            log = pathlib.Path(temp) / "review.log"
+            fixture = self._push(temp, _recording_tool(log, 1))
+            # With no default branch the hook owes the lock check, which reaches the review gate only with a checker.
+            _write(fixture.stack / "scripts" / "lockfile.py", _STACK_LOCKFILE_STUB, executable=True)
+            _publish_stack_scripts(fixture.stack)
+            for ref in ("refs/remotes/origin/HEAD", "refs/remotes/origin/main"):
+                subprocess.run(["git", "-C", str(fixture.root), "update-ref", "--no-deref", "-d", ref], check=True)
+            _, stderr = fixture.run_hook(fixture.push_line_new_branch("feat"))
+            self.assertIn("review budget not counted", stderr)
+            self.assertFalse(log.exists(), "the counter ran over a history nothing bounds")
+
     def test_the_counter_blocks_an_oversized_commit_and_passes_a_small_one(self) -> None:
         counter = (pathlib.Path(__file__).resolve().parents[1] / "atlas-review-budget.py").read_text(encoding="utf-8")
         codes = []

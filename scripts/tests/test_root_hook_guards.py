@@ -619,12 +619,14 @@ class RootHookGuardTests(unittest.TestCase):
         self.assertIn('review_gate "$tip" "${pushed_bases[$i]}" || exit 1', text)
 
     def test_review_gate_runs_the_default_checker_unless_the_push_changes_it(self) -> None:
-        function = re.search(r"(?ms)^review_gate\(\) \{\n.*?^\}\n", PRE_PUSH.read_text(encoding="utf-8"))
-        self.assertIsNotNone(function, "review_gate() is missing from .githooks/pre-push")
+        text = PRE_PUSH.read_text(encoding="utf-8")
+        functions = [re.search(rf"(?ms)^{name}\(\) \{{\n.*?^\}}\n", text) for name in ("review_checker_run", "review_gate")]
+        self.assertNotIn(None, functions, "review_gate() or review_checker_run() is missing from .githooks/pre-push")
         environment = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
         environment.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, PYTHON=sys.executable)
 
-        def run(default: str | None, tip: str | None, remote: str = "0" * 40) -> tuple[int, str, str, str]:
+        def run(default: str | None, tip: str | None, remote: str = "0" * 40,
+                gate_base: str | None = None) -> tuple[int, str, str, str]:
             with tempfile.TemporaryDirectory() as temporary:
                 repo = Path(temporary) / "atlas"
                 subprocess.run(["git", "init", "-q", "-b", "main", str(repo)], env=environment, check=True)
@@ -640,9 +642,11 @@ class RootHookGuardTests(unittest.TestCase):
                                        env=environment, check=True, capture_output=True)
                     shas.append(subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD"], env=environment,
                                                check=True, capture_output=True, text=True).stdout.strip())
-                script = function.group(0) + 'atlas_root="$1"; gate_base="$2"; trusted_rescue_ref="$2"\nreview_gate "$3" "$4"\n'
-                done = subprocess.run(["bash", "-c", script, "review_gate", repo.as_posix(), shas[0], shas[1], remote or shas[0]],
-                                      env=environment, capture_output=True, text=True, timeout=60)
+                script = "".join(f.group(0) for f in functions) + (
+                    'atlas_root="$1"; trusted_rescue_ref="$2"; gate_base="$5"\nreview_gate "$3" "$4"\n')
+                base = shas[0] if gate_base is None else gate_base
+                done = subprocess.run(["bash", "-c", script, "review_gate", repo.as_posix(), shas[0], shas[1],
+                                       remote or shas[0], base], env=environment, capture_output=True, text=True, timeout=60)
                 return done.returncode, done.stdout, done.stderr, shas[0]
 
         code, out, err, default = run("default", None)
@@ -653,12 +657,22 @@ class RootHookGuardTests(unittest.TestCase):
         _, out, _, default = run("default", None, remote="")
         self.assertIn(f"--base {default} --default {default}", out)
         code, out, err, _ = run("default", "fails")
-        self.assertEqual((code, out.split()[0]), (1, "fails"), err)
+        self.assertEqual((code, [line.split()[0] for line in out.splitlines()]), (1, ["default", "fails"]), err)
         self.assertIn("the pushed tip's own", err)
+        self.assertIn("for information, not blocking", err)
         self.assertEqual(run("fails", None)[0], 1)
+        # A push that rewrites the checker to pass still shows the default's verdict, and still passes.
+        code, out, err, _ = run("fails", "default")
+        self.assertEqual((code, [line.split()[0] for line in out.splitlines()]), (0, ["fails", "default"]), err)
+        self.assertIn("the default branch's checker refuses this push", err)
+        # No base to compare the checker against counts as a change; one that cannot be read blocks.
+        self.assertEqual(run("default", "fails", gate_base="")[0], 1)
+        code, out, err, _ = run("default", None, gate_base="f" * 40)
+        self.assertEqual((code, out), (1, ""))
+        self.assertIn("cannot compare the review-budget checker", err)
         code, _, err, _ = run(None, None)
         self.assertEqual(code, 0)
-        self.assertIn("no review-budget checker yet", err)
+        self.assertIn("neither the default branch nor this push has a review-budget checker", err)
 
     def test_cast_baseline_gate_refuses_a_raised_row(self) -> None:
         function = re.search(r"(?ms)^cast_baseline_gate\(\) \{\n.*?^\}\n",

@@ -1244,7 +1244,10 @@ if [ -f "$review_checker" ] && [ -n "$python_bin" ]; then
   [ -n "$gate_remote_sha" ] && review_args+=(--base "$gate_remote_sha")
   review_default="$(default_branch_tip || true)"
   [ -n "$review_default" ] && review_args+=(--default "$review_default")
-  if ! "$python_bin" "$review_checker" --root "$repo_root" "${review_args[@]}"; then
+  if [ -z "$gate_remote_sha" ] && [ -z "$review_default" ]; then
+    # With neither bound the counter would walk the whole history of a new branch.
+    echo "pre-push: review budget not counted: no remote tip to extend and no origin/HEAD or origin/main; CI enforces it" >&2
+  elif ! "$python_bin" "$review_checker" --root "$repo_root" "${review_args[@]}"; then
     echo "pre-push: BLOCKED -- a pushed commit exceeds the review budget; split it, or give a mechanical transform its Transform: trailer." >&2
     exit 1
   fi
