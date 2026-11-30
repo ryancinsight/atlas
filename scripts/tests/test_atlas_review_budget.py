@@ -1,0 +1,165 @@
+"""Review budget counts on synthetic repositories built by plumbing, so names git quotes are possible."""
+import importlib.util
+import os
+import subprocess
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+SCRIPT = Path(__file__).resolve().parents[1] / "atlas-review-budget.py"
+_spec = importlib.util.spec_from_file_location("review_budget", SCRIPT)
+budget = importlib.util.module_from_spec(_spec)
+sys.modules[_spec.name] = budget
+_spec.loader.exec_module(budget)
+IDENTITY = {f"GIT_{who}_{key}": value for who in ("AUTHOR", "COMMITTER")
+            for key, value in (("NAME", "t"), ("EMAIL", "t@t"))}
+
+
+def lines(count: int, salt: str = "") -> bytes:
+    return b"".join(f"{salt} line {i} {'x' * (i % 7 + 20)}\n".encode() for i in range(count))
+
+
+class ReviewBudgetTestCase(unittest.TestCase):
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory(prefix="atlas-review-")
+        self.addCleanup(tmp.cleanup)
+        self.root = Path(tmp.name)
+        self.git("init", "-q")
+
+    def git(self, *args: str, env: dict | None = None, stdin: bytes | None = None) -> str:
+        env = dict(os.environ, GIT_CONFIG_GLOBAL=os.devnull, **IDENTITY, **(env or {}))
+        out = subprocess.run(["git", "-c", "core.protectNTFS=false", "-C", str(self.root), *args], input=stdin, env=env,
+                             capture_output=True, check=True).stdout
+        return out.decode().strip()
+
+    def commit(self, files: dict, *parents: str, message: str = "c") -> str:
+        """A commit of the first parent's tree plus `files` (a `None` value deletes)."""
+        env = {"GIT_INDEX_FILE": str(self.root / "index")}
+        (self.root / "index").unlink(missing_ok=True)
+        if parents:
+            self.git("read-tree", parents[0], env=env)
+        for path, data in files.items():
+            if data is None:
+                self.git("update-index", "--force-remove", "--", path, env=env)
+                continue
+            mode, data = data if isinstance(data, tuple) else ("100644", data)
+            blob = self.git("hash-object", "-w", "--stdin", stdin=data)
+            self.git("update-index", "--add", "--cacheinfo", f"{mode},{blob},{path}", env=env)
+        tree = self.git("write-tree", env=env)
+        return self.git("commit-tree", tree, *[a for p in parents for a in ("-p", p)], "-m", message)
+
+    def fails(self, rev: str, **kwargs) -> list[str]:
+        return budget.review_failures(self.root, rev, **kwargs)
+
+    def test_a_commit_is_over_budget_only_past_four_hundred_changed_lines(self) -> None:
+        base = self.commit({"a.rs": lines(5)})
+        at = self.commit({"b.rs": lines(400)}, base)
+        over = self.commit({"b.rs": lines(400) + b"one more\n"}, base)
+        self.assertEqual((self.fails(at, base=base), self.fails(over, base=base)),
+                         ([], [f"{over[:10]}: 401 changed lines"]))
+
+    def test_crafted_content_and_names_do_not_hide_changed_lines(self) -> None:
+        base = self.commit({"Cargo.lock": b"x\n"})
+        forged = b"lead\rdiff --git a/Cargo.lock b/Cargo.lock\r@@ -0,0 +1 @@\n" + lines(440)
+        quoted = self.commit({"we\"ird.rs": lines(450), "ta\tb.rs": lines(450, "t")}, base)
+        for rev, count in ((self.commit({"f.rs": forged}, base), 441), (quoted, 900)):
+            with self.subTest(count=count):
+                self.assertEqual(self.fails(rev, base=base), [f"{rev[:10]}: {count} changed lines"])
+
+    def test_every_commit_a_merged_side_branch_adds_is_counted(self) -> None:
+        base = self.commit({"a.rs": lines(5)})
+        side = self.commit({"s.rs": lines(450, "s")}, base)
+        merge = self.commit({"s.rs": lines(450, "s"), "m.rs": lines(3, "m")}, base, side)
+        trim = self.commit({"s.rs": lines(350, "s")}, merge)
+        self.assertEqual(self.fails(trim, base=base), [f"{side[:10]}: 450 changed lines"])
+
+    def test_a_marker_the_change_adds_does_not_exempt_its_own_files(self) -> None:
+        base = self.commit({"gen.txt": lines(1)})
+        marked = self.commit({".gitattributes": b"* linguist-generated\n", "h.rs": lines(900)}, base)
+        default = self.commit({".gitattributes": b"gen.txt linguist-generated\n"}, base)
+        generated = self.commit({"gen.txt": lines(900)}, default)
+        self.assertEqual((self.fails(marked, base=base, default=base), self.fails(generated, base=default)),
+                         ([f"{marked[:10]}: 901 changed lines"], [f"{generated[:10]}: 899 changed lines"]))
+        self.assertEqual(self.fails(generated, base=default, default=default), [])
+
+    def test_a_blobless_clone_reads_the_marker_of_the_default(self) -> None:
+        default = self.commit({".gitattributes": b"gen.txt linguist-generated\n", "gen.txt": lines(1)})
+        self.git("update-ref", "refs/heads/main", default)
+        self.git("symbolic-ref", "HEAD", "refs/heads/main")
+        self.git("config", "uploadpack.allowFilter", "true")
+        clone = self.root / "clone"
+        self.git("clone", "-q", "--filter=blob:none", "--no-checkout", self.root.as_uri(), str(clone))
+        self.assertEqual(budget._generated(clone, default, [b"gen.txt", b"other.rs"]), {b"gen.txt"})
+
+    def test_a_pull_request_from_a_rescue_branch_is_counted(self) -> None:
+        base = self.commit({"a.rs": lines(5)})
+        tip = self.commit({"b.rs": lines(900)}, base)
+        pr = self.fails(tip, default=base, scope="pr", ref="rescue/x")
+        push = self.fails(tip, base=base, ref="refs/heads/rescue/x")
+        self.assertEqual((pr, push), (["pull request: 900 changed lines"], []))
+
+    def test_a_pull_request_never_counts_the_lines_merged_in_from_its_base(self) -> None:
+        base = self.commit({"a.rs": lines(5)})
+        own = self.commit({"own.rs": lines(150, "own")}, base, message="own")
+        main = self.commit({"main.rs": lines(300, "main")}, base)
+        merge = self.commit({"main.rs": lines(300, "main")}, own, main)
+        transform = self.commit({"gen.rs": lines(500, "gen")}, merge, message="t\n\nTransform: gen\n")
+        tip = self.commit({"late.rs": lines(260, "late")}, transform)
+        plain = self.commit({"late.rs": lines(260, "late")}, merge)
+        counts = [self.fails(tip, default=main, scope="pr", labels=labels) for labels in ((), ("judge-required",))]
+        self.assertEqual(
+            [self.fails(plain, default=main, scope="pr"), *counts],
+            [["pull request: 410 changed lines"], ["pull request: 910 changed lines"],
+             ["pull request: 410 changed lines"]])
+
+    def test_moved_lock_snapshot_and_board_changes_do_not_count(self) -> None:
+        text = lines(300, "m")
+        base = self.commit({"old.rs": text, "backlog.md": lines(1)})
+        moved = self.commit({"old.rs": None, "new.rs": text}, base)
+        locks = self.commit({"Cargo.lock": lines(500), "a/go.sum": lines(500, "g"),
+                             "t/x.snap": lines(500, "s"), "t/x.snap.new": lines(500, "n")}, base)
+        board = self.commit({"backlog.md": lines(900, "b"), "backlog/a.md": lines(900, "c")}, base)
+        self.assertEqual([self.fails(rev, base=base) for rev in (moved, locks, board)], [[], [], []])
+
+    def test_a_transform_commit_is_exempt_and_a_merge_counts_by_its_combined_diff(self) -> None:
+        base = self.commit({"a.rs": lines(5)})
+        transform = self.commit({"b.rs": lines(900)}, base, message="t\n\nTransform: rename\n")
+        side = self.commit({"s.rs": lines(10, "s")}, base)
+        merge = self.commit({"s.rs": lines(10, "s"), "r.rs": lines(450, "r")}, transform, side)
+        self.assertEqual(self.fails(merge, base=base, default=base), [f"{merge[:10]}: 450 changed lines"])
+
+    def test_user_diff_and_attribute_configuration_does_not_change_a_count(self) -> None:
+        root = self.commit({"a.rs": lines(450), "sub": ("160000", b"1")})
+        bump = self.commit({"sub": ("160000", b"2")}, root)
+        self.git("config", "diff.submodule", "log")
+        self.git("config", "log.showRoot", "false")
+        (self.root / ".git" / "info").mkdir(exist_ok=True)
+        (self.root / ".git" / "info" / "attributes").write_text("* linguist-generated\n")
+        self.assertEqual((self.fails(root), self.fails(bump, base=root)), ([f"{root[:10]}: 451 changed lines"], []))
+        self.assertEqual(budget._lines(self.root, root, bump), 2)
+
+    def test_a_binary_attribute_and_a_typechange_keep_the_count_in_step(self) -> None:
+        base = self.commit({"l": lines(1), "a.rs": lines(1)})
+        hidden = self.commit({".gitattributes": b"* -diff\n", "h.rs": lines(450)}, base)
+        typed = self.commit({"l": ("120000", b"target")}, base)
+        self.assertEqual((self.fails(hidden, base=base), self.fails(typed, base=base)),
+                         ([f"{hidden[:10]}: 451 changed lines"], []))
+
+    def run_cli(self, *args: str) -> subprocess.CompletedProcess:
+        return subprocess.run([sys.executable, str(SCRIPT), "--root", str(self.root), *args],
+                              capture_output=True, text=True)
+
+    def test_the_command_reports_the_failure_and_the_default_branchs_own_budget(self) -> None:
+        shipped = SCRIPT.read_text(encoding="utf-8").replace("REVIEW_BUDGET = 400", "REVIEW_BUDGET = 300")
+        default = self.commit({"scripts/atlas-review-budget.py": shipped.encode()})
+        tip = self.commit({"b.rs": lines(450)}, default)
+        over, ok, bad = (self.run_cli("--rev", tip, "--base", default, "--default", default),
+                         self.run_cli("--rev", default), self.run_cli("--rev", "nonexistent"))
+        self.assertEqual((over.returncode, ok.returncode, bad.returncode), (1, 0, 2))
+        self.assertIn(f"{tip[:10]}: 450 changed lines", over.stdout)
+        self.assertIn("the default branch's is 300", over.stderr)
+
+
+if __name__ == "__main__":
+    unittest.main()
