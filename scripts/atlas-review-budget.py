@@ -43,11 +43,15 @@ _MOVED = ("--color=always", "--color-moved=zebra", "--color-moved-ws=allow-inden
 _SGR = re.compile(rb"\x1b\[([0-9;]*)m")
 
 
-def _git(root: Path, *args: str, env: dict | None = None) -> bytes:
+# A hook inherits GIT_DIR, GIT_INDEX_FILE and the pushing git's -c settings; none may steer a count.
+_ENV = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")} | {"GIT_ATTR_NOSYSTEM": "1"}
+
+
+def _git(root: Path, *args: str) -> bytes:
     config = [part for item in _CONFIG for part in ("-c", item)]
     return subprocess.run(
         ["git", "-C", str(root), "--no-replace-objects", *config, *args], capture_output=True,
-        check=True, env=dict(os.environ, GIT_ATTR_NOSYSTEM="1", **(env or {})),
+        check=True, env=_ENV,
     ).stdout
 
 
@@ -108,12 +112,12 @@ def _generated(root: Path, source: str, paths: list[bytes]) -> set[bytes]:
             _git(root, "cat-file", "blob", meta.split()[2].decode())
     objects = _git(root, "rev-parse", "--path-format=absolute", "--git-path", "objects").decode().strip()
     with tempfile.TemporaryDirectory(prefix="atlas-review-") as empty:
-        subprocess.run(["git", "init", "-q", "--bare", empty], check=True, capture_output=True)
+        subprocess.run(["git", "init", "-q", "--bare", empty], check=True, capture_output=True, env=_ENV)
         listing = subprocess.run(
             ["git", "--git-dir", empty, "-c", f"core.attributesFile={os.devnull}", "check-attr",
              "--source", source, "-z", "linguist-generated", "--stdin"],
             input=b"\0".join(paths) + b"\0", capture_output=True, check=True,
-            env=dict(os.environ, GIT_ATTR_NOSYSTEM="1", GIT_OBJECT_DIRECTORY=objects),
+            env=_ENV | {"GIT_OBJECT_DIRECTORY": objects},
         ).stdout.split(b"\0")
     return {listing[i] for i in range(0, len(listing) - 2, 3) if listing[i + 2] in (b"set", b"true")}
 
@@ -158,7 +162,7 @@ def review_failures(root: Path, rev: str, base: str = "", default: str = "", sco
 
 def _default_budget(root: Path, default: str) -> int | None:
     shown = subprocess.run(["git", "-C", str(root), "show", f"{default}:scripts/atlas-review-budget.py"],
-                           capture_output=True)
+                           capture_output=True, env=_ENV)
     found = re.search(rb"^REVIEW_BUDGET = (\d+)$", shown.stdout, re.M)
     return int(found.group(1)) if found else None
 

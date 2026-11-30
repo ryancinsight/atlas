@@ -146,9 +146,17 @@ class ReviewBudgetTestCase(unittest.TestCase):
         self.assertEqual((self.fails(hidden, base=base), self.fails(typed, base=base)),
                          ([f"{hidden[:10]}: 451 changed lines"], []))
 
-    def run_cli(self, *args: str) -> subprocess.CompletedProcess:
+    def run_cli(self, *args: str, env: dict | None = None) -> subprocess.CompletedProcess:
         return subprocess.run([sys.executable, str(SCRIPT), "--root", str(self.root), *args],
-                              capture_output=True, text=True)
+                              capture_output=True, text=True, env=dict(os.environ, **(env or {})))
+
+    def test_the_environment_a_hook_passes_does_not_steer_the_count(self) -> None:
+        default = self.commit({".gitattributes": b"g.rs linguist-generated\n"})
+        tip = self.commit({"g.rs": lines(450), "h.rs": lines(5, "h")}, default)
+        nowhere = str(self.root / "nowhere")
+        done = self.run_cli("--rev", tip, "--base", default, "--default", default, env={
+            "GIT_DIR": nowhere, "GIT_INDEX_FILE": nowhere, "GIT_CONFIG_PARAMETERS": "'core.attributesfile'='x'"})
+        self.assertEqual((done.returncode, done.stdout), (0, ""), done.stderr)
 
     def test_the_command_reports_the_failure_and_the_default_branchs_own_budget(self) -> None:
         shipped = SCRIPT.read_text(encoding="utf-8").replace("REVIEW_BUDGET = 400", "REVIEW_BUDGET = 300")
