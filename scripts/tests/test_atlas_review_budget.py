@@ -110,8 +110,10 @@ class ReviewBudgetTestCase(unittest.TestCase):
 
     def test_scratch_lives_under_the_session_scratch_directory(self) -> None:
         with tempfile.TemporaryDirectory() as os_temp, mock.patch.object(tempfile, "tempdir", os_temp), \
-                mock.patch.dict(os.environ, {"CLAUDE_CODE_SESSION_ID": "s-1"}), budget._scratch() as path:
-            self.assertEqual(path.parent, Path(os_temp) / "claude-s-1")
+                mock.patch.dict(os.environ, {"CLAUDE_CODE_SESSION_ID": "s-1"}):
+            with budget._scratch() as path:
+                self.assertEqual(path.parent, Path(os_temp) / "claude-s-1")
+            self.assertEqual(list(Path(os_temp).iterdir()), [])
 
     def test_a_pull_request_from_a_rescue_branch_is_counted(self) -> None:
         base = self.commit({"a.rs": lines(5)})
@@ -141,6 +143,30 @@ class ReviewBudgetTestCase(unittest.TestCase):
         trim = self.commit({"b.rs": lines(500)}, transform)
         got = {labels: self.fails(trim, base=base, labels=labels) for labels in (None, (), ("judge-required",))}
         self.assertEqual(got, {None: [], (): [f"{transform[:10]}: 900 changed lines"], ("judge-required",): []})
+
+    def test_a_transform_trailer_on_a_merge_does_not_hide_the_side_branch_it_merges(self) -> None:
+        base = self.commit({"a.rs": lines(5)})
+        feature = self.commit({"f.rs": lines(10, "f")}, base)
+        first = self.commit({"s1.rs": lines(300, "s1")}, base)
+        second = self.commit({"s2.rs": lines(300, "s2")}, first)
+        merge = self.commit({"s1.rs": lines(300, "s1"), "s2.rs": lines(300, "s2")}, feature, second,
+                            message="merge\n\nTransform: git merge side\n")
+        label = ("judge-required",)
+        self.assertEqual(self.fails(merge, default=base, scope="pr", labels=label),
+                         ["pull request: 610 changed lines"])
+        self.assertEqual(self.fails(merge, base=base, default=base, labels=label), [])
+
+    def test_a_transform_commit_that_reaches_the_head_through_a_merge_counts(self) -> None:
+        base = self.commit({"a.rs": lines(5)})
+        feature = self.commit({"f.rs": lines(50, "f")}, base)
+        side = self.commit({"t.rs": lines(500, "t")}, base, message="t\n\nTransform: gen\n")
+        merge = self.commit({"t.rs": lines(500, "t")}, feature, side)
+        tip = self.commit({"b.rs": lines(50, "b")}, merge)
+        label = ("judge-required",)
+        got = {labels: (self.fails(tip, default=base, scope="pr", labels=labels),
+                        self.fails(tip, base=base, default=base, labels=labels)) for labels in (label, None)}
+        counted = [f"{side[:10]}: 500 changed lines"]
+        self.assertEqual(got, dict.fromkeys((label, None), (["pull request: 600 changed lines"], counted)))
 
     def test_a_merge_with_a_transform_parent_counts_by_its_combined_diff(self) -> None:
         base = self.commit({"a.rs": lines(5)})
@@ -199,6 +225,17 @@ class ReviewBudgetTestCase(unittest.TestCase):
     def run_cli(self, *args: str, env: dict | None = None) -> subprocess.CompletedProcess:
         return subprocess.run([sys.executable, str(SCRIPT), "--root", str(self.root), *args],
                               capture_output=True, text=True, env=dict(os.environ, **(env or {})))
+
+    def test_a_users_attribute_tree_does_not_mark_files_binary(self) -> None:
+        base = self.commit({"a.rs": lines(5)})
+        marked = self.commit({".gitattributes": b"*.rs binary\n"}, base)
+        tip = self.commit({"b.rs": lines(460)}, base)
+        home = self.root / "home"
+        home.mkdir()
+        (home / ".gitconfig").write_text(f"[attr]\n\ttree = {self.git('rev-parse', marked + '^{tree}')}\n", encoding="utf-8")
+        done = self.run_cli("--rev", tip, "--base", base, env={"HOME": str(home), "USERPROFILE": str(home)})
+        self.assertEqual((done.returncode, done.stdout),
+                         (1, f"review-budget: FAIL {tip[:10]}: 460 changed lines, over the 400-line review budget\n"), done.stderr)
 
     def test_the_environment_a_hook_passes_does_not_steer_the_count(self) -> None:
         default = self.commit({".gitattributes": b"g.rs linguist-generated\n"})
