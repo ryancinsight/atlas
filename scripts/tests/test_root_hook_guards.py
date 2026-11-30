@@ -660,6 +660,7 @@ class RootHookGuardTests(unittest.TestCase):
         self.assertEqual(code, 0)
         self.assertIn("no review-budget checker yet", err)
 
+    def test_cast_baseline_gate_refuses_a_raised_row(self) -> None:
         function = re.search(r"(?ms)^cast_baseline_gate\(\) \{\n.*?^\}\n",
                              PRE_PUSH.read_text(encoding="utf-8"))
         self.assertIsNotNone(function, "cast_baseline_gate() is missing from .githooks/pre-push")
