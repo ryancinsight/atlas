@@ -1028,24 +1028,37 @@ class LadderLintTestCase(unittest.TestCase):
 
     def test_an_exit_is_exact_only_when_it_names_one_test(self) -> None:
         for command, unscoped in (
-            ("cargo nextest run -p x -E 'test(a) or test(b)'", True),
-            ("cargo nextest run -p x -E 'test(=a) or test(b)'", True),
-            ("cargo nextest run -p x -E 'test(=a) or package(y)'", True),
-            ("cargo nextest run -p x -E 'test(=a) or all()'", True),
-            ("cargo nextest run -p x -E 'not test(=a)'", True),
             ("cargo +nightly test -p x", True),
             ("FOO=1 cargo test -p x", True),
-            ("timeout 60 cargo test -p x", True),
+            ("A=1 B=2 C=3 D=4 timeout 60 cargo test -p x", True),
+            ("env FOO=1 cargo test -p x", True),
             ("cargo test -p x some_name", True),
-            ("cargo nextest run -p x -E 'test(=exact::path)'", False),
-            ("cargo nextest run -p x -E 'test(=a) or test(=b)'", False),
+            ("echo cargo test -p x", False),
             ("FOO=1 cargo nextest run -E 'test(=a)'", False),
             ("cargo test -p x some::path -- --exact", False),
+            ("cargo test -p x --example demo", False),
+            ("cargo nextest run -p x --bench kernel", False),
             ("cargo run -p x --example demo", False),
             ("mdbook test book", False),
         ):
             with self.subTest(command=command):
                 self.assertEqual(_lint.unscoped_exit(command), unscoped)
+
+    def test_a_filterset_is_exact_when_every_test_it_selects_is_named(self) -> None:
+        for filterset, unscoped in (
+            ("test(a) or test(b)", True), ("test(=a) or test(b)", True), ("test(=a) or package(y)", True),
+            ("test(=a) or all()", True), ("not test(=a)", True), ("test(=a) | package(y)", True),
+            ("package(y) - test(=a)", True), ("package(y) & test(=a) or package(z)", True),
+            ("all() & not test(=a)", True), ("test(=a) &", True), ("(test(=a)", True),
+            ("test(=exact::path)", False), ("test(=a) or test(=b)", False), ("test(=a) | test(=b)", False),
+            ("test(=a) + test(=b)", False), ("test(=a) - test(=b)", False),
+            ("binary_id(=apollo-fft::axis_transforms) & test(=axis_result)", False),
+            ("package(=athena-hephaestus) and test(=lsqr)", False),
+            ("(test(=a) | test(=b)) & package(y)", False), ("test(=a) or test(=b) & package(y)", False),
+            ("test(=a) & not package(y)", False), ("all() & test(=a)", False),
+        ):
+            with self.subTest(filterset=filterset):
+                self.assertEqual(_lint.unscoped_exit(f"cargo nextest run -p x --no-tests=fail -E '{filterset}'"), unscoped)
 
     def test_a_block_counts_once_however_many_exits_break_the_rule(self) -> None:
         board = (
@@ -1073,11 +1086,13 @@ class LadderLintTestCase(unittest.TestCase):
         counts = self._repo(board, '[workspace.package]\nversion = "0.4.0"\n')
         self.assertEqual(counts["versions_reached"], 1)
 
-    def test_a_pre_release_workspace_version_still_binds_and_compares_on_its_triple(self) -> None:
-        root = '[workspace]\nmembers = ["x", "y"]\n[workspace.package]\nversion = "0.4.0-alpha.1+b"\n'
-        counts = self._repo(self._block("a", "0.4.0") + self._block("b", "0.5.0"), root,
-                            ("x", "0.1.0"), ("y", "0.1.0"))
-        self.assertEqual((counts["versions_unbound"], counts["versions_reached"]), (0, 1))
+    def test_a_pre_release_manifest_binds_but_ranks_below_its_release(self) -> None:
+        board = self._block("a", "0.4.0") + self._block("b", "0.4.1") + self._block("c", "0.5.0")
+        for manifest, reached in (("0.4.0-alpha.1+b", 0), ("0.4.1-rc.1", 1), ("0.4.0+b", 1), ("0.5.0-rc.1", 2)):
+            root = f'[workspace]\nmembers = ["x", "y"]\n[workspace.package]\nversion = "{manifest}"\n'
+            counts = self._repo(board, root, ("x", "0.1.0"), ("y", "0.1.0"))
+            with self.subTest(manifest=manifest):
+                self.assertEqual((counts["versions_unbound"], counts["versions_reached"]), (0, reached))
 
     def test_an_unnamed_package_is_unbound_only_where_crates_version_independently(self) -> None:
         board = self._block("a", "0.2.0") + self._block("b", "0.2.0")

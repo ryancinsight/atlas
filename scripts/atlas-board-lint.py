@@ -661,7 +661,8 @@ def board_schema_counts(repo: pathlib.Path) -> dict[str, int]:
 LADDER_BOLD = re.compile(r'^(?:<a id="[^"]*"></a>\s*)?\*\*(M-[A-Za-z0-9._-]+)\*\*')
 LADDER_ID = re.compile(r"^#{2,3}\s+(M-[A-Za-z0-9._-]+)")
 EXIT_LINE = re.compile(r"(?i)^\s*[-*]\s*[*_`]*exits?(?: check)?[*_`]*\s*:(.*)$")
-TRIPLE = re.compile(r"(\d+)\.(\d+)\.(\d+)(?:[-+]|$)")
+TRIPLE = re.compile(r"(\d+)\.(\d+)\.(\d+)(-[0-9A-Za-z.-]+)?(?:\+.*)?$")
+FILTER_TOKEN = re.compile(r"\s*(?:(?P<exact>test\(=[^()]+\))|(?P<other>\w+\([^()]*\))|(?P<op>[&|+\-!()]|(?:and|or|not)\b))")
 PLANNED_VERSION = re.compile(r"(?<![\w.])v?(\d+)\.(\d+)\.(\d+)(?!\w)")
 FIELD_SEPARATOR = re.compile(r"\s+[—-]\s+")
 VALUE_OPTIONS = frozenset(
@@ -689,19 +690,74 @@ def ladder_blocks(repo: pathlib.Path) -> list[dict]:
     return blocks
 
 
+def _bounded(filterset: str) -> bool:
+    """True when a nextest filterset can select only tests a `test(=name)` term names.
+
+    Grammar from https://nexte.st/docs/filtersets/reference/: `not`/`!` binds
+    tighter than `and`/`&`/`-`, which bind tighter than `or`/`|`/`+`, each left
+    to right. An intersection is bounded when either side is, a difference when
+    its left side is, a union when every arm is; `not`, `all()`, other predicates
+    and non-exact `test()` are not, nor is text that does not parse.
+    """
+    if not re.fullmatch(f"(?:{FILTER_TOKEN.pattern})*\\s*", filterset):
+        return False
+    tokens = [(m.lastgroup, m[m.lastgroup]) for m in FILTER_TOKEN.finditer(filterset)]
+    at = 0
+
+    def peek() -> str:
+        return tokens[at][1] if at < len(tokens) else ""
+
+    def union() -> bool:
+        nonlocal at
+        bounded = intersection()
+        while peek() in ("or", "|", "+"):
+            at += 1
+            bounded = intersection() and bounded
+        return bounded
+
+    def intersection() -> bool:
+        nonlocal at
+        bounded = unary()
+        while peek() in ("and", "&", "-"):
+            subtract = peek() == "-"
+            at += 1
+            right = unary()
+            bounded = bounded or (right and not subtract)
+        return bounded
+
+    def unary() -> bool:
+        nonlocal at
+        word = peek()
+        at += 1
+        if word in ("not", "!"):
+            unary()
+            return False
+        if word == "(":
+            inner = union()
+            at += 1
+            return inner and tokens[at - 1][1] == ")"
+        return tokens[at - 1][0] == "exact"
+
+    try:
+        return union() and at == len(tokens)
+    except IndexError:
+        return False
+
+
 def unscoped_exit(command: str) -> bool:
     """True for a `cargo test`/`cargo nextest run` that is not an exact test.
 
-    Exact is a filterset of `test(=name)` predicates joined by `or`, or a name
-    filter with `--exact`; `--example` and `--bench` runs are scoped.
+    Exact is a filterset bounded by `test(=name)` terms (see `_bounded`), or a
+    name filter with `--exact`; `--example` and `--bench` runs are scoped.
     """
     try:
         tokens = shlex.split(command)
     except ValueError:
         return False
-    if "cargo" not in tokens[:4]:
+    while tokens and (re.fullmatch(r"\w+=.*", tokens[0]) or tokens[0] in ("env", "timeout")):
+        del tokens[: 2 if tokens[0] == "timeout" else 1]  # `FOO=1`, `timeout 60`
+    if tokens[:1] != ["cargo"]:
         return False
-    tokens = tokens[tokens.index("cargo"):]  # past `FOO=1`, `timeout 60`
     if tokens[1:2] and tokens[1].startswith("+"):
         del tokens[1]
     if tokens[:2] != ["cargo", "test"] and tokens[:3] != ["cargo", "nextest", "run"]:
@@ -722,9 +778,7 @@ def unscoped_exit(command: str) -> bool:
         elif not arg.startswith("-"):
             names.append(arg)
     if filters:
-        return not all(
-            "test(=" in f and re.fullmatch(r"(?:\s|[()]|or)*", re.sub(r"test\(=[^)]*\)", "", f))
-            for f in filters)
+        return not all(map(_bounded, filters))
     return not (names and exact)
 
 
@@ -736,9 +790,15 @@ def _table(data: object, *keys: str) -> dict:
 
 
 def _triple(version: object) -> tuple | None:
-    """Major, minor, patch of a version string; a pre-release or build suffix is dropped."""
+    """Major, minor, patch and 1 for a release, 0 for a pre-release, of a version string.
+
+    SemVer 2.0.0 (https://semver.org/, section 11): "When major, minor, and
+    patch are equal, a pre-release version has lower precedence than a normal
+    version", so the trailing flag orders `1.0.0-rc.1` below `1.0.0`; build
+    metadata is ignored (section 10).
+    """
     match = TRIPLE.match(version) if isinstance(version, str) else None
-    return tuple(map(int, match.groups())) if match else None
+    return (*map(int, match.groups()[:3]), int(match[4] is None)) if match else None
 
 
 def _manifest_versions(repo: pathlib.Path) -> tuple[tuple | None, dict[str, tuple | None]]:
@@ -805,7 +865,7 @@ def ladder_counts(repo: pathlib.Path) -> dict[str, int]:
             key, current = None, None
             counts["ladder_versions_unbound"] += 1
         counts["ladder_versions_repeated"] += (key, version) in seen
-        counts["ladder_versions_reached"] += current is not None and current >= version
+        counts["ladder_versions_reached"] += current is not None and current >= (*version, 1)
         seen.add((key, version))
     return counts
 
