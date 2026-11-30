@@ -32,9 +32,14 @@ class ReviewBudgetStepTestCase(unittest.TestCase):
         return subprocess.run(["git", "-C", str(repo), *args], env=self.env, capture_output=True, text=True,
                               check=True).stdout.strip()
 
-    def step(self, labels: str, files: list[dict[str, str]], messages: list[str]) -> subprocess.CompletedProcess:
-        """Run the step on a pull request of one commit per `files`/`messages` entry over a base commit."""
-        work = Path(tempfile.mkdtemp(dir=self.temp))
+    def step(self, labels: str, files: list[dict[str, str]], messages: list[str],
+             moved: dict[str, str] | None = None) -> subprocess.CompletedProcess:
+        """Run the step on a pull request of one commit per `files`/`messages` entry over a base commit.
+
+        `moved` is committed on the base branch after the pull request forked, so the base the step sees
+        has moved on."""
+        work = self.temp / f"run-{sum(1 for _ in self.temp.iterdir())}"
+        work.mkdir()
         source = work / "source"
         subprocess.run(["git", "init", "-q", "-b", "main", str(source)], env=self.env, check=True)
         self.git(source, "config", "uploadpack.allowFilter", "true")
@@ -50,6 +55,14 @@ class ReviewBudgetStepTestCase(unittest.TestCase):
             self.git(source, "add", "-A")
             self.git(source, "commit", "-qm", message)
         head = self.git(source, "rev-parse", "HEAD")
+        if moved:
+            self.git(source, "switch", "-q", "main")
+            for name, text in moved.items():
+                (source / name).parent.mkdir(parents=True, exist_ok=True)
+                (source / name).write_text(text, encoding="utf-8", newline="\n")
+            self.git(source, "add", "-A")
+            self.git(source, "commit", "-qm", "moved")
+            base = self.git(source, "rev-parse", "HEAD")
         runner = work / "runner"
         subprocess.run(["git", "clone", "-q", "--depth", "1", "--branch", "pr", source.as_uri(), str(runner)],
                        env=self.env, check=True)
@@ -70,6 +83,10 @@ class ReviewBudgetStepTestCase(unittest.TestCase):
         unlabelled, labelled = (self.step(labels, files, ["checker"]) for labels in ("", "judge-required"))
         self.assertEqual((unlabelled.returncode, labelled.returncode), (1, 0), unlabelled.stderr + labelled.stderr)
         self.assertIn("needs the judge-required label", unlabelled.stdout)
+
+    def test_a_base_that_moved_a_checker_change_after_the_fork_does_not_need_the_label(self) -> None:
+        done = self.step("", [{"own.rs": lines(5, "o")}], ["own"], moved={CHECKER: "print('moved')\n"})
+        self.assertEqual(done.returncode, 0, done.stdout + done.stderr)
 
 
 if __name__ == "__main__":

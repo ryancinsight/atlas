@@ -99,7 +99,7 @@ jobs:
           git fetch --no-tags --filter=blob:none --unshallow origin
           # The checker above is the caller's pinned revision, which cannot judge a
           # change to itself: that pull request needs a reviewer, named by the label.
-          touched="$(git diff --name-only --no-renames "$BASE_SHA" "$HEAD_SHA" -- scripts/atlas-review-budget.py)"
+          touched="$(git diff --name-only --no-renames "$BASE_SHA...$HEAD_SHA" -- scripts/atlas-review-budget.py)"
           if [[ -n "$touched" && ",$LABELS," != *",judge-required,"* ]]; then
             echo "::error::this pull request changes scripts/atlas-review-budget.py and needs the judge-required label"
             exit 1
