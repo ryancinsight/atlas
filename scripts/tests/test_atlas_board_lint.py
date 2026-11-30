@@ -14,6 +14,7 @@ import contextlib
 import importlib.util
 import io
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -997,6 +998,86 @@ class DuplicateIdLayoutTestCase(unittest.TestCase):
             sys.argv, _lint.ROOT = old_argv, old_root
         self.assertEqual(rc, 0)
         self.assertEqual(captured.getvalue(), "ATLAS-FAM-003\n")
+
+
+class LadderLintTestCase(unittest.TestCase):
+    """Ladder blocks are counted per broken rule, from the board and manifests."""
+
+    def setUp(self) -> None:
+        self._tmp = tempfile.TemporaryDirectory(prefix="atlas-ladder-lint-")
+        self.repo = Path(self._tmp.name)
+
+    def tearDown(self) -> None:
+        self._tmp.cleanup()
+
+    def _repo(self, board: str, root: str, *members: tuple[str, str]) -> dict[str, int]:
+        for stale in filter(Path.is_dir, self.repo.iterdir()):
+            shutil.rmtree(stale)
+        (self.repo / "backlog.md").write_text(board, encoding="utf-8")
+        (self.repo / "Cargo.toml").write_text(root, encoding="utf-8")
+        for name, version in members:
+            (self.repo / name).mkdir()
+            (self.repo / name / "Cargo.toml").write_text(
+                f'[package]\nname = "{name}"\nversion = "{version}"\n', encoding="utf-8")
+        return _lint.ladder_counts(self.repo)
+
+    @staticmethod
+    def _block(slug: str, field: str, *exits: str) -> str:
+        return f"## M-{slug} — {field} — outcome\n" + "".join(f"- exit: `{e}`\n" for e in exits)
+
+    def _count(self, counts: dict[str, int], name: str) -> int:
+        return counts[f"ladder_{name}"]
+
+    def test_an_exit_is_exact_only_when_it_names_one_test(self) -> None:
+        for command, unscoped in (
+            ("cargo nextest run -p x -E 'test(a) or test(b)'", True),
+            ("cargo nextest run -p x -E 'test(=a) or test(b)'", True),
+            ("cargo test -p x --all-features", True),
+            ("cargo nextest run -p x", True),
+            ("cargo test -p x some_name", True),
+            ("cargo nextest run -p x -E 'test(=exact::path)'", False),
+            ("cargo test -p x some::path -- --exact", False),
+            ("cargo run -p x --example demo", False),
+            ("cargo bench -p x --bench kernel", False),
+            ("mdbook test book", False),
+        ):
+            with self.subTest(command=command):
+                self.assertEqual(_lint.unscoped_exit(command), unscoped)
+
+    def test_a_block_counts_once_however_many_exits_break_the_rule(self) -> None:
+        board = (
+            self._block("a", "0.2.0", "cargo test -p x", "cargo test -p y")
+            + self._block("b", "0.3.0", "cargo nextest run -p x -E 'test(=t)'")
+            + '<a id="M-c"></a> **M-c** (0.4.0) needs: M-b\n'
+            "- exit: pass tests (`cargo test -p x --locked`).\n"
+        )
+        counts = self._repo(board, '[package]\nname = "x"\nversion = "0.1.0"\n')
+        self.assertEqual(self._count(counts, "exits_unscoped"), 2)
+
+    def test_a_version_repeated_for_one_package_counts_once_per_repeat(self) -> None:
+        board = self._block("a", "0.5.0") + self._block("b", "0.5.0") + self._block("c", "0.6.0")
+        counts = self._repo(board, '[workspace.package]\nversion = "0.4.0"\n')
+        self.assertEqual(
+            (self._count(counts, "versions_repeated"), self._count(counts, "versions_reached")), (1, 0))
+
+    def test_a_planned_version_the_manifest_reaches_is_counted_but_not_a_later_one(self) -> None:
+        manifest = '[workspace.package]\nversion = "0.4.0"\n'
+        board = self._block("a", "0.4.0") + self._block("b", "0.5.0") + self._block("final", "1.0.0")
+        self.assertEqual(self._count(self._repo(board, manifest), "versions_reached"), 1)
+
+    def test_an_unnamed_package_is_unbound_only_where_crates_version_independently(self) -> None:
+        board = self._block("a", "0.2.0") + self._block("b", "0.2.0")
+        independent = self._repo(board, "[workspace]\n", ("x", "0.1.0"), ("y", "0.3.0"))
+        self.assertEqual(
+            (self._count(independent, "versions_unbound"), self._count(independent, "versions_repeated")),
+            (2, 1))
+        named = self._repo(self._block("a", "x 0.1.0") + self._block("b", "y 0.2.0"),
+                           "[workspace]\n", ("x", "0.1.0"), ("y", "0.3.0"))
+        self.assertEqual(
+            (self._count(named, "versions_unbound"), self._count(named, "versions_reached")), (0, 2))
+        workspace = self._repo(board, '[workspace.package]\nversion = "0.1.0"\n', ("x", "0.1.0"))
+        single = self._repo(board, "", ("x", "0.1.0"))
+        self.assertEqual((self._count(workspace, "versions_unbound"), self._count(single, "versions_unbound")), (0, 0))
 
 
 if __name__ == "__main__":

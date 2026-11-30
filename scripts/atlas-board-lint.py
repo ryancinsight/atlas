@@ -57,11 +57,14 @@ must stay unique and whose numbers `--next` must not reissue.
 from __future__ import annotations
 
 import argparse
+import os
 import pathlib
 import re
+import shlex
 import subprocess
 import sys
 import time
+import tomllib
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
@@ -650,6 +653,137 @@ def board_schema_counts(repo: pathlib.Path) -> dict[str, int]:
         ),
         "board_checklist_files": int(_root_file(repo, "checklist.md") is not None),
     }
+
+
+# Milestone ladder (sprint: Roadmap). Each class counts the ladder blocks that
+# break one rule, a pure function of the board and the manifests: no tag or
+# network read, so the latest release tag the roadmap also names is not seen
+# and `reached` compares the planned version with the manifest alone.
+LADDER_BOLD = re.compile(r'^(?:<a id="[^"]*"></a>\s*)?\*\*(M-[A-Za-z0-9._-]+)\*\*')
+LADDER_ID = re.compile(r"^#{2,3}\s+(M-[A-Za-z0-9._-]+)")
+EXIT_LINE = re.compile(r"(?i)^\s*[-*]\s*[*_`]*exit[*_`]*\s*:(.*)$")
+PLANNED_VERSION = re.compile(r"(?<![\w.])v?(\d+)\.(\d+)\.(\d+)(?!\w)")
+FIELD_SEPARATOR = re.compile(r"\s+[—-]\s+")
+VALUE_OPTIONS = frozenset({
+    "-p", "--package", "--features", "-F", "--profile", "--test", "--target", "--exclude",
+    "-j", "--jobs", "--manifest-path", "--test-threads", "--config-file",
+})
+
+
+def ladder_blocks(repo: pathlib.Path) -> list[dict]:
+    """Ladder blocks of `repo`: version field text and exit lines, in order.
+
+    A block is a `## M-<slug>` heading or a bold `**M-<slug>**` line; it runs
+    to the next block or heading. Its version field is the text between the
+    id and the next ` — ` separator, or the whole bold line's first field.
+    """
+    blocks: list[dict] = []
+    for path in filter(None, (milestone_ladder(repo), _root_file(repo, "backlog.md"))):
+        block = None
+        for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+            found = LADDER_ID.match(line) if LADDER_HEADING.match(line) else LADDER_BOLD.match(line)
+            if found:
+                field = next((f for f in FIELD_SEPARATOR.split(line[found.end():]) if f.strip()), "")
+                block = {"id": found.group(1), "field": field, "exits": []}
+                blocks.append(block)
+            elif re.match(r"^#{1,3}\s", line):
+                block = None
+            elif block is not None and (exit_line := EXIT_LINE.match(line)):
+                block["exits"] += re.findall(r"`([^`]+)`", exit_line.group(1))
+    return blocks
+
+
+def unscoped_exit(command: str) -> bool:
+    """True for a `cargo test`/`cargo nextest run` that is not an exact test.
+
+    Exact is a nextest filterset whose every `test(...)` predicate is `=`, or
+    a name filter with `--exact`. A package or binary run, or a name filter
+    (substring match), is not; `--example` and `--bench` runs are scoped.
+    """
+    try:
+        tokens = shlex.split(command)
+    except ValueError:
+        return False
+    if tokens[:2] != ["cargo", "test"] and tokens[:3] != ["cargo", "nextest", "run"]:
+        return False
+    args = iter(tokens[2:] if tokens[1] == "test" else tokens[3:])
+    names, filters, exact = [], [], False
+    for arg in args:
+        if arg in ("--example", "--bench"):
+            return False
+        if arg in ("-E", "--filterset"):
+            filters.append(next(args, ""))
+        elif arg.startswith(("-E=", "--filterset=")):
+            filters.append(arg.split("=", 1)[1])
+        elif arg == "--exact":
+            exact = True
+        elif arg in VALUE_OPTIONS:
+            next(args, None)
+        elif not arg.startswith("-"):
+            names.append(arg)
+    if filters:
+        predicates = [p for f in filters for p in re.findall(r"\btest\(([^)]*)\)", f)]
+        return not predicates or any(not p.strip().startswith("=") for p in predicates)
+    return not (names and exact)
+
+
+def _manifest_versions(repo: pathlib.Path) -> tuple[tuple | None, dict[str, tuple | None]]:
+    """The `[workspace.package]` version and each package's own version."""
+    workspace, packages = None, {}
+    for directory, subdirectories, files in os.walk(repo):
+        subdirectories[:] = [d for d in subdirectories if d not in (".git", "target", "node_modules")]
+        if "Cargo.toml" not in files:
+            continue
+        try:
+            data = tomllib.loads((pathlib.Path(directory) / "Cargo.toml").read_text(encoding="utf-8"))
+        except (OSError, tomllib.TOMLDecodeError):
+            continue
+        shared = data.get("workspace", {}).get("package", {}).get("version", "")
+        if PLANNED_VERSION.fullmatch(shared):
+            workspace = tuple(map(int, PLANNED_VERSION.fullmatch(shared).groups()))
+        package = data.get("package", {})
+        match = PLANNED_VERSION.fullmatch(str(package.get("version", "")))
+        if "name" in package:
+            packages[package["name"]] = tuple(map(int, match.groups())) if match else None
+    return workspace, packages
+
+
+def ladder_counts(repo: pathlib.Path) -> dict[str, int]:
+    """Ladder blocks per broken rule: unscoped exit, unbound, repeated, reached.
+
+    A planned version binds `[workspace.package]` when the repository has one,
+    the lone package of a single-crate repository, or the package named beside
+    the version when crates version independently; a block with a version and
+    none of these is unbound, and unbound blocks repeat among themselves.
+    """
+    counts = dict.fromkeys(
+        ("ladder_exits_unscoped", "ladder_versions_unbound",
+         "ladder_versions_repeated", "ladder_versions_reached"), 0)
+    blocks = ladder_blocks(repo)
+    if not blocks:
+        return counts
+    workspace, packages = _manifest_versions(repo)
+    seen: set[tuple] = set()
+    for block in blocks:
+        counts["ladder_exits_unscoped"] += any(map(unscoped_exit, block["exits"]))
+        planned = PLANNED_VERSION.search(block["field"])
+        if planned is None:
+            continue
+        version = tuple(map(int, planned.groups()))
+        named = next((n for n in re.findall(r"[A-Za-z][\w-]*", block["field"]) if n in packages), None)
+        if named is not None:
+            key, current = named, packages[named] or workspace
+        elif workspace is not None:
+            key, current = "workspace", workspace
+        elif len(packages) == 1:
+            key, current = next(iter(packages)), next(iter(packages.values()))
+        else:
+            key, current = None, None
+            counts["ladder_versions_unbound"] += 1
+        counts["ladder_versions_repeated"] += (key, version) in seen
+        counts["ladder_versions_reached"] += current is not None and current >= version
+        seen.add((key, version))
+    return counts
 
 
 def schema_violations(items: list[dict], *, located: bool) -> list[str]:
