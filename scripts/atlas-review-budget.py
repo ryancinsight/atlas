@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Review budget (git_discipline: Cadence): changed lines per commit and per pull request.
 
-    atlas-review-budget.py --rev REV [--base REF] [--default REF] [--scope commits|pr]
+    atlas-review-budget.py --rev REV [--base REF] [--default REF] [--scope commits|pr] [--labels CSV]
 
 `commits` counts each commit REV adds that neither BASE (the remote tip a push
 extends) nor DEFAULT (the fetched default branch) reaches, a merged side
@@ -14,6 +14,15 @@ change is exempt, as is a `rescue/` push. Diffs run in an empty repository over
 the real objects, so user configuration and attribute files steer neither git's
 binary detection nor the count; output is read as bytes and files are named by
 NUL-delimited lists, never by patch headers.
+
+A commit with a `Transform:` trailer (read, never run) is exempt when the
+pull request's LABELS (comma-separated, empty for none) include `judge-required`.
+Without `--labels`, as in a hook with no label source, `commits` exempts on the
+trailer alone and says so; `pr` never does. A pull request with an exempt
+commit on its first-parent chain counts each run of the other commits as the
+diff from the run's start to its end, a run starting after each exempt commit
+and after each merge from DEFAULT, which counts by `--cc`. Lines a later
+commit rewrites therefore count once.
 """
 from __future__ import annotations
 import argparse
@@ -27,6 +36,7 @@ from contextlib import contextmanager
 from pathlib import Path
 
 REVIEW_BUDGET = 400
+EXEMPT_LABEL = "judge-required"
 LOCKFILE_NAMES = frozenset({b"package-lock.json", b"pnpm-lock.yaml", b"go.sum"})
 _CONFIG = (
     "color.diff.new=green", "color.diff.old=red", "color.diff.newMoved=bold cyan",
@@ -154,20 +164,53 @@ def _lines(root: Path, bare: Path, source: str, *revs: str, parents: int = 1) ->
         or p.endswith((b".snap", b".snap.new")) or p in generated))
 
 
+def _transform(root: Path, rev: str) -> bool:
+    return bool(_git(root, "log", "-1", "--format=%(trailers:key=Transform,valueonly)", rev).strip())
+
+
+def _runs(root: Path, bare: Path, source: str, chain: list[str], exempt: set[str]) -> int:
+    """Changed lines of a first-parent `chain`: each run of commits between exempt commits and merges from `source`."""
+    total, anchor, end = 0, _words(root, "rev-parse", f"{chain[0]}^")[0], None
+    for commit in chain:
+        parents = _words(root, "rev-list", "--parents", "-n", "1", commit)[1:]
+        merged = commit not in exempt and len(parents) == 2 and not _words(root, "rev-list", parents[1], f"^{source}")
+        if commit in exempt or merged:
+            total += _lines(root, bare, source, anchor, end) if end else 0
+            total += _lines(root, bare, source, commit, parents=2) if merged else 0
+            anchor, end = commit, None
+        else:
+            end = commit
+    return total + (_lines(root, bare, source, anchor, end) if end else 0)
+
+
 def review_failures(root: Path, rev: str, base: str = "", default: str = "", scope: str = "commits",
-                    ref: str = "", budget: int = REVIEW_BUDGET) -> list[str]:
-    """The commits (`scope="commits"`) or the pull request (`"pr"`) over `budget`."""
+                    ref: str = "", labels: tuple[str, ...] | None = None, notes: list[str] | None = None,
+                    budget: int = REVIEW_BUDGET) -> list[str]:
+    """The commits (`scope="commits"`) or the pull request (`"pr"`) over `budget`.
+
+    `labels` is the pull request's label set, `None` where no label source exists; `notes` collects
+    what a caller should see besides failures.
+    """
     if scope == "commits" and ref.removeprefix("refs/heads/").startswith("rescue/"):
         return []
     tip = _words(root, "rev-parse", "--verify", f"{rev}^{{commit}}")[0]
     source = _words(root, "rev-parse", "--verify", f"{default}^{{commit}}")[0] if default else ""
     commits = _words(root, "rev-list", tip, *(f"^{r}" for r in (base, source) if r))
+    exempting = EXEMPT_LABEL in (labels or ()) or (scope == "commits" and labels is None)
+    exempt = {c for c in commits if exempting and _transform(root, c)}
     with _empty_repository(root) as bare:
         if scope == "commits":
-            parents = {c: len(_words(root, "rev-list", "--parents", "-n", "1", c)) - 1 for c in commits}
+            if exempt and labels is None and notes is not None:
+                notes.append(f"{len(exempt)} commit(s) exempt on the Transform trailer alone; "
+                             f"a pull request needs the {EXEMPT_LABEL} label too")
+            parents = {c: len(_words(root, "rev-list", "--parents", "-n", "1", c)) - 1 for c in commits if c not in exempt}
             counted = {c: _lines(root, bare, source, c, parents=n) for c, n in parents.items()}
             return [f"{c[:10]}: {n} changed lines" for c, n in counted.items() if n > budget]
-        total = _lines(root, bare, source, _words(root, "merge-base", source, tip)[0], tip) if commits else 0
+        chain = _words(root, "rev-list", "--first-parent", "--reverse", tip, f"^{source}")
+        if exempt & set(chain):
+            total = _runs(root, bare, source, chain, exempt)
+        else:
+            total = _lines(root, bare, source, _words(root, "merge-base", source, tip)[0], tip) if chain else 0
     return [f"pull request: {total} changed lines"] if total > budget else []
 
 
@@ -186,11 +229,15 @@ def main() -> int:
     parser.add_argument("--default", default="", help="fetched default branch")
     parser.add_argument("--scope", choices=["commits", "pr"], default="commits")
     parser.add_argument("--ref", default="", help="pushed branch; a `rescue/` push is skipped")
+    parser.add_argument("--labels", help="the pull request's labels, comma-separated; omit with no label source")
     args = parser.parse_args()
     if args.scope == "pr" and not args.default:
         parser.error("--scope pr needs --default")
+    labels = None if args.labels is None else tuple(filter(None, args.labels.split(",")))
+    notes: list[str] = []
     try:
-        failures = review_failures(args.root.resolve(), args.rev, args.base, args.default, args.scope, args.ref)
+        failures = review_failures(args.root.resolve(), args.rev, args.base, args.default, args.scope, args.ref,
+                                   labels, notes)
     except (subprocess.CalledProcessError, RuntimeError) as error:
         print(f"review-budget: cannot count {args.rev}: {getattr(error, 'stderr', b'') or error}", file=sys.stderr)
         return 2
@@ -198,6 +245,8 @@ def main() -> int:
     if inherited not in (None, REVIEW_BUDGET):
         print(f"review-budget: this copy's budget is {REVIEW_BUDGET}; the default branch's is {inherited}",
               file=sys.stderr)
+    for note in notes:
+        print(f"review-budget: {note}", file=sys.stderr)
     for line in failures:
         print(f"review-budget: FAIL {line}, over the {REVIEW_BUDGET}-line review budget")
     return 1 if failures else 0

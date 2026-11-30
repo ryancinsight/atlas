@@ -135,6 +135,40 @@ class ReviewBudgetTestCase(unittest.TestCase):
         merge = self.commit({"s.rs": lines(10, "s"), "r.rs": lines(450, "r")}, left, side)
         self.assertEqual(self.fails(merge, base=left), [f"{merge[:10]}: 450 changed lines"])
 
+    def test_a_transform_commit_is_exempt_only_where_the_label_source_allows(self) -> None:
+        base = self.commit({"a.rs": lines(5)})
+        transform = self.commit({"b.rs": lines(900)}, base, message="t\n\nTransform: rename\n")
+        trim = self.commit({"b.rs": lines(500)}, transform)
+        got = {labels: self.fails(trim, base=base, labels=labels) for labels in (None, (), ("judge-required",))}
+        self.assertEqual(got, {None: [], (): [f"{transform[:10]}: 900 changed lines"], ("judge-required",): []})
+
+    def test_a_merge_with_a_transform_parent_counts_by_its_combined_diff(self) -> None:
+        base = self.commit({"a.rs": lines(5)})
+        transform = self.commit({"b.rs": lines(900)}, base, message="t\n\nTransform: rename\n")
+        side = self.commit({"s.rs": lines(10, "s")}, base)
+        merge = self.commit({"s.rs": lines(10, "s"), "r.rs": lines(450, "r")}, transform, side)
+        self.assertEqual(self.fails(merge, base=base, default=base), [f"{merge[:10]}: 450 changed lines"])
+
+    def test_a_labelled_pull_request_counts_the_commits_after_a_transform_as_one_diff(self) -> None:
+        base = self.commit({"a.rs": lines(5)})
+        transform = self.commit({"gen.rs": lines(500, "g")}, base, message="t\n\nTransform: gen\n")
+        added = self.commit({"x.rs": lines(300, "x")}, transform)
+        tip = self.commit({"x.rs": lines(300, "y")}, added)
+        got = [self.fails(tip, default=base, scope="pr", labels=labels, budget=299)
+               for labels in (("judge-required",), (), None)]
+        self.assertEqual(got, [["pull request: 300 changed lines"], ["pull request: 800 changed lines"],
+                               ["pull request: 800 changed lines"]])
+
+    def test_a_labelled_pull_request_still_leaves_out_the_lines_merged_in_from_its_base(self) -> None:
+        base = self.commit({"a.rs": lines(5)})
+        own = self.commit({"own.rs": lines(150, "own")}, base, message="own")
+        main = self.commit({"main.rs": lines(300, "main")}, base)
+        merge = self.commit({"main.rs": lines(300, "main")}, own, main)
+        transform = self.commit({"gen.rs": lines(500, "gen")}, merge, message="t\n\nTransform: gen\n")
+        tip = self.commit({"late.rs": lines(260, "late")}, transform)
+        got = [self.fails(tip, default=main, scope="pr", labels=labels) for labels in ((), ("judge-required",))]
+        self.assertEqual(got, [["pull request: 910 changed lines"], ["pull request: 410 changed lines"]])
+
     def test_moved_lock_snapshot_and_board_changes_do_not_count(self) -> None:
         text = lines(300, "m")
         base = self.commit({"old.rs": text, "backlog.md": lines(1)})
@@ -183,6 +217,15 @@ class ReviewBudgetTestCase(unittest.TestCase):
         self.assertEqual((over.returncode, ok.returncode, bad.returncode), (1, 0, 2))
         self.assertIn(f"{tip[:10]}: 450 changed lines", over.stdout)
         self.assertIn("the default branch's is 300", over.stderr)
+
+    def test_the_command_exempts_on_the_trailer_alone_without_labels_and_says_so(self) -> None:
+        base = self.commit({"a.rs": lines(5)})
+        tip = self.commit({"b.rs": lines(900)}, base, message="t\n\nTransform: rename\n")
+        hook, unlabelled, labelled = (self.run_cli("--rev", tip, "--base", base, *args)
+                                      for args in ((), ("--labels", ""), ("--labels", "x,judge-required")))
+        self.assertEqual((hook.returncode, unlabelled.returncode, labelled.returncode), (0, 1, 0))
+        self.assertIn("exempt on the Transform trailer alone", hook.stderr)
+        self.assertNotIn("trailer alone", unlabelled.stderr + labelled.stderr)
 
 
 if __name__ == "__main__":
