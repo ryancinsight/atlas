@@ -9,7 +9,8 @@
 # not blocked outright, only from growing, and every touching PR shrinks it.
 # On a pull_request event it also runs scripts/atlas-review-budget.py from the
 # caller's pinned Atlas revision, never from the pull request, over each commit
-# the PR adds and over the PR as a whole.
+# the PR adds and over the PR as a whole; a PR that changes the script must carry
+# `judge-required`, since the pinned copy cannot judge a change to itself.
 #
 # Callers:
 #   artifact-budget:
@@ -96,8 +97,13 @@ jobs:
         run: |
           set -euo pipefail
           git fetch --no-tags --filter=blob:none --unshallow origin
-          args=()
-          case ",$LABELS," in *",judge-required,"*) args=(--label judge-required) ;; esac
-          python3 _atlas/scripts/atlas-review-budget.py --rev "$HEAD_SHA" --default "$BASE_SHA"
-          python3 _atlas/scripts/atlas-review-budget.py --rev "$HEAD_SHA" --default "$BASE_SHA" \
-            --scope pr "${args[@]}"
+          # The checker above is the caller's pinned revision, which cannot judge a
+          # change to itself: that pull request needs a reviewer, named by the label.
+          touched="$(git diff --name-only --no-renames "$BASE_SHA" "$HEAD_SHA" -- scripts/atlas-review-budget.py)"
+          if [[ -n "$touched" && ",$LABELS," != *",judge-required,"* ]]; then
+            echo "::error::this pull request changes scripts/atlas-review-budget.py and needs the judge-required label"
+            exit 1
+          fi
+          python3 _atlas/scripts/atlas-review-budget.py --rev "$HEAD_SHA" --default "$BASE_SHA" --labels "$LABELS"
+          python3 _atlas/scripts/atlas-review-budget.py --rev "$HEAD_SHA" --default "$BASE_SHA" --labels "$LABELS" \
+            --scope pr
