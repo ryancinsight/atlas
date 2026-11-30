@@ -48,6 +48,14 @@ member (`pm_lines_over_budget`, `oversized_tracked_images`,
     python scripts/atlas-artifact-budget.py check --base origin/main --rev HEAD
     python scripts/atlas-artifact-budget.py check --root repos/ritk --base "$base"
     python scripts/atlas-artifact-budget.py report --root repos/metis
+
+`review` is a separate mode, so the budget binds only where a hook or workflow
+calls it. It counts the changed lines (added plus deleted) of each commit a
+push adds (`--scope commits`) or of a pull request from its merge base
+(`--scope pr`), leaving out lockfiles, `.snap` snapshots, `linguist-generated`
+files of the commit's own tree, and lines git marks as moved. Board-only
+changes and `rescue/` branches are exempt, and so is a `Transform:` trailer
+(read, never run), in a pull request only with `--label judge-required`.
 """
 
 from __future__ import annotations
@@ -55,6 +63,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import re
 import subprocess
 import sys
 from pathlib import Path
@@ -337,10 +346,164 @@ def evaluate(root: Path, base: str | None, line_budget: int = LINE_BUDGET,
     return failures, warnings
 
 
+# Review budget, git_discipline: Cadence: "each commit and each PR stays inside
+# the committed review budget (default 400 changed lines, added plus deleted)".
+REVIEW_BUDGET = 400
+EXEMPT_LABEL = "judge-required"
+LOCKFILE_NAMES = frozenset({"package-lock.json", "pnpm-lock.yaml", "go.sum"})
+SNAPSHOT_SUFFIXES = (".snap", ".snap.new")
+# User colour and diff configuration must not change a count: every color slot
+# and each option that alters which lines a diff reports is pinned here.
+_NEW_SLOT, _OLD_SLOT = "32", "31"
+_DIFF_CONFIG = {
+    "color.diff.new": "green", "color.diff.old": "red",
+    "color.diff.newMoved": "bold cyan", "color.diff.oldMoved": "bold blue",
+    "color.diff.newMovedAlternative": "bold yellow",
+    "color.diff.oldMovedAlternative": "bold magenta",
+    "core.quotepath": "false", "core.attributesFile": os.devnull,
+}
+_DIFF_OPTIONS = (
+    "--color-moved=zebra", "--color-moved-ws=allow-indentation-change",
+    "--no-ext-diff", "--no-textconv", "--no-renames", "--no-relative",
+    "--ws-error-highlight=none", "--diff-algorithm=myers",
+    "--ignore-submodules=none", "--src-prefix=a/", "--dst-prefix=b/",
+)
+_SGR = re.compile(r"\x1b\[([0-9;]*)m")
+_HEADER = re.compile(r"diff --(?:git a/(?P<pair>.+)|(?:cc|combined) (?P<merge>.+))$")
+
+
+def _is_excluded(path: str, generated: set[str]) -> bool:
+    name = path.rsplit("/", 1)[-1]
+    return (name.endswith(".lock") or name in LOCKFILE_NAMES
+            or path.endswith(SNAPSHOT_SUFFIXES) or path in generated)
+
+
+def _is_board_path(path: str) -> bool:
+    lowered = path.lower()
+    return lowered in {n.lower() for n in PM_FILES} or (lowered.startswith("backlog/") and lowered.endswith(".md"))
+
+
+def _patch_lines(patch: str, parents: int) -> dict[str, int]:
+    """Changed lines per path of a colored one-parent patch or a `--cc` patch.
+
+    One parent counts only lines git colored as plain added or removed text
+    (moved lines carry other slots); a combined diff counts any marked column.
+    """
+    per_path: dict[str, int] = {}
+    path, in_hunk = None, False
+    for raw in patch.split("\n"):
+        plain = _SGR.sub("", raw)
+        header = _HEADER.match(plain)
+        if header:
+            pair = header.group("pair")
+            path = pair[: (len(pair) - 3) // 2] if pair else header.group("merge")
+            per_path[path], in_hunk = 0, False
+        elif plain.startswith("@@"):
+            in_hunk = True
+        elif path is not None and in_hunk and plain:
+            if parents > 1:
+                counted = any(mark in "+-" for mark in plain[:parents])
+            else:
+                slot = _SGR.match(raw)
+                counted = (plain[0], slot and slot.group(1)) in (
+                    ("+", _NEW_SLOT), ("-", _OLD_SLOT))
+            per_path[path] += counted
+    return per_path
+
+
+def _count(root: Path, tip: str, *diff: str, parents: int) -> tuple[int, set[str]]:
+    """Changed lines of the `git` diff command `diff`, and the paths it touches."""
+    config = [part for key, value in _DIFF_CONFIG.items() for part in ("-c", f"{key}={value}")]
+    color = "--color=always" if parents <= 1 else "--color=never"
+    per_path = _patch_lines(_git(root, *config, *diff, color, *_DIFF_OPTIONS), parents)
+    generated: set[str] = set()
+    if per_path:
+        listing = subprocess.run(
+            ["git", "-C", str(root), "-c", f"core.attributesFile={os.devnull}",
+             "check-attr", f"--source={tip}", "-z", "linguist-generated", "--stdin"],
+            input="\0".join(per_path) + "\0", capture_output=True, text=True,
+            check=True, encoding="utf-8",
+        ).stdout.split("\0")
+        generated = {
+            listing[i] for i in range(0, len(listing) - 2, 3)
+            if listing[i + 2] in ("set", "true")
+        }
+    lines = sum(n for path, n in per_path.items() if not _is_excluded(path, generated))
+    return lines, set(per_path)
+
+
+def has_transform(root: Path, rev: str) -> bool:
+    return bool(_git(root, "log", "-1", "--format=%(trailers:key=Transform,valueonly)", rev).strip())
+
+
+def _board_only(paths: set[str]) -> bool:
+    return bool(paths) and all(map(_is_board_path, paths))
+
+
+def commit_changed_lines(root: Path, rev: str) -> tuple[int, str | None]:
+    """Changed lines of one commit, and why it is exempt when it is.
+
+    A `Transform:` trailer is read, never run; a merge counts `git show --cc`.
+    """
+    if has_transform(root, rev):
+        return 0, "Transform trailer"
+    parents = len(_git(root, "rev-list", "--parents", "-n", "1", rev).split()) - 1
+    lines, paths = _count(root, rev, "show", "--cc", "--format=", rev, parents=parents)
+    return (0, "board-only") if _board_only(paths) else (lines, None)
+
+
+def pull_request_changed_lines(
+    root: Path, base: str, rev: str, exempt_transforms: bool
+) -> tuple[int, str | None]:
+    """Changed lines from the merge base of `base` and `rev` to `rev`.
+
+    With `exempt_transforms`, a `Transform:` commit is left out by diffing each
+    run of other first-parent commits from its first commit's parent to its
+    last, so a commit built on the transform's output counts only itself.
+    """
+    merge_base = _git(root, "merge-base", base, rev).strip()
+    chain = _git(root, "rev-list", "--first-parent", "--reverse", f"{merge_base}..{rev}").split()
+    exempt = {c for c in chain if exempt_transforms and has_transform(root, c)}
+    runs: list[tuple[str, str]] = []
+    if not exempt:
+        runs = [(merge_base, rev)] if chain else []
+    else:
+        first = last = None
+        for commit in chain:
+            if commit in exempt:
+                if first:
+                    runs.append((first, last))
+                first = None
+            else:
+                first, last = first or f"{commit}^", commit
+        if first:
+            runs.append((first, last))
+    lines, paths = 0, set()
+    for start, end in runs:
+        run_lines, run_paths = _count(root, end, "diff", start, end, parents=1)
+        lines, paths = lines + run_lines, paths | run_paths
+    return (0, "board-only") if _board_only(paths) else (lines, None)
+
+
+def review_failures(
+    root: Path, base: str, rev: str, scope: str, ref: str = "",
+    labels: tuple[str, ...] = (), budget: int = REVIEW_BUDGET,
+) -> list[str]:
+    """Commits (`scope="commits"`) or the pull request (`"pr"`) over `budget`."""
+    if ref.removeprefix("refs/heads/").startswith("rescue/"):
+        return []
+    if scope == "pr":
+        lines, _ = pull_request_changed_lines(root, base, rev, EXEMPT_LABEL in labels)
+        return [f"pull request: {lines} changed lines"] if lines > budget else []
+    commits = _git(root, "rev-list", "--first-parent", "--reverse", f"{base}..{rev}").split()
+    counted = [(commit, commit_changed_lines(root, commit)[0]) for commit in commits]
+    return [f"{commit[:10]}: {lines} changed lines" for commit, lines in counted if lines > budget]
+
+
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__,
                                      formatter_class=argparse.RawDescriptionHelpFormatter)
-    parser.add_argument("mode", nargs="?", default="check", choices=["check", "report"])
+    parser.add_argument("mode", nargs="?", default="check", choices=["check", "report", "review"])
     parser.add_argument("--root", type=Path, default=Path.cwd(),
                         help="repository root (default: current directory)")
     parser.add_argument("--base", metavar="REF",
@@ -350,6 +513,12 @@ def main() -> int:
     parser.add_argument("--line-budget", type=int, default=LINE_BUDGET)
     parser.add_argument("--image-budget-bytes", type=int, default=IMAGE_BUDGET_BYTES)
     parser.add_argument("--item-budget", type=int, default=ITEM_BUDGET)
+    parser.add_argument("--scope", choices=["commits", "pr"], default="commits",
+                        help="review: count each pushed commit, or the pull request diff")
+    parser.add_argument("--ref", default="", help="review: pushed branch; `rescue/` is skipped")
+    parser.add_argument("--label", action="append", default=[],
+                        help="review: a label the pull request carries")
+    parser.add_argument("--review-budget", type=int, default=REVIEW_BUDGET)
     args = parser.parse_args()
     root = args.root.resolve()
     if not root.is_dir():
@@ -360,6 +529,20 @@ def main() -> int:
             counts(root, args.line_budget, args.image_budget_bytes, args.item_budget)
         ))
         return 0
+    if args.mode == "review":
+        if not (args.base and args.rev):
+            print("artifact-budget: review needs --base and --rev", file=sys.stderr)
+            return 2
+        try:
+            failures = review_failures(root, args.base, args.rev, args.scope, args.ref,
+                                       tuple(args.label), args.review_budget)
+        except subprocess.CalledProcessError as error:
+            print(f"artifact-budget: cannot count {args.rev}: {(error.stderr or '').strip()}",
+                  file=sys.stderr)
+            return 2
+        for line in failures:
+            print(f"artifact-budget: FAIL {line}, over the {args.review_budget}-line review budget")
+        return 1 if failures else 0
     # A requested revision that git cannot read is a measurement the gate
     # cannot make. Before this, each reader caught the failure and returned an
     # empty listing, so a non-checkout root or an unknown `--rev`/`--base`
