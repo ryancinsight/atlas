@@ -57,6 +57,7 @@ must stay unique and whose numbers `--next` must not reissue.
 from __future__ import annotations
 
 import argparse
+import glob
 import os
 import pathlib
 import re
@@ -655,34 +656,30 @@ def board_schema_counts(repo: pathlib.Path) -> dict[str, int]:
     }
 
 
-# Milestone ladder (sprint: Roadmap). Each class counts the ladder blocks that
-# break one rule, a pure function of the board and the manifests: no tag or
-# network read, so the latest release tag the roadmap also names is not seen
-# and `reached` compares the planned version with the manifest alone.
+# Milestone ladder (sprint: Roadmap). Each class counts the ladder blocks that break
+# one rule, from the board and manifests alone: no tag is read, so `reached` compares
+# the planned version with the manifest.
 LADDER_BOLD = re.compile(r'^(?:<a id="[^"]*"></a>\s*)?\*\*(M-[A-Za-z0-9._-]+)\*\*')
 LADDER_ID = re.compile(r"^#{2,3}\s+(M-[A-Za-z0-9._-]+)")
-EXIT_LINE = re.compile(r"(?i)^\s*[-*]\s*[*_`]*exit[*_`]*\s*:(.*)$")
+EXIT_LINE = re.compile(r"(?i)^\s*[-*]\s*[*_`]*exits?(?: check)?[*_`]*\s*:(.*)$")
+TRIPLE = re.compile(r"(\d+)\.(\d+)\.(\d+)(?:[-+]|$)")
 PLANNED_VERSION = re.compile(r"(?<![\w.])v?(\d+)\.(\d+)\.(\d+)(?!\w)")
 FIELD_SEPARATOR = re.compile(r"\s+[—-]\s+")
-VALUE_OPTIONS = frozenset({
-    "-p", "--package", "--features", "-F", "--profile", "--test", "--target", "--exclude",
-    "-j", "--jobs", "--manifest-path", "--test-threads", "--config-file",
-})
+VALUE_OPTIONS = frozenset(
+    "-p --package --features -F --profile --test --target --exclude -j --jobs "
+    "--manifest-path --test-threads --config-file".split())
 
 
 def ladder_blocks(repo: pathlib.Path) -> list[dict]:
-    """Ladder blocks of `repo`: version field text and exit lines, in order.
-
-    A block is a `## M-<slug>` heading or a bold `**M-<slug>**` line; it runs
-    to the next block or heading. Its version field is the text between the
-    id and the next ` — ` separator, or the whole bold line's first field.
-    """
+    """Ladder blocks (`## M-<slug>` heading or bold `**M-<slug>**` line) with version field and exits."""
     blocks: list[dict] = []
     for path in filter(None, (milestone_ladder(repo), _root_file(repo, "backlog.md"))):
         block = None
-        for line in path.read_text(encoding="utf-8", errors="replace").splitlines():
+        for line in path.read_text(encoding="utf-8-sig", errors="replace").splitlines():
             found = LADDER_ID.match(line) if LADDER_HEADING.match(line) else LADDER_BOLD.match(line)
-            if found:
+            if found and found.group(1) in {b["id"] for b in blocks}:
+                block = None  # a ladder held in two files counts each block once
+            elif found:
                 field = next((f for f in FIELD_SEPARATOR.split(line[found.end():]) if f.strip()), "")
                 block = {"id": found.group(1), "field": field, "exits": []}
                 blocks.append(block)
@@ -696,14 +693,18 @@ def ladder_blocks(repo: pathlib.Path) -> list[dict]:
 def unscoped_exit(command: str) -> bool:
     """True for a `cargo test`/`cargo nextest run` that is not an exact test.
 
-    Exact is a nextest filterset whose every `test(...)` predicate is `=`, or
-    a name filter with `--exact`. A package or binary run, or a name filter
-    (substring match), is not; `--example` and `--bench` runs are scoped.
+    Exact is a filterset of `test(=name)` predicates joined by `or`, or a name
+    filter with `--exact`; `--example` and `--bench` runs are scoped.
     """
     try:
         tokens = shlex.split(command)
     except ValueError:
         return False
+    if "cargo" not in tokens[:4]:
+        return False
+    tokens = tokens[tokens.index("cargo"):]  # past `FOO=1`, `timeout 60`
+    if tokens[1:2] and tokens[1].startswith("+"):
+        del tokens[1]
     if tokens[:2] != ["cargo", "test"] and tokens[:3] != ["cargo", "nextest", "run"]:
         return False
     args = iter(tokens[2:] if tokens[1] == "test" else tokens[3:])
@@ -722,39 +723,63 @@ def unscoped_exit(command: str) -> bool:
         elif not arg.startswith("-"):
             names.append(arg)
     if filters:
-        predicates = [p for f in filters for p in re.findall(r"\btest\(([^)]*)\)", f)]
-        return not predicates or any(not p.strip().startswith("=") for p in predicates)
+        return not all(
+            "test(=" in f and re.fullmatch(r"(?:\s|[()]|or)*", re.sub(r"test\(=[^)]*\)", "", f))
+            for f in filters)
     return not (names and exact)
 
 
+def _table(data: object, *keys: str) -> dict:
+    """The nested table at `keys` of parsed TOML, or `{}` where any step is not one."""
+    for key in keys:
+        data = data.get(key) if isinstance(data, dict) else None
+    return data if isinstance(data, dict) else {}
+
+
+def _triple(version: object) -> tuple | None:
+    """Major, minor, patch of a version string; a pre-release or build suffix is dropped."""
+    match = TRIPLE.match(version) if isinstance(version, str) else None
+    return tuple(map(int, match.groups())) if match else None
+
+
 def _manifest_versions(repo: pathlib.Path) -> tuple[tuple | None, dict[str, tuple | None]]:
-    """The `[workspace.package]` version and each package's own version."""
-    workspace, packages = None, {}
-    for directory, subdirectories, files in os.walk(repo):
-        subdirectories[:] = [d for d in subdirectories if d not in (".git", "target", "node_modules")]
-        if "Cargo.toml" not in files:
-            continue
+    """The root `[workspace.package]` version and each workspace package's version.
+
+    The set is the root `[package]` plus the root `[workspace] members` globs
+    minus `exclude`, in sorted order, read without cargo. A member opening its
+    own `[workspace]`, any other manifest and an unreadable one are not in it.
+    """
+
+    def manifest(directory: str) -> dict:
         try:
-            data = tomllib.loads((pathlib.Path(directory) / "Cargo.toml").read_text(encoding="utf-8"))
-        except (OSError, tomllib.TOMLDecodeError):
-            continue
-        shared = data.get("workspace", {}).get("package", {}).get("version", "")
-        if PLANNED_VERSION.fullmatch(shared):
-            workspace = tuple(map(int, PLANNED_VERSION.fullmatch(shared).groups()))
-        package = data.get("package", {})
-        match = PLANNED_VERSION.fullmatch(str(package.get("version", "")))
-        if "name" in package:
-            packages[package["name"]] = tuple(map(int, match.groups())) if match else None
-    return workspace, packages
+            return tomllib.loads((repo / directory / "Cargo.toml").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+
+    def expand(key: str) -> set[str]:
+        patterns = workspace.get(key)
+        return {os.path.normpath(d) for p in patterns if isinstance(p, str)
+                for d in glob.glob(p, root_dir=repo)} if isinstance(patterns, list) else set()
+
+    root = manifest(".")
+    workspace = _table(root, "workspace")
+    shared = _triple(_table(workspace, "package").get("version"))
+    members = sorted(expand("members") - expand("exclude") - {"."})
+    packages: dict[str, tuple | None] = {}
+    for data in [root, *(m for m in map(manifest, members) if "workspace" not in m)]:
+        package = _table(data, "package")
+        version = package.get("version")
+        if isinstance(package.get("name"), str):
+            packages[package["name"]] = shared if isinstance(version, dict) else _triple(version)
+    return shared, packages
 
 
 def ladder_counts(repo: pathlib.Path) -> dict[str, int]:
     """Ladder blocks per broken rule: unscoped exit, unbound, repeated, reached.
 
-    A planned version binds `[workspace.package]` when the repository has one,
-    the lone package of a single-crate repository, or the package named beside
-    the version when crates version independently; a block with a version and
-    none of these is unbound, and unbound blocks repeat among themselves.
+    A planned version binds the package named in its field (a token equal to a
+    workspace package name), else `[workspace.package]`, else the lone package;
+    with none of these it is unbound, and unbound blocks repeat among themselves.
     """
     counts = dict.fromkeys(
         ("ladder_exits_unscoped", "ladder_versions_unbound",

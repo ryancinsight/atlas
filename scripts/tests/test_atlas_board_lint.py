@@ -1004,42 +1004,44 @@ class LadderLintTestCase(unittest.TestCase):
     """Ladder blocks are counted per broken rule, from the board and manifests."""
 
     def setUp(self) -> None:
-        self._tmp = tempfile.TemporaryDirectory(prefix="atlas-ladder-lint-")
-        self.repo = Path(self._tmp.name)
+        tmp = tempfile.TemporaryDirectory(prefix="atlas-ladder-lint-")
+        self.addCleanup(tmp.cleanup)
+        self.repo = Path(tmp.name)
 
-    def tearDown(self) -> None:
-        self._tmp.cleanup()
-
-    def _repo(self, board: str, root: str, *members: tuple[str, str]) -> dict[str, int]:
+    def _repo(self, board: str, root: str, *members: tuple[str, str], files=None) -> dict[str, int]:
         for stale in filter(Path.is_dir, self.repo.iterdir()):
             shutil.rmtree(stale)
-        (self.repo / "backlog.md").write_text(board, encoding="utf-8")
-        (self.repo / "Cargo.toml").write_text(root, encoding="utf-8")
-        for name, version in members:
-            (self.repo / name).mkdir()
-            (self.repo / name / "Cargo.toml").write_text(
-                f'[package]\nname = "{name}"\nversion = "{version}"\n', encoding="utf-8")
-        return _lint.ladder_counts(self.repo)
+        files = {"backlog.md": board, "Cargo.toml": root, **(files or {})}
+        files |= {f"{n}/Cargo.toml": self._package(n, v) for n, v in members}
+        for name, text in files.items():
+            (self.repo / name).parent.mkdir(parents=True, exist_ok=True)
+            (self.repo / name).write_bytes(text if isinstance(text, bytes) else text.encode())
+        return {k.removeprefix("ladder_"): v for k, v in _lint.ladder_counts(self.repo).items()}
+
+    @staticmethod
+    def _package(name: str, version: str) -> str:
+        return f'[package]\nname = "{name}"\nversion = "{version}"\n'
 
     @staticmethod
     def _block(slug: str, field: str, *exits: str) -> str:
         return f"## M-{slug} — {field} — outcome\n" + "".join(f"- exit: `{e}`\n" for e in exits)
 
-    def _count(self, counts: dict[str, int], name: str) -> int:
-        return counts[f"ladder_{name}"]
-
     def test_an_exit_is_exact_only_when_it_names_one_test(self) -> None:
         for command, unscoped in (
             ("cargo nextest run -p x -E 'test(a) or test(b)'", True),
             ("cargo nextest run -p x -E 'test(=a) or test(b)'", True),
-            ("cargo test -p x --all-features", True),
-            ("cargo nextest run -p x", True),
+            ("cargo nextest run -p x -E 'test(=a) or package(y)'", True),
+            ("cargo nextest run -p x -E 'test(=a) or all()'", True),
+            ("cargo nextest run -p x -E 'not test(=a)'", True),
+            ("cargo +nightly test -p x", True),
+            ("FOO=1 cargo test -p x", True),
+            ("timeout 60 cargo test -p x", True),
             ("cargo test -p x some_name", True),
             ("cargo nextest run -p x -E 'test(=exact::path)'", False),
+            ("cargo nextest run -p x -E 'test(=a) or test(=b)'", False),
+            ("FOO=1 cargo nextest run -E 'test(=a)'", False),
             ("cargo test -p x some::path -- --exact", False),
             ("cargo run -p x --example demo", False),
-            ("cargo bench -p x --bench kernel", False),
-            ("mdbook test book", False),
         ):
             with self.subTest(command=command):
                 self.assertEqual(_lint.unscoped_exit(command), unscoped)
@@ -1051,33 +1053,65 @@ class LadderLintTestCase(unittest.TestCase):
             + '<a id="M-c"></a> **M-c** (0.4.0) needs: M-b\n'
             "- exit: pass tests (`cargo test -p x --locked`).\n"
         )
-        counts = self._repo(board, '[package]\nname = "x"\nversion = "0.1.0"\n')
-        self.assertEqual(self._count(counts, "exits_unscoped"), 2)
+        counts = self._repo(board, self._package("x", "0.1.0"))
+        self.assertEqual(counts["exits_unscoped"], 2)
+
+    def test_a_ladder_in_two_files_counts_each_block_once(self) -> None:
+        board = self._block("a", "0.5.0") + self._block("b", "0.6.0")
+        counts = self._repo(board, '[workspace.package]\nversion = "0.4.0"\n',
+                            files={"backlog/milestones.md": board})
+        self.assertEqual((len(_lint.ladder_blocks(self.repo)), counts["versions_repeated"]), (2, 0))
 
     def test_a_version_repeated_for_one_package_counts_once_per_repeat(self) -> None:
         board = self._block("a", "0.5.0") + self._block("b", "0.5.0") + self._block("c", "0.6.0")
         counts = self._repo(board, '[workspace.package]\nversion = "0.4.0"\n')
-        self.assertEqual(
-            (self._count(counts, "versions_repeated"), self._count(counts, "versions_reached")), (1, 0))
+        self.assertEqual((counts["versions_repeated"], counts["versions_reached"]), (1, 0))
 
     def test_a_planned_version_the_manifest_reaches_is_counted_but_not_a_later_one(self) -> None:
-        manifest = '[workspace.package]\nversion = "0.4.0"\n'
         board = self._block("a", "0.4.0") + self._block("b", "0.5.0") + self._block("final", "1.0.0")
-        self.assertEqual(self._count(self._repo(board, manifest), "versions_reached"), 1)
+        counts = self._repo(board, '[workspace.package]\nversion = "0.4.0"\n')
+        self.assertEqual(counts["versions_reached"], 1)
+
+    def test_a_pre_release_workspace_version_still_binds_and_compares_on_its_triple(self) -> None:
+        root = '[workspace]\nmembers = ["x", "y"]\n[workspace.package]\nversion = "0.4.0-alpha.1+b"\n'
+        counts = self._repo(self._block("a", "0.4.0") + self._block("b", "0.5.0"), root,
+                            ("x", "0.1.0"), ("y", "0.1.0"))
+        self.assertEqual((counts["versions_unbound"], counts["versions_reached"]), (0, 1))
 
     def test_an_unnamed_package_is_unbound_only_where_crates_version_independently(self) -> None:
         board = self._block("a", "0.2.0") + self._block("b", "0.2.0")
-        independent = self._repo(board, "[workspace]\n", ("x", "0.1.0"), ("y", "0.3.0"))
-        self.assertEqual(
-            (self._count(independent, "versions_unbound"), self._count(independent, "versions_repeated")),
-            (2, 1))
+        both = ("x", "0.1.0"), ("y", "0.3.0")
+        independent = self._repo(board, '[workspace]\nmembers = ["x", "y"]\n', *both)
+        self.assertEqual((independent["versions_unbound"], independent["versions_repeated"]), (2, 1))
         named = self._repo(self._block("a", "x 0.1.0") + self._block("b", "y 0.2.0"),
-                           "[workspace]\n", ("x", "0.1.0"), ("y", "0.3.0"))
-        self.assertEqual(
-            (self._count(named, "versions_unbound"), self._count(named, "versions_reached")), (0, 2))
+                           '[workspace]\nmembers = ["x", "y"]\n', *both)
+        self.assertEqual((named["versions_unbound"], named["versions_reached"]), (0, 2))
         workspace = self._repo(board, '[workspace.package]\nversion = "0.1.0"\n', ("x", "0.1.0"))
-        single = self._repo(board, "", ("x", "0.1.0"))
-        self.assertEqual((self._count(workspace, "versions_unbound"), self._count(single, "versions_unbound")), (0, 0))
+        single = self._repo(board, self._package("x", "0.1.0"))
+        self.assertEqual((workspace["versions_unbound"], single["versions_unbound"]), (0, 0))
+
+    def test_only_the_root_manifests_workspace_members_are_packages(self) -> None:
+        board = self._block("a", "0.11.0") + self._block("b", "0.12.0")
+        root = '[workspace]\nmembers = ["."]\n' + self._package("m", "0.10.2")
+        stray = {"contracts/d/Cargo.toml": '[workspace]\n' + self._package("d", "0.1.0"),
+                 "fuzz/Cargo.toml": self._package("fz", "0.0.1")}
+        single = self._repo(board, root, files=stray)
+        self.assertEqual((single["versions_unbound"], single["versions_reached"]), (0, 0))
+        shared = '[workspace]\nmembers = ["x"]\n[workspace.package]\nversion = "0.4.0"\n'
+        nested = {"sub/Cargo.toml": '[workspace.package]\nversion = "9.0.0"\n'}
+        override = self._repo(self._block("a", "0.5.0"), shared, ("x", "0.1.0"), files=nested)
+        self.assertEqual(override["versions_reached"], 0)
+        crates = {f"crates/{n}/Cargo.toml": self._package(n, "0.3.0") for n in ("a", "b", "skip")}
+        root = '[workspace]\nmembers = ["crates/*"]\nexclude = ["crates/skip"]\n'
+        excluded = self._repo(self._block("a", "skip 0.1.0") + self._block("b", "a 0.1.0"), root, files=crates)
+        self.assertEqual((excluded["versions_unbound"], excluded["versions_reached"]), (1, 1))
+
+    def test_a_manifest_cargo_would_reject_is_skipped_not_a_crash(self) -> None:
+        board = self._block("a", "0.1.0")
+        ill_typed = 'workspace = "x"\n[package]\nname = "a"\nversion = 4\n'
+        member = '[workspace]\nmembers = ["b"]\n[package]\nname = "a"\nversion = 4\n'
+        counts = (self._repo(board, ill_typed), self._repo(board, member, files={"b/Cargo.toml": b"\xff\xfe"}))
+        self.assertEqual([c["versions_unbound"] for c in counts], [0, 0])
 
 
 if __name__ == "__main__":
