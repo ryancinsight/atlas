@@ -656,9 +656,8 @@ def board_schema_counts(repo: pathlib.Path) -> dict[str, int]:
     }
 
 
-# Milestone ladder (sprint: Roadmap). Each class counts the ladder blocks that break
-# one rule, from the board and manifests alone: no tag is read, so `reached` compares
-# the planned version with the manifest.
+# Milestone ladder (sprint: Roadmap): each class counts the blocks breaking one rule,
+# from the board and manifests alone; no tag is read, so `reached` uses the manifest.
 LADDER_BOLD = re.compile(r'^(?:<a id="[^"]*"></a>\s*)?\*\*(M-[A-Za-z0-9._-]+)\*\*')
 LADDER_ID = re.compile(r"^#{2,3}\s+(M-[A-Za-z0-9._-]+)")
 EXIT_LINE = re.compile(r"(?i)^\s*[-*]\s*[*_`]*exits?(?: check)?[*_`]*\s*:(.*)$")

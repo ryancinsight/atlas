@@ -1042,6 +1042,7 @@ class LadderLintTestCase(unittest.TestCase):
             ("FOO=1 cargo nextest run -E 'test(=a)'", False),
             ("cargo test -p x some::path -- --exact", False),
             ("cargo run -p x --example demo", False),
+            ("mdbook test book", False),
         ):
             with self.subTest(command=command):
                 self.assertEqual(_lint.unscoped_exit(command), unscoped)
