@@ -616,8 +616,50 @@ class RootHookGuardTests(unittest.TestCase):
         self.assertIn('budget_gate "$tip" || exit 1', text)
         self.assertIn('secret_gate "$tip" || exit 1', text)
         self.assertIn('cast_baseline_gate "$tip" || exit 1', text)
+        self.assertIn('review_gate "$tip" "${pushed_bases[$i]}" || exit 1', text)
 
-    def test_cast_baseline_gate_refuses_a_raised_row(self) -> None:
+    def test_review_gate_runs_the_default_checker_unless_the_push_changes_it(self) -> None:
+        function = re.search(r"(?ms)^review_gate\(\) \{\n.*?^\}\n", PRE_PUSH.read_text(encoding="utf-8"))
+        self.assertIsNotNone(function, "review_gate() is missing from .githooks/pre-push")
+        environment = {k: v for k, v in os.environ.items() if not k.startswith("GIT_")}
+        environment.update(GIT_CONFIG_NOSYSTEM="1", GIT_CONFIG_GLOBAL=os.devnull, PYTHON=sys.executable)
+
+        def run(default: str | None, tip: str | None, remote: str = "0" * 40) -> tuple[int, str, str, str]:
+            with tempfile.TemporaryDirectory() as temporary:
+                repo = Path(temporary) / "atlas"
+                subprocess.run(["git", "init", "-q", "-b", "main", str(repo)], env=environment, check=True)
+                shas = []
+                for name, mark in (("default", default), ("tip", tip)):
+                    (repo / "scripts").mkdir(exist_ok=True)
+                    (repo / f"{name}.txt").write_text(name, encoding="utf-8")
+                    if mark is not None:
+                        (repo / "scripts" / "atlas-review-budget.py").write_text(
+                            f"import sys\nprint({mark!r}, *sys.argv[1:])\nsys.exit({int(mark == 'fails')})\n", encoding="utf-8")
+                    for arguments in (["add", "-A"], ["commit", "-qm", name]):
+                        subprocess.run(["git", "-C", str(repo), "-c", "user.name=T", "-c", "user.email=t@t", *arguments],
+                                       env=environment, check=True, capture_output=True)
+                    shas.append(subprocess.run(["git", "-C", str(repo), "rev-parse", "HEAD"], env=environment,
+                                               check=True, capture_output=True, text=True).stdout.strip())
+                script = function.group(0) + 'atlas_root="$1"; gate_base="$2"; trusted_rescue_ref="$2"\nreview_gate "$3" "$4"\n'
+                done = subprocess.run(["bash", "-c", script, "review_gate", repo.as_posix(), shas[0], shas[1], remote or shas[0]],
+                                      env=environment, capture_output=True, text=True, timeout=60)
+                return done.returncode, done.stdout, done.stderr, shas[0]
+
+        code, out, err, default = run("default", None)
+        self.assertEqual(code, 0, err)
+        self.assertRegex(out, r"^default --root \S+ --rev [0-9a-f]{40} --default " + default)
+        self.assertNotIn("--base", out)
+        self.assertIn("the default branch's checker", err)
+        _, out, _, default = run("default", None, remote="")
+        self.assertIn(f"--base {default} --default {default}", out)
+        code, out, err, _ = run("default", "fails")
+        self.assertEqual((code, out.split()[0]), (1, "fails"), err)
+        self.assertIn("the pushed tip's own", err)
+        self.assertEqual(run("fails", None)[0], 1)
+        code, _, err, _ = run(None, None)
+        self.assertEqual(code, 0)
+        self.assertIn("no review-budget checker yet", err)
+
         function = re.search(r"(?ms)^cast_baseline_gate\(\) \{\n.*?^\}\n",
                              PRE_PUSH.read_text(encoding="utf-8"))
         self.assertIsNotNone(function, "cast_baseline_gate() is missing from .githooks/pre-push")

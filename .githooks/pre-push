@@ -595,6 +595,43 @@ budget_gate() {
     return 0
 }
 
+# Review budget (scripts/atlas-review-budget.py): each commit the push adds that
+# the fetched default branch does not reach. The checker is the default's, never
+# one the push brings; a push that changes the checker's own path runs its copy
+# instead, since the default's cannot judge the change that repairs it, and
+# says so (the hook cannot read labels, so that pull request carries
+# `judge-required`). The checker prints the default's budget when it differs.
+review_gate() {
+    local tip="$1" remote="$2" path="scripts/atlas-review-budget.py" source="" copy="the default branch's"
+    local python_bin candidate args=(--root "$atlas_root" --rev "$tip")
+    python_bin="${PYTHON:-}"
+    if [ -z "$python_bin" ]; then
+        for candidate in python3 python; do
+            command -v "$candidate" >/dev/null 2>&1 && "$candidate" -c 'import sys' >/dev/null 2>&1 && { python_bin="$candidate"; break; }
+        done
+    fi
+    if [ -z "$python_bin" ]; then
+        echo "pre-push: BLOCKED -- no python interpreter; the review budget is unverified." >&2
+        return 1
+    fi
+    case "$remote" in *[!0]*) args+=(--base "$remote") ;; esac
+    [ -n "$trusted_rescue_ref" ] && args+=(--default "$trusted_rescue_ref")
+    if [ -n "$trusted_rescue_ref" ] && git -C "$atlas_root" cat-file -e "$trusted_rescue_ref:$path" 2>/dev/null; then
+        source="$trusted_rescue_ref"
+    fi
+    if [ -n "$gate_base" ] && ! git -C "$atlas_root" diff --quiet "$gate_base" "$tip" -- "$path"; then
+        source="$tip"
+        copy="the pushed tip's own (the push changes the checker)"
+    fi
+    if [ -z "$source" ]; then
+        echo "pre-push: review budget not counted: the default branch has no review-budget checker yet." >&2
+        return 0
+    fi
+    echo "pre-push: review budget: running $copy checker (${source:0:12})." >&2
+    git -C "$atlas_root" show "$source:$path" | "$python_bin" - "${args[@]}" \
+        || { echo "pre-push: BLOCKED -- a pushed commit exceeds the review budget, or the checker could not run; split the commit, or give a mechanical transform its Transform: trailer." >&2; return 1; }
+}
+
 # Credentials in the lines the push adds (scripts/atlas-secret-scan.py): a
 # secret that reaches a remote is published, so the scan runs before the push
 # rather than in CI. The scanner and allowlist come from the fetched default;
@@ -679,6 +716,7 @@ case "$status" in
             debt_gate "$tip" || exit 1
             lock_gate "$tip" || exit 1
             budget_gate "$tip" || exit 1
+            review_gate "$tip" "${pushed_bases[$i]}" || exit 1
             secret_gate "$tip" || exit 1
             refspec_gate "$tip" || exit 1
             cast_baseline_gate "$tip" || exit 1
