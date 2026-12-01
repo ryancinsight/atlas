@@ -925,3 +925,9 @@ Risk: `cargo_input_owners` (`scripts/atlas_cargo_inputs.py`, line 56) walks a ch
 Catching check: in `scripts/tests/test_atlas_cargo_inputs.py`, `shared/extra.rs` selects `("core",)` while `shared/unmounted.rs` and `README.md` still select `()`; selecting every package for any outside path is the wrong fix, since it fails the second. Where the mounted-file set comes from (`compiled_files` in `scripts/atlas_cast_gate.py`, or cargo metadata's target roots) is a judge call.
 
 Re-open trigger: a push is observed to end at that message with a changed file a package mounts.
+
+### Optical transport ownership
+
+The CT/MR case supplies an independent optical source and volume tallies. Shared packet transport now lives in Hyperion. The spectral benchmark covers cold-laser deposition and PDT onset under a specified effective yield. Time-dependent response and a Helios ionizing-particle Monte Carlo engine remain distinct capabilities. [Decision and boundaries](docs/adr/0032-modality-transport-and-therapy-boundaries.md)
+
+The original millimetre replay matched the archived outputs byte for byte. Replaying 214,502,400 histories with Aequitas SI lengths changed contour absorption by at most 0.942% across nine cases. The largest relative L1 difference in a baseline map was 0.0483%. [Paired comparison](verification/ct-optical-transport/README.md#replay-against-the-archived-study). The photon-kernel tests cover oblique flight in vacuum and total internal reflection. The standalone slab checks energy partition and wavelength-resolved photon counts. Kwavers’s top-level SDT chemistry entry point still passes zero light and emission arrays; this migration does not verify a complete SDT light-to-chemistry response through that entry point.
