@@ -159,6 +159,7 @@ class PinDriftTestCase(unittest.TestCase):
     def test_one_commit_behind_is_within_the_sweep_allowance(self) -> None:
         self.publish(commits=2)
         pinned = self.git(self.published, "rev-parse", "HEAD")
+        tip_tree = self.git(self.published, "rev-parse", "HEAD^{tree}")
         self.build_meta()
         self.clone_member()
         self.commit_to(self.published, 2)
@@ -251,10 +252,11 @@ class PinDriftTestCase(unittest.TestCase):
         self.clone_member()
         for index in range(2, 4):
             self.commit_to(self.published, index)
+        tip_tree = self.git(self.published, "rev-parse", "HEAD^{tree}")
         self.pin(pinned)
         self.write_waivers(
             [{"member": MEMBER, "reason": "reviewed docs lag", "reopen": "#111 lands",
-              "gitlink": pinned, "max_commits": 2}]
+              "gitlink": pinned, "tip_tree": tip_tree, "max_commits": 2}]
         )
         status, output = self.run_guard()
         self.assertEqual(status, 0, output)
@@ -263,14 +265,16 @@ class PinDriftTestCase(unittest.TestCase):
     def test_bounded_waiver_fails_above_its_limit(self) -> None:
         self.publish(commits=2)
         pinned = self.git(self.published, "rev-parse", "HEAD")
+        tip_tree = self.git(self.published, "rev-parse", "HEAD^{tree}")
         self.build_meta()
         self.clone_member()
         for index in range(2, 5):
             self.commit_to(self.published, index)
+        tip_tree = self.git(self.published, "rev-parse", "HEAD^{tree}")
         self.pin(pinned)
         self.write_waivers(
             [{"member": MEMBER, "reason": "reviewed docs lag", "reopen": "#111 lands",
-              "gitlink": pinned, "max_commits": 2}]
+              "gitlink": pinned, "tip_tree": tip_tree, "max_commits": 2}]
         )
         status, output = self.run_guard()
         self.assertEqual(status, 1, output)
@@ -279,6 +283,7 @@ class PinDriftTestCase(unittest.TestCase):
     def test_bounded_waiver_fails_for_a_different_gitlink(self) -> None:
         self.publish(commits=2)
         pinned = self.git(self.published, "rev-parse", "HEAD")
+        tip_tree = self.git(self.published, "rev-parse", "HEAD^{tree}")
         self.build_meta()
         self.clone_member()
         for index in range(2, 4):
@@ -287,7 +292,7 @@ class PinDriftTestCase(unittest.TestCase):
         wrong = "0" * 40
         self.write_waivers(
             [{"member": MEMBER, "reason": "reviewed docs lag", "reopen": "#111 lands",
-              "gitlink": wrong, "max_commits": 2}]
+              "gitlink": wrong, "tip_tree": tip_tree, "max_commits": 2}]
         )
         status, output = self.run_guard()
         self.assertEqual(status, 1, output)
@@ -325,7 +330,7 @@ class PinDriftTestCase(unittest.TestCase):
         self.pin(tip)
         self.write_waivers(
             [{"member": MEMBER, "reason": "held", "reopen": "trigger",
-              "gitlink": tip, "max_commits": "2"}]
+              "gitlink": tip, "max_commits": 2}]
         )
         status, output = self.run_guard()
         self.assertEqual(status, 1, output)

@@ -61,7 +61,7 @@ from atlas_stack import ROOT  # noqa: E402
 
 WAIVERS = Path(__file__).resolve().parent / "pin-drift-waivers.json"
 WAIVER_FIELDS = ("member", "reason", "reopen")
-BOUNDED_WAIVER_FIELDS = ("gitlink", "max_commits")
+BOUNDED_WAIVER_FIELDS = ("gitlink", "tip_tree", "max_commits")
 GITLINK_MODE = "160000"
 SYMREF = re.compile(r"^ref:\s+refs/heads/(\S+)\s+HEAD$", re.MULTILINE)
 OBJECT_ID = re.compile(r"[0-9a-f]{40}([0-9a-f]{24})?")
@@ -120,6 +120,7 @@ class Reading:
     tip: str | None = None
     behind: int | None = None
     ahead: int | None = None
+    tip_tree: str | None = None
     unavailable: str | None = None
 
 
@@ -217,7 +218,9 @@ def published_default(repo: Path, url: str, timeout: int) -> tuple[str, str]:
     raise GitProcessError("remote published no HEAD tip")
 
 
-def distance(clone: Path, url: str, branch: str, gitlink: str, timeout: int) -> tuple[int, int]:
+def distance(
+    clone: Path, url: str, branch: str, gitlink: str, timeout: int
+) -> tuple[int, int, str]:
     """Commits the pin is (behind, ahead of) the published default tip.
 
     Force-fetches the branch into `SCRATCH_HEAD_REF` -- a private
@@ -254,7 +257,16 @@ def distance(clone: Path, url: str, branch: str, gitlink: str, timeout: int) -> 
     if len(fields) != 2 or not all(field.isdigit() for field in fields):
         raise GitProcessError(f"unreadable rev-list output: {_text(counted)!r}")
     ahead, behind = (int(field) for field in fields)
-    return behind, ahead
+    tree = _git(clone, "rev-parse", f"{SCRATCH_HEAD_REF}^{{tree}}", timeout=timeout)
+    if tree.returncode != 0:
+        raise GitProcessError(
+            "cannot resolve the default tip tree: "
+            f"{tree.stderr.decode('utf-8', errors='replace').strip() or 'no output'}"
+        )
+    tip_tree = _text(tree).strip()
+    if re.fullmatch(r"[0-9a-f]{40}", tip_tree) is None:
+        raise GitProcessError(f"unreadable default tip tree: {tip_tree!r}")
+    return behind, ahead, tip_tree
 
 
 def measure(repo: Path, member: str, url: str, gitlink: str, timeout: int) -> Reading:
@@ -269,10 +281,10 @@ def measure(repo: Path, member: str, url: str, gitlink: str, timeout: int) -> Re
             unavailable=f"no member clone at repos/{member}",
         )
     try:
-        behind, ahead = distance(clone, url, branch, gitlink, timeout)
+        behind, ahead, tip_tree = distance(clone, url, branch, gitlink, timeout)
     except GitProcessError as exc:
         return Reading(member, url, gitlink, branch, tip, unavailable=str(exc))
-    return Reading(member, url, gitlink, branch, tip, behind, ahead)
+    return Reading(member, url, gitlink, branch, tip, behind, ahead, tip_tree)
 
 
 def load_waivers(path: Path) -> tuple[dict[str, dict], list[str]]:
@@ -302,6 +314,7 @@ def load_waivers(path: Path) -> tuple[dict[str, dict], list[str]]:
             if (
                 not isinstance(gitlink, str)
                 or re.fullmatch(r"[0-9a-f]{40}", gitlink) is None
+                or re.fullmatch(r"[0-9a-f]{40}", entry.get("tip_tree", "")) is None
                 or not isinstance(max_commits, int)
                 or isinstance(max_commits, bool)
                 or max_commits < 0
@@ -346,6 +359,15 @@ def report(readings: list[Reading], waivers: dict[str, dict], max_behind: int) -
             print(
                 f"WAIVER MISMATCH: {reading.member} -- pin {reading.gitlink[:10]} "
                 f"does not match the bounded waiver gitlink {expected_gitlink[:10]}"
+            )
+            continue
+        expected_tree = entry.get("tip_tree") if entry is not None else None
+        if expected_tree is not None and reading.tip_tree != expected_tree:
+            failures += 1
+            print(
+                f"WAIVER MISMATCH: {reading.member} -- default tip tree "
+                f"{reading.tip_tree[:10]} does not match bounded waiver tree "
+                f"{expected_tree[:10]}"
             )
             continue
         if bounded_max is not None and reading.behind > bounded_max:

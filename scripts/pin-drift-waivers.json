@@ -2,7 +2,7 @@
   "<meta>": {
     "guard": "scripts/atlas-pin-drift.py",
     "purpose": "Pins held back on purpose. A gitlink more than `--max-behind` commits behind its member's default branch is reported by the guard as drift; an entry here explains one instead. A held pin is a debt with an owner, not a steady state.",
-    "required": "Every entry needs `member` (the name under repos/), `reason` (why advancing the pin is currently wrong -- name the regression and the filed fix), and `reopen` (the observable event that retires the waiver). An entry missing any of them fails the check, so a waiver cannot decay into an unexplained hold.",
+    "required": "Every entry needs `member` (the name under repos/), `reason` (why advancing the pin is currently wrong -- name the regression and the filed fix), and `reopen` (the observable event that retires the waiver). An entry missing any of them fails the check, so a waiver cannot decay into an unexplained hold. A bounded entry may additionally require lowercase 40-hex `gitlink`, lowercase 40-hex `tip_tree`, and non-negative integer `max_commits`; all three are required together and bind the waiver to one reviewed pin and default tree.",
     "scope": "Waivers cover drift only. A pin AHEAD of the member default -- a commit the member does not publish -- is reported as OFF-DEFAULT and is never waivable: it is not a pin held back, it is a pin pointing off the branch.",
     "example": {
       "member": "example",
@@ -19,9 +19,10 @@
     },
     {
       "member": "electra",
-      "reason": "ATLAS-ELECTRA-DOCS-20261201: Electra PR #111 changes only four Markdown paths in two commits after the published provider and consumer-lock pin; advancing the gitlink would replace the exact published artifact identity before the documentation review is landed.",
+      "reason": "ATLAS-ELECTRA-DOCS-20261201: Electra PR #111 and #110 change only four Markdown paths in two commits after Atlas #872's published provider and consumer-lock pin; advancing the gitlink would replace the exact published artifact identity before the documentation review is landed.",
       "reopen": "Electra PR #111 lands and the next verified provider plus both exact consumer locks are aligned; advance repos/electra and delete this bounded waiver.",
       "gitlink": "b17666d830a6e36337ff692e75d5f791e130ac29",
+      "tip_tree": "d7baecc7ec1143c22d8163aa15ea17cb5011297a",
       "max_commits": 2
     }
   ]
