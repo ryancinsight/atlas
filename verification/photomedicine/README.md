@@ -5,11 +5,14 @@ This executable composes Hyperion’s public planar diffusion attenuation and de
 From an Atlas checkout with the pinned submodules initialized, run the following analytical phantom at the depth of one attenuation length. The first argument is depth in metres and the second is volumetric heat capacity in J/(m³ K).
 
 ```sh
-cd verification/photomedicine
-printf '800 10 1 0 299 0\n' | cargo +1.97.0 run --quiet -- 0.03333333333333333 4000000
-printf '600 4 0.75 0.25 299 0.5\n800 6 0.75 0.25 299 0.5\n' | cargo +1.97.0 run --quiet -- 0.03333333333333333 4000000
-cargo +1.97.0 test --locked
+manifest="$PWD/verification/photomedicine/Cargo.toml"
+cd "$(mktemp -d)"
+printf '800 10 1 0 299 0\n' | cargo +1.97.0 run --locked --quiet --manifest-path "$manifest" -- 0.03333333333333333 4000000
+printf '600 4 0.75 0.25 299 0.5\n800 6 0.75 0.25 299 0.5\n' | cargo +1.97.0 run --locked --quiet --manifest-path "$manifest" -- 0.03333333333333333 4000000
+cargo +1.97.0 test --locked --manifest-path "$manifest"
 ```
+
+Using an external working directory keeps the Atlas root’s unrelated Cargo patches out of this example’s locked dependency graph.
 
 Each row gives wavelength (nm), surface scalar fluence rate (W/m²), background absorption, sensitizer absorption, reduced scattering (all m⁻¹), and effective singlet oxygen quantum yield (mol/mol of photons absorbed by sensitizer). All example inputs are analytical fixtures. Each row has μeff = 30 m⁻¹, so the two spectra have the same total deposition of 10/e W/m³ at this depth.
 
