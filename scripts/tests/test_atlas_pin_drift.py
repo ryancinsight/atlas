@@ -298,6 +298,22 @@ class PinDriftTestCase(unittest.TestCase):
         self.assertEqual(status, 1, output)
         self.assertIn("WAIVER MISMATCH: demo", output)
 
+    def test_bounded_waiver_fails_for_a_different_tip_tree(self) -> None:
+        self.publish(commits=2)
+        pinned = self.git(self.published, "rev-parse", "HEAD")
+        self.build_meta()
+        self.clone_member()
+        for index in range(2, 4):
+            self.commit_to(self.published, index)
+        self.pin(pinned)
+        self.write_waivers(
+            [{"member": MEMBER, "reason": "reviewed docs lag", "reopen": "#111 lands",
+              "gitlink": pinned, "tip_tree": "0" * 40, "max_commits": 2}]
+        )
+        status, output = self.run_guard()
+        self.assertEqual(status, 1, output)
+        self.assertIn("default tip tree", output)
+
     def test_waiver_missing_the_reopen_trigger_fails(self) -> None:
         self.publish(commits=2)
         tip = self.git(self.published, "rev-parse", "HEAD")
