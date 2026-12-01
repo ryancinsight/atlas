@@ -1,0 +1,12 @@
+[package]
+name = "weberbrain-transport"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[dependencies]
+aequitas = { version = "0.5.0", default-features = false }
+hyperion-photon-mc = { path = "../../repos/hyperion/crates/hyperion-photon-mc" }
+rand = { version = "0.8", features = ["small_rng"] }
+rayon = "1"
+serde_json = "1"
