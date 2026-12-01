@@ -351,9 +351,24 @@ def report(readings: list[Reading], waivers: dict[str, dict], max_behind: int) -
                 "default branch or re-pin; a waiver does not cover this."
             )
             continue
+        if reading.behind <= max_behind:
+            print(f"ok: {reading.member} -- {reading.behind} behind {where}")
+            continue
         entry = waivers.get(reading.member)
-        expected_gitlink = entry.get("gitlink") if entry is not None else None
-        bounded_max = entry.get("max_commits") if entry is not None else None
+        if entry is None:
+            failures += 1
+            print(
+                f"PIN DRIFT: {reading.member} -- {reading.behind} commit(s) behind {where} "
+                f"(pin {reading.gitlink[:10]}, allowed {max_behind})"
+            )
+            print(
+                f"        Advance the gitlink: git -C repos/{reading.member} fetch origin "
+                f"{reading.branch} && git add repos/{reading.member}"
+            )
+            print("        Holding it deliberately? Record the reason and re-open trigger.")
+            continue
+        expected_gitlink = entry.get("gitlink")
+        bounded_max = entry.get("max_commits")
         if expected_gitlink is not None and reading.gitlink != expected_gitlink:
             failures += 1
             print(
@@ -361,12 +376,8 @@ def report(readings: list[Reading], waivers: dict[str, dict], max_behind: int) -
                 f"does not match the bounded waiver gitlink {expected_gitlink[:10]}"
             )
             continue
-        expected_tree = entry.get("tip_tree") if entry is not None else None
-        if (
-            reading.behind > max_behind
-            and expected_tree is not None
-            and reading.tip_tree != expected_tree
-        ):
+        expected_tree = entry.get("tip_tree")
+        if expected_tree is not None and reading.tip_tree != expected_tree:
             failures += 1
             print(
                 f"WAIVER MISMATCH: {reading.member} -- default tip tree "
@@ -381,28 +392,13 @@ def report(readings: list[Reading], waivers: dict[str, dict], max_behind: int) -
                 f"behind exceeds bounded waiver limit {bounded_max}"
             )
             continue
-        if reading.behind > max_behind:
-            if entry is not None:
-                waived += 1
-                print(
-                    f"waived: {reading.member} -- {reading.behind} behind {where} "
-                    f"(pin {reading.gitlink[:10]})"
-                )
-                print(f"        {entry['reason']}")
-                print(f"        re-open: {entry['reopen']}")
-                continue
-            failures += 1
-            print(
-                f"PIN DRIFT: {reading.member} -- {reading.behind} commit(s) behind {where} "
-                f"(pin {reading.gitlink[:10]}, allowed {max_behind})"
-            )
-            print(
-                f"        Advance the gitlink: git -C repos/{reading.member} fetch origin "
-                f"{reading.branch} && git add repos/{reading.member}"
-            )
-            print("        Holding it deliberately? Record the reason and re-open trigger.")
-            continue
-        print(f"ok: {reading.member} -- {reading.behind} behind {where}")
+        waived += 1
+        print(
+            f"waived: {reading.member} -- {reading.behind} behind {where} "
+            f"(pin {reading.gitlink[:10]})"
+        )
+        print(f"        {entry['reason']}")
+        print(f"        re-open: {entry['reopen']}")
     return failures, waived, unavailable
 
 

@@ -252,13 +252,17 @@ class PinDriftTestCase(unittest.TestCase):
         self.clone_member()
         self.commit_to(self.published, 2)
         self.pin(pinned)
-        self.write_waivers(
-            [{"member": MEMBER, "reason": "reviewed docs lag", "reopen": "#111 lands",
-              "gitlink": pinned, "tip_tree": "0" * 40, "max_commits": 2}]
-        )
-        status, output = self.run_guard()
-        self.assertEqual(status, 0, output)
-        self.assertIn("ok: demo -- 1 behind", output)
+        current_tree = self.git(self.published, "rev-parse", "HEAD^{tree}")
+        wrong = "0" * 40
+        for recorded_pin, recorded_tree in ((wrong, current_tree), (pinned, wrong)):
+            with self.subTest(gitlink=recorded_pin, tip_tree=recorded_tree):
+                self.write_waivers(
+                    [{"member": MEMBER, "reason": "reviewed docs lag", "reopen": "#111 lands",
+                      "gitlink": recorded_pin, "tip_tree": recorded_tree, "max_commits": 2}]
+                )
+                status, output = self.run_guard()
+                self.assertEqual(status, 0, output)
+                self.assertIn("ok: demo -- 1 behind", output)
 
     def test_bounded_waiver_requires_the_recorded_gitlink_and_limit(self) -> None:
         self.publish(commits=2)
