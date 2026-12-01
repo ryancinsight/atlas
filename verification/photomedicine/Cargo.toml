@@ -6,4 +6,4 @@ publish = false
 
 [dependencies]
 aequitas = { version = "=0.5.0", default-features = false }
-hyperion = { path = "../../repos/hyperion" }
+hyperion = { git = "https://github.com/ryancinsight/hyperion", rev = "584de5084193ab0901ad5d943b4bb54b2e3be711" }
