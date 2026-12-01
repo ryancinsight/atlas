@@ -244,6 +244,55 @@ class PinDriftTestCase(unittest.TestCase):
         self.assertIn("atlas-pin-drift: OK - 0 member(s) within 1", output)
         self.assertIn("1 waived", output)
 
+    def test_bounded_waiver_requires_the_recorded_gitlink_and_limit(self) -> None:
+        self.publish(commits=2)
+        pinned = self.git(self.published, "rev-parse", "HEAD")
+        self.build_meta()
+        self.clone_member()
+        for index in range(2, 4):
+            self.commit_to(self.published, index)
+        self.pin(pinned)
+        self.write_waivers(
+            [{"member": MEMBER, "reason": "reviewed docs lag", "reopen": "#111 lands",
+              "gitlink": pinned, "max_commits": 2}]
+        )
+        status, output = self.run_guard()
+        self.assertEqual(status, 0, output)
+        self.assertIn("waived: demo -- 2 behind", output)
+
+    def test_bounded_waiver_fails_above_its_limit(self) -> None:
+        self.publish(commits=2)
+        pinned = self.git(self.published, "rev-parse", "HEAD")
+        self.build_meta()
+        self.clone_member()
+        for index in range(2, 5):
+            self.commit_to(self.published, index)
+        self.pin(pinned)
+        self.write_waivers(
+            [{"member": MEMBER, "reason": "reviewed docs lag", "reopen": "#111 lands",
+              "gitlink": pinned, "max_commits": 2}]
+        )
+        status, output = self.run_guard()
+        self.assertEqual(status, 1, output)
+        self.assertIn("WAIVER EXPIRED: demo", output)
+
+    def test_bounded_waiver_fails_for_a_different_gitlink(self) -> None:
+        self.publish(commits=2)
+        pinned = self.git(self.published, "rev-parse", "HEAD")
+        self.build_meta()
+        self.clone_member()
+        for index in range(2, 4):
+            self.commit_to(self.published, index)
+        self.pin(pinned)
+        wrong = "0" * 40
+        self.write_waivers(
+            [{"member": MEMBER, "reason": "reviewed docs lag", "reopen": "#111 lands",
+              "gitlink": wrong, "max_commits": 2}]
+        )
+        status, output = self.run_guard()
+        self.assertEqual(status, 1, output)
+        self.assertIn("WAIVER MISMATCH: demo", output)
+
     def test_waiver_missing_the_reopen_trigger_fails(self) -> None:
         self.publish(commits=2)
         tip = self.git(self.published, "rev-parse", "HEAD")
@@ -267,6 +316,21 @@ class PinDriftTestCase(unittest.TestCase):
         status, output = self.run_guard()
         self.assertEqual(status, 1, output)
         self.assertIn("WAIVER PROBLEM", output)
+
+    def test_bounded_waiver_schema_rejects_invalid_limit(self) -> None:
+        self.publish(commits=2)
+        tip = self.git(self.published, "rev-parse", "HEAD")
+        self.build_meta()
+        self.clone_member()
+        self.pin(tip)
+        self.write_waivers(
+            [{"member": MEMBER, "reason": "held", "reopen": "trigger",
+              "gitlink": tip, "max_commits": "2"}]
+        )
+        status, output = self.run_guard()
+        self.assertEqual(status, 1, output)
+        self.assertIn("bounded waiver needs", output)
+        self.assertIn("1 malformed waiver(s)", output)
 
     def test_unreachable_remote_reports_unavailable_not_a_pass(self) -> None:
         """The offline case: no measurement, so no clean verdict."""

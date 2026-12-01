@@ -16,6 +16,13 @@
       "member": "kwavers",
       "reason": "ATLAS-HELD-PINS-CONFORMANCE-20261127: kwavers default 711b3f262add raises 10 debt classes above the committed conformance baseline, which the ratchet rejects: oversized_files 103 -> 110, manifest_implementation 273 -> 276, allow_sites 297 -> 306, existence_only_assertions 0 -> 7, type_suffixed_fns 5 -> 7, reexport_shims 6 -> 7, orphan_modules 0 -> 1, pm_lines_over_budget 3366 -> 3391, scattered_containers 45 -> 55, items_over_budget 0 -> 2 (measured 2026-11-27 against the baseline at atlas 911e10461a6f: `atlas-conformance.py check --repo kwavers --member-path repos/kwavers --member-revision 711b3f262add`, 10 regression(s)).",
       "reopen": "`python scripts/atlas-conformance.py check --repo kwavers --member-path repos/kwavers --member-revision <default tip>`, run from the atlas root, exits 0 (kwavers's default tip passes the conformance check), then advance the gitlink and delete this entry"
+    },
+    {
+      "member": "electra",
+      "reason": "ATLAS-ELECTRA-DOCS-20261201: Electra PR #111 changes only four Markdown paths in two commits after the published provider and consumer-lock pin; advancing the gitlink would replace the exact published artifact identity before the documentation review is landed.",
+      "reopen": "Electra PR #111 lands and the next verified provider plus both exact consumer locks are aligned; advance repos/electra and delete this bounded waiver.",
+      "gitlink": "b17666d830a6e36337ff692e75d5f791e130ac29",
+      "max_commits": 2
     }
   ]
 }

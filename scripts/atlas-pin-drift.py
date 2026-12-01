@@ -61,6 +61,7 @@ from atlas_stack import ROOT  # noqa: E402
 
 WAIVERS = Path(__file__).resolve().parent / "pin-drift-waivers.json"
 WAIVER_FIELDS = ("member", "reason", "reopen")
+BOUNDED_WAIVER_FIELDS = ("gitlink", "max_commits")
 GITLINK_MODE = "160000"
 SYMREF = re.compile(r"^ref:\s+refs/heads/(\S+)\s+HEAD$", re.MULTILINE)
 OBJECT_ID = re.compile(r"[0-9a-f]{40}([0-9a-f]{24})?")
@@ -294,6 +295,23 @@ def load_waivers(path: Path) -> tuple[dict[str, dict], list[str]]:
                 f"`{'`, `'.join(WAIVER_FIELDS)}`: {entry!r}"
             )
             continue
+        bounded = any(field in entry for field in BOUNDED_WAIVER_FIELDS)
+        if bounded:
+            gitlink = entry.get("gitlink")
+            max_commits = entry.get("max_commits")
+            if (
+                not isinstance(gitlink, str)
+                or re.fullmatch(r"[0-9a-f]{40}", gitlink) is None
+                or not isinstance(max_commits, int)
+                or isinstance(max_commits, bool)
+                or max_commits < 0
+            ):
+                problems.append(
+                    f"{path}: bounded waiver needs lowercase 40-hex `gitlink` and "
+                    "non-negative integer `max_commits`: "
+                    f"{entry!r}"
+                )
+                continue
         waivers[entry["member"]] = entry
     return waivers, problems
 
@@ -320,8 +338,24 @@ def report(readings: list[Reading], waivers: dict[str, dict], max_behind: int) -
                 "default branch or re-pin; a waiver does not cover this."
             )
             continue
+        entry = waivers.get(reading.member)
+        expected_gitlink = entry.get("gitlink") if entry is not None else None
+        bounded_max = entry.get("max_commits") if entry is not None else None
+        if expected_gitlink is not None and reading.gitlink != expected_gitlink:
+            failures += 1
+            print(
+                f"WAIVER MISMATCH: {reading.member} -- pin {reading.gitlink[:10]} "
+                f"does not match the bounded waiver gitlink {expected_gitlink[:10]}"
+            )
+            continue
+        if bounded_max is not None and reading.behind > bounded_max:
+            failures += 1
+            print(
+                f"WAIVER EXPIRED: {reading.member} -- {reading.behind} commit(s) "
+                f"behind exceeds bounded waiver limit {bounded_max}"
+            )
+            continue
         if reading.behind > max_behind:
-            entry = waivers.get(reading.member)
             if entry is not None:
                 waived += 1
                 print(
