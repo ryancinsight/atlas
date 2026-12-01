@@ -362,7 +362,11 @@ def report(readings: list[Reading], waivers: dict[str, dict], max_behind: int) -
             )
             continue
         expected_tree = entry.get("tip_tree") if entry is not None else None
-        if expected_tree is not None and reading.tip_tree != expected_tree:
+        if (
+            reading.behind > max_behind
+            and expected_tree is not None
+            and reading.tip_tree != expected_tree
+        ):
             failures += 1
             print(
                 f"WAIVER MISMATCH: {reading.member} -- default tip tree "

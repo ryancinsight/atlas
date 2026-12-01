@@ -245,6 +245,21 @@ class PinDriftTestCase(unittest.TestCase):
         self.assertIn("atlas-pin-drift: OK - 0 member(s) within 1", output)
         self.assertIn("1 waived", output)
 
+    def test_bounded_waiver_waits_until_the_pin_exceeds_normal_lag(self) -> None:
+        self.publish(commits=2)
+        pinned = self.git(self.published, "rev-parse", "HEAD")
+        self.build_meta()
+        self.clone_member()
+        self.commit_to(self.published, 2)
+        self.pin(pinned)
+        self.write_waivers(
+            [{"member": MEMBER, "reason": "reviewed docs lag", "reopen": "#111 lands",
+              "gitlink": pinned, "tip_tree": "0" * 40, "max_commits": 2}]
+        )
+        status, output = self.run_guard()
+        self.assertEqual(status, 0, output)
+        self.assertIn("ok: demo -- 1 behind", output)
+
     def test_bounded_waiver_requires_the_recorded_gitlink_and_limit(self) -> None:
         self.publish(commits=2)
         pinned = self.git(self.published, "rev-parse", "HEAD")

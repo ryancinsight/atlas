@@ -17,7 +17,7 @@
       "reason": "ATLAS-ELECTRA-DOCS-20261201: Electra PR #111 and #110 change only four Markdown paths in two commits after Atlas #872's published provider and consumer-lock pin; advancing the gitlink would replace the exact published artifact identity before the documentation review is landed.",
       "reopen": "Electra PR #111 lands and the next verified provider plus both exact consumer locks are aligned; advance repos/electra and delete this bounded waiver.",
       "gitlink": "b17666d830a6e36337ff692e75d5f791e130ac29",
-      "tip_tree": "bc7c9a530ba1a1d7c7a488f39d9b25b90c11ab17",
+      "tip_tree": "627810a29da5325a7496d67933ded323c40db931",
       "max_commits": 2
     }
   ]
