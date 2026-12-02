@@ -118,7 +118,7 @@
 <a id="atlas-push-lock-stale-reclaim"></a>- [ATLAS-PUSH-LOCK-STALE-RECLAIM](backlog/atlas-push-lock-stale-reclaim.md) — Serialize stale push-lock reclamation [patch] — blocked
 <a id="atlas-sec-chrono-advisory"></a>- [ATLAS-SEC-CHRONO-ADVISORY](backlog/atlas-sec-chrono-advisory.md) — Clear the chrono advisory from every member's audited graph [patch] — todo
 <a id="atlas-lock-restore-proof"></a>- [ATLAS-LOCK-RESTORE-PROOF](backlog/atlas-lock-restore-proof.md) — Restore only proven overlay lock rewrites [patch] — todo
-<a id="atlas-stable-stack-001"></a>- [ATLAS-STABLE-STACK-001](backlog/atlas-stable-stack-001.md) — Qualify every member at a stable major [major] — todo
+<a id="atlas-stable-stack-001"></a>- [ATLAS-STABLE-STACK-001](backlog/atlas-stable-stack-001.md) — Qualify the Atlas v1 stack and its member release handoffs [major] — todo
 <a id="atlas-pin-compile-step-bound"></a>- [ATLAS-PIN-COMPILE-STEP-BOUND](backlog/atlas-pin-compile-step-bound.md) — The pin-compile and pin-drift step bounds sit below their scripts' deadline sums [verification] [patch] — todo
 <a id="atlas-aequitas-scalar-aliases"></a>- [ATLAS-AEQUITAS-SCALAR-ALIASES](backlog/atlas-aequitas-scalar-aliases.md) — Report and then schedule module-level primitive scalar aliases [tightening] [patch] — todo
 <a id="atlas-semver-pr-probe-guard"></a>- [ATLAS-SEMVER-PR-PROBE-GUARD](backlog/atlas-semver-pr-probe-guard.md) — The import-probe deadline test runs only on POSIX hosted runners, where a bare `subprocess.run` passes it [verification] [patch] — todo
