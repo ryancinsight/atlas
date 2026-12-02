@@ -55,6 +55,7 @@
 <a id="atlas-process-tree-job-creation-001"></a>- [ATLAS-PROCESS-TREE-JOB-CREATION-001](backlog/atlas-process-tree-job-creation-001.md) — Close the caller-death gap before job assignment [correctness] — blocked
 <a id="prometheus-promotion"></a>- [ATLAS-PROMETHEUS-PROMOTION-2026-09-03](backlog/prometheus-promotion.md) — Create and register `prometheus` (species mass balance) [arch][minor] — blocked
 <a id="atlas-provider-chain-quality-2026-08-27"></a>- [ATLAS-PROVIDER-CHAIN-QUALITY-2026-08-27](backlog/atlas-provider-chain-quality-2026-08-27.md) — Perf/memory/stability/safety audit + fix wave: apollo provider chain [patch]..[minor] — todo
+<a id="atlas-apollo-dctdst-fast-kinds"></a>- [ATLAS-APOLLO-DCTDST-FAST-KINDS](backlog/atlas-apollo-dctdst-fast-kinds.md) — Pin fast-vs-direct differentials for DCT/DST kinds I and IV [patch] — todo
 <a id="atlas-pub-003"></a>- [ATLAS-PUB-003](backlog/atlas-pub-003.md) — Register trusted publishers and remove the unused PyPI token [chore] — todo
 <a id="atlas-pub-005"></a>- [ATLAS-PUB-005](backlog/atlas-pub-005.md) — Flip `mdbook-test` per book as samples become compilable [patch] — todo
 <a id="atlas-pub-006"></a>- [ATLAS-PUB-006](backlog/atlas-pub-006.md) — Stand up one facade crate per package [minor] — todo
