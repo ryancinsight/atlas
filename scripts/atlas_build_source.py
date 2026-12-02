@@ -814,6 +814,41 @@ def _is_empty_registered_ancestor(config_dir: Path, target: Path, relative: str)
     return False
 
 
+def exported_cargo_config(root: Path) -> dict[str, object] | None:
+    """The root `.cargo/config.toml` Cargo reads from an exported tree.
+
+    Applies the strip of `overlay_stripped_configs` to the parsed file and
+    returns the result. None when the config is absent, a link, unreadable,
+    not TOML, or carries an `include`, since a tree whose Cargo input cannot
+    be reproduced here is not comparable with another.
+    """
+    config = root / '.cargo' / 'config.toml'
+    try:
+        if config.is_symlink():
+            return None
+        raw = config.read_bytes()
+        text = raw[3:] if raw.startswith(b'\xef\xbb\xbf') else raw
+        data = tomllib.loads(text.decode('utf-8'))
+    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError):
+        return None
+    if 'include' in data:
+        return None
+    return _without_missing_patch_entries(config, data)[0]
+
+
+def cargo_config_unchanged(base_root: Path, tip_root: Path) -> bool:
+    """Whether Cargo reads one root config from both exported trees.
+
+    A change that only adds, drops or edits `[patch]` entries the export
+    strips (path-only entries under empty registered gitlinks), or that only
+    reformats the file, leaves every Cargo invocation's input as it was. Any
+    other difference, and a side `exported_cargo_config` cannot judge, is a
+    change: Cargo loads every surviving `[patch]` entry for every workspace.
+    """
+    base = exported_cargo_config(base_root)
+    return base is not None and base == exported_cargo_config(tip_root)
+
+
 @contextmanager
 def overlay_stripped_configs(execution_root: Path) -> Iterator[None]:
     """Strip export-empty `[patch]` entries while preserving Cargo inputs.
