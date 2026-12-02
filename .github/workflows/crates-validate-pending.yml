@@ -1,0 +1,79 @@
+# This route validates a named batch for a separate Cargo upload. It has no
+# publishing job, registry credential, release tagging, or deployment.
+name: Validate pending crates
+
+on:
+  workflow_call:
+    inputs:
+      rust-toolchain:
+        description: Exact Rust toolchain used to package and check the batch
+        required: true
+        type: string
+      cohort-json:
+        description: Nonempty Cargo package-to-version JSON object for the manual batch
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  plan:
+    name: Plan and compile the manual Cargo batch
+    runs-on: ubuntu-latest
+    # Same compiling planner and ceiling as crates-publish-pending.yml.
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    outputs:
+      packages: ${{ steps.plan.outputs.packages }}
+      count: ${{ steps.plan.outputs.count }}
+    steps:
+      - name: Require an explicit nonempty cohort
+        env:
+          COHORT_JSON: ${{ inputs.cohort-json }}
+        run: jq -e 'type == "object" and length > 0' <<< "$COHORT_JSON" >/dev/null
+
+      - name: Check out the workflow revision
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Install the pinned Rust toolchain
+        uses: dtolnay/rust-toolchain@4cda84d5c5c54efe2404f9d843567869ab1699d4 # stable
+        with:
+          toolchain: ${{ inputs.rust-toolchain }}
+
+      - name: Select and verify the pending set
+        id: plan
+        uses: ryancinsight/atlas/.github/actions/crates-pending@4afb6483587438cb41aba1aa11adde826da29bda
+        with:
+          command: plan
+          owner: ${{ github.repository_owner }}
+          cohort-json: ${{ inputs.cohort-json }}
+
+      # The automatic planner can defer individual packages. This pre-upload
+      # gate is only a receipt for a complete new batch; partial or already
+      # indexed batches require separate recovery, not a green no-op.
+      - name: Require a complete pending batch
+        env:
+          COHORT_JSON: ${{ inputs.cohort-json }}
+          PLANNED_PACKAGES: ${{ steps.plan.outputs.packages }}
+          PLANNED_COUNT: ${{ steps.plan.outputs.count }}
+        run: |
+          jq -e --arg packages "$PLANNED_PACKAGES" --arg count "$PLANNED_COUNT" \
+            '(keys == ($packages | split(",") | sort)) and ((length | tostring) == $count)' \
+            <<< "$COHORT_JSON" >/dev/null
+
+  semver:
+    needs: plan
+    if: needs.plan.outputs.count != '0'
+    uses: ryancinsight/atlas/.github/workflows/semver-gate.yml@4afb6483587438cb41aba1aa11adde826da29bda
+    permissions:
+      contents: read
+    with:
+      release-gate: true
+      package: ${{ needs.plan.outputs.packages }}
+      baseline-source: locked-registry
+      rust-toolchain: ${{ inputs.rust-toolchain }}
+      atlas-ref: 4afb6483587438cb41aba1aa11adde826da29bda
