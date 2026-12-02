@@ -33,6 +33,7 @@ import pytest
 from readonly_tree import clear_readonly_tree
 from identity_fixture import PASSTHROUGH_IDENTITY
 from root_hook_support import shared_target_directory
+from pre_push_gate import DEADLINE_SECONDS as GATE_DEADLINE_SECONDS
 
 SCRIPT = (
     pathlib.Path(__file__).resolve().parents[1] / "git-hooks" / "pre-push"
@@ -2329,7 +2330,8 @@ class PhaseOwnershipTestCase(unittest.TestCase):
 
             self.assertEqual(code, 0, stderr)
             self.assertEqual(
-                deadline_log.read_text(encoding="utf-8").splitlines(), ["600"]
+                deadline_log.read_text(encoding="utf-8").splitlines(),
+                [str(GATE_DEADLINE_SECONDS)],
             )
             stages = [
                 line.split()[0]
@@ -2415,7 +2417,8 @@ class PhaseOwnershipTestCase(unittest.TestCase):
 
             self.assertEqual(code, 0, stderr)
             self.assertEqual(
-                deadline_log.read_text(encoding="utf-8").splitlines(), ["600"]
+                deadline_log.read_text(encoding="utf-8").splitlines(),
+                [str(GATE_DEADLINE_SECONDS)],
             )
             self.assertIn("pre-push: judging refs/heads/first", stderr)
             self.assertIn("pre-push: judging refs/heads/second", stderr)
@@ -4732,9 +4735,9 @@ class ExportSourceTestCase(unittest.TestCase):
     @staticmethod
     def _export_function() -> str:
         source = SCRIPT.read_text(encoding="utf-8")
-        start = source.index("export_revision() (")
-        end = source.index("\n)\n\n# Exports a killed push", start) + 2
-        return source[start:end]
+        start = source.index("export_repository_revision() (")
+        end = source.index("\n}\n\n# Exports a killed push", start) + 2
+        return "outside_checkout() { env -u GIT_DIR -u GIT_WORK_TREE -u GIT_INDEX_FILE -u GIT_PREFIX -u GIT_COMMON_DIR \"$@\"; }\n" + source[start:end]
 
     def _run_export(
         self,
@@ -4743,22 +4746,23 @@ class ExportSourceTestCase(unittest.TestCase):
         revision: str,
         destination: pathlib.Path,
         declaration: str,
+        entry: str = "repository",
     ) -> subprocess.CompletedProcess:
         before = destination.parent / f"{destination.name}-{declaration}-before"
         after = destination.parent / f"{destination.name}-{declaration}-after"
         script = self._export_function() + r'''
-repo_git_dir="$1"
-repo_store="$2"
-revision="$3"
-destination="$4"
-declaration="$5"
-before="$6"
-after="$7"
-outer_git_dir="$8"
-outer_work_tree="$9"
-outer_index="${10}"
-outer_prefix="${11}"
-outer_common_dir="${12}"
+source="$1"
+revision="$2"
+destination="$3"
+declaration="$4"
+before="$5"
+after="$6"
+outer_git_dir="$7"
+outer_work_tree="$8"
+outer_index="$9"
+outer_prefix="${10}"
+outer_common_dir="${11}"
+entry="${12}"
 case "$declaration" in
   absent)
     unset GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_PREFIX GIT_COMMON_DIR
@@ -4780,7 +4784,11 @@ case "$declaration" in
   *) exit 97 ;;
 esac
 { declare -p GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_PREFIX GIT_COMMON_DIR 2>/dev/null || true; } > "$before"
-export_revision "$revision" "$destination"
+case "$entry" in
+  repository) export_repository_revision "$source" "$revision" "$destination" ;;
+  member) repo_root="$source"; export_revision "$revision" "$destination" ;;
+  *) exit 98 ;;
+esac
 status=$?
 { declare -p GIT_DIR GIT_WORK_TREE GIT_INDEX_FILE GIT_PREFIX GIT_COMMON_DIR 2>/dev/null || true; } > "$after"
 exit "$status"
@@ -4788,8 +4796,7 @@ exit "$status"
         return subprocess.run(
             [
                 "bash", "-c", script, "export-boundary",
-                _git(source, "rev-parse", "--absolute-git-dir"),
-                _git(source, "rev-parse", "--path-format=absolute", "--git-common-dir"),
+                str(source),
                 revision,
                 str(destination),
                 declaration,
@@ -4800,6 +4807,7 @@ exit "$status"
                 str(outer / ".git" / "index"),
                 "outer-prefix/",
                 _git(outer, "rev-parse", "--path-format=absolute", "--git-common-dir"),
+                entry,
             ],
             capture_output=True,
         )
@@ -4828,11 +4836,9 @@ exit "$status"
         return subprocess.run(
             [
                 "bash", "-c",
-                'repo_git_dir="$1"; repo_store="$2"; gate_sha="$3"; '
-                'gate_export="$4"; shift 4; ' + script,
+                'repo_root="$1"; gate_sha="$2"; gate_export="$3"; shift 3; ' + script,
                 "gate-export",
-                _git(source, "rev-parse", "--absolute-git-dir"),
-                _git(source, "rev-parse", "--path-format=absolute", "--git-common-dir"),
+                str(source),
                 revision,
                 str(destination),
             ],
@@ -5013,6 +5019,18 @@ exit "$status"
             self.assertEqual(_git(reused, "write-tree"), source_tree)
             self.assertEqual((reused / "value.txt").read_bytes(), b"source-content")
             self.assertFalse(untracked.exists())
+
+            shorthand = base / "export-member"
+            member = self._run_export(
+                source, outer, source_head, shorthand, "exported", "member"
+            )
+            self.assertEqual(
+                member.returncode,
+                0,
+                member.stderr.decode("utf-8", errors="replace"),
+            )
+            self.assertEqual(_git(shorthand, "rev-parse", "HEAD"), source_head)
+            self.assertEqual((shorthand / "value.txt").read_bytes(), b"source-content")
 
             for repository, state in repository_states.items():
                 self.assertEqual(
@@ -6045,6 +6063,142 @@ class CastGateTestCase(unittest.TestCase):
             self.assertEqual(code, 1, stderr)
             self.assertIn("cargo metadata fails for Cargo.toml at the pushed base", stderr)
             self.assertFalse(cast_log.exists() and cast_log.read_text(encoding="utf-8").strip())
+
+    def _member_with_historical_path_dependency(
+        self, temp: str, provide_sibling: bool
+    ) -> tuple[GateFixture, str, str, str, pathlib.Path]:
+        fixture, _, _ = self._member(temp, 0)
+        stack = pathlib.Path(temp)
+        root = fixture.root
+        _git(root, "checkout", "-q", "main")
+        manifest = root / "contracts" / "atlas-device" / "Cargo.toml"
+        _write(
+            manifest,
+            '[package]\nname = "member-contract"\nversion = "0.1.0"\n'
+            'edition = "2024"\n\n[workspace]\n\n[dependencies]\n'
+            'sibling-core = { path = "../../../sibling/crates/sibling-core" }\n',
+        )
+        _write(manifest.parent / "src" / "lib.rs", "pub fn contract() {}\n")
+        _write(manifest.parent / "Cargo.lock", "# historical lock\nversion = 4\n")
+        base = _commit_all(root, "path base")
+        _git(root, "branch", "-f", "feat", base)
+        _git(root, "checkout", "-q", "feat")
+        _write(
+            manifest,
+            '[package]\nname = "member-contract"\nversion = "0.1.0"\n'
+            'edition = "2024"\n\n[workspace]\n\n[dependencies]\n'
+            'sibling-core = { git = "https://example.invalid/sibling" }\n',
+        )
+        _git(root, "commit", "-q", "-am", "git source")
+        tip = _git(root, "rev-parse", "HEAD")
+        _git(root, "checkout", "-q", "-B", "lock-only", base)
+        _write(manifest.parent / "Cargo.lock", "# repaired lock\nversion = 4\n")
+        lock_tip = _commit_all(root, "repair lock")
+        sibling = stack / "repos" / "sibling"
+        sibling_revision = ""
+        if provide_sibling:
+            _git_init_repo(sibling)
+            _write(
+                sibling / "crates" / "sibling-core" / "Cargo.toml",
+                '[package]\nname = "sibling-core"\nversion = "0.1.0"\nedition = "2024"\n',
+            )
+            _write(
+                sibling / "crates" / "sibling-core" / "src" / "lib.rs",
+                "pub fn f() {}\n",
+            )
+            _write(sibling / "PINNED", "pinned\n")
+            sibling_revision = _commit_all(sibling, "sibling")
+        _register_stack(stack)
+        _git(
+            stack, "update-index", "--add", "--cacheinfo",
+            f"160000,{base},repos/member",
+        )
+        if provide_sibling:
+            _git(
+                stack, "update-index", "--add", "--cacheinfo",
+                f"160000,{sibling_revision},repos/sibling",
+            )
+        _git(stack, "add", ".gitmodules")
+        _git(stack, "commit", "-q", "-m", "historical stack")
+        if provide_sibling:
+            _write(sibling / "PINNED", "newer\n")
+            _git(sibling, "commit", "-q", "-am", "newer sibling")
+            newer_revision = _git(sibling, "rev-parse", "HEAD")
+            _git(
+                stack, "update-index", "--cacheinfo",
+                f"160000,{newer_revision},repos/sibling",
+            )
+            _git(stack, "commit", "-q", "-m", "newer sibling stack")
+        _git(
+            stack,
+            "update-ref",
+            "refs/remotes/origin/main",
+            _git(stack, "rev-parse", "HEAD"),
+        )
+        cargo = fixture.bin / "cargo"
+        source = cargo.read_text(encoding="utf-8")
+        probe = (
+            '  case "$*" in *contracts/atlas-device/Cargo.toml*)\n'
+            '    if grep -q \'path = \' "$here/Cargo.toml"; then\n'
+            '      marker="$here/../../../sibling/PINNED"\n'
+            '      [ -f "$marker" ] || { echo "missing historical sibling" >&2; exit 1; }\n'
+            '      cat "$marker" > "$FIXTURE_ROOT/historical-sibling.log"\n'
+            '      grep -qx pinned "$marker" || { echo "wrong sibling revision" >&2; exit 1; }\n'
+            '    fi\n'
+            '    grep -q stale "$here/contracts/atlas-device/Cargo.lock" && exit 89\n'
+            '    printf \'{"packages":[{"name":"member-contract"}]}\\n\'\n'
+            '    exit 0 ;;\n'
+            '  esac\n'
+        )
+        _write(
+            cargo,
+            source.replace(
+                'if [ "$1" = "metadata" ]; then\n',
+                'if [ "$1" = "metadata" ]; then\n' + probe,
+                1,
+            ),
+            executable=True,
+        )
+        return fixture, base, tip, lock_tip, sibling
+
+    def test_historical_sibling_gitlink_supplies_base_and_lock_tip(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="atlas-gate-") as temp:
+            fixture, base, tip, lock_tip, sibling = (
+                self._member_with_historical_path_dependency(temp, provide_sibling=True)
+            )
+            _write(sibling / "PINNED", "dirty\n")
+            code, stderr = fixture.run_hook(
+                f"refs/heads/feat {tip} refs/heads/feat {base}\n"
+                f"refs/heads/lock-only {lock_tip} refs/heads/lock-only {base}\n"
+            )
+            self.assertEqual(code, 0, stderr)
+            self.assertEqual(
+                (fixture.root / "historical-sibling.log").read_text(encoding="utf-8"),
+                "pinned\n",
+            )
+            root = fixture.root
+            _git(root, "checkout", "-q", "-B", "stale-lock", base)
+            lock = root / "contracts" / "atlas-device" / "Cargo.lock"
+            _write(lock, "# stale lock\n")
+            _git(root, "add", str(lock.relative_to(root)))
+            _git(root, "commit", "-m", "stale lock")
+            stale_tip = _git(root, "rev-parse", "HEAD")
+            code, stderr = fixture.run_hook(
+                f"refs/heads/stale-lock {stale_tip} refs/heads/stale-lock {base}\n"
+            )
+            self.assertEqual(code, 1, stderr)
+            self.assertIn("resolve under --locked", stderr)
+
+    def test_an_unregistered_historical_sibling_refuses(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="atlas-gate-") as temp:
+            fixture, base, tip, _, _ = self._member_with_historical_path_dependency(
+                temp, provide_sibling=False
+            )
+            code, stderr = fixture.run_hook(
+                f"refs/heads/feat {tip} refs/heads/feat {base}\n"
+            )
+            self.assertEqual(code, 1, stderr)
+            self.assertIn("does not provide registered sibling repos/sibling", stderr)
 
     def test_a_failed_base_leaves_only_its_own_packages_to_their_rows(self) -> None:
         with tempfile.TemporaryDirectory(prefix="atlas-gate-") as temp:

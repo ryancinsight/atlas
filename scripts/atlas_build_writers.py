@@ -356,3 +356,8 @@ def heartbeat(
     finally:
         stopped.set()
         thread.join()
+        # The command has stopped while the caller still holds every writer
+        # lease. Stamp after its last possible write so an interrupted run can
+        # resume its own partial units. Any later unleased peer write remains
+        # newer than this mark and therefore forces a clean.
+        mark(directory, held, BUILDING, identity)

@@ -14,6 +14,7 @@ import contextlib
 import importlib.util
 import io
 import os
+import shutil
 import subprocess
 import sys
 import tempfile
@@ -997,6 +998,136 @@ class DuplicateIdLayoutTestCase(unittest.TestCase):
             sys.argv, _lint.ROOT = old_argv, old_root
         self.assertEqual(rc, 0)
         self.assertEqual(captured.getvalue(), "ATLAS-FAM-003\n")
+
+
+class LadderLintTestCase(unittest.TestCase):
+    """Ladder blocks are counted per broken rule, from the board and manifests."""
+
+    def setUp(self) -> None:
+        tmp = tempfile.TemporaryDirectory(prefix="atlas-ladder-lint-")
+        self.addCleanup(tmp.cleanup)
+        self.repo = Path(tmp.name)
+
+    def _repo(self, board: str, root: str, *members: tuple[str, str], files=None) -> dict[str, int]:
+        for stale in filter(Path.is_dir, self.repo.iterdir()):
+            shutil.rmtree(stale)
+        files = {"backlog.md": board, "Cargo.toml": root, **(files or {})}
+        files |= {f"{n}/Cargo.toml": self._package(n, v) for n, v in members}
+        for name, text in files.items():
+            (self.repo / name).parent.mkdir(parents=True, exist_ok=True)
+            (self.repo / name).write_bytes(text if isinstance(text, bytes) else text.encode())
+        return {k.removeprefix("ladder_"): v for k, v in _lint.ladder_counts(self.repo).items()}
+
+    @staticmethod
+    def _package(name: str, version: str) -> str:
+        return f'[package]\nname = "{name}"\nversion = "{version}"\n'
+
+    @staticmethod
+    def _block(slug: str, field: str, *exits: str) -> str:
+        return f"## M-{slug} — {field} — outcome\n" + "".join(f"- exit: `{e}`\n" for e in exits)
+
+    def test_an_exit_is_exact_only_when_it_names_one_test(self) -> None:
+        for command, unscoped in (
+            ("cargo +nightly test -p x", True),
+            ("FOO=1 cargo test -p x", True),
+            ("A=1 B=2 C=3 D=4 timeout 60 cargo test -p x", True),
+            ("env FOO=1 cargo test -p x", True),
+            ("cargo test -p x some_name", True),
+            ("echo cargo test -p x", False),
+            ("FOO=1 cargo nextest run -E 'test(=a)'", False),
+            ("cargo test -p x some::path -- --exact", False),
+            ("cargo test -p x --example demo", False),
+            ("cargo nextest run -p x --bench kernel", False),
+            ("cargo run -p x --example demo", False),
+            ("mdbook test book", False),
+        ):
+            with self.subTest(command=command):
+                self.assertEqual(_lint.unscoped_exit(command), unscoped)
+
+    def test_a_filterset_is_exact_when_every_test_it_selects_is_named(self) -> None:
+        for filterset, unscoped in (
+            ("test(a) or test(b)", True), ("test(=a) or test(b)", True), ("test(=a) or package(y)", True),
+            ("test(=a) or all()", True), ("not test(=a)", True), ("test(=a) | package(y)", True),
+            ("package(y) - test(=a)", True), ("package(y) & test(=a) or package(z)", True),
+            ("all() & not test(=a)", True), ("test(=a) &", True), ("(test(=a)", True),
+            ("test(=exact::path)", False), ("test(=a) or test(=b)", False), ("test(=a) | test(=b)", False),
+            ("test(=a) + test(=b)", False), ("test(=a) - test(=b)", False),
+            ("binary_id(=apollo-fft::axis_transforms) & test(=axis_result)", False),
+            ("package(=athena-hephaestus) and test(=lsqr)", False),
+            ("(test(=a) | test(=b)) & package(y)", False), ("test(=a) or test(=b) & package(y)", False),
+            ("test(=a) & not package(y)", False), ("all() & test(=a)", False),
+        ):
+            with self.subTest(filterset=filterset):
+                self.assertEqual(_lint.unscoped_exit(f"cargo nextest run -p x --no-tests=fail -E '{filterset}'"), unscoped)
+
+    def test_a_block_counts_once_however_many_exits_break_the_rule(self) -> None:
+        board = (
+            self._block("a", "0.2.0", "cargo test -p x", "cargo test -p y")
+            + self._block("b", "0.3.0", "cargo nextest run -p x -E 'test(=t)'")
+            + '<a id="M-c"></a> **M-c** (0.4.0) needs: M-b\n'
+            "- exit: pass tests (`cargo test -p x --locked`).\n"
+        )
+        counts = self._repo(board, self._package("x", "0.1.0"))
+        self.assertEqual(counts["exits_unscoped"], 2)
+
+    def test_a_ladder_in_two_files_counts_each_block_once(self) -> None:
+        board = self._block("a", "0.5.0") + self._block("b", "0.6.0")
+        counts = self._repo(board, '[workspace.package]\nversion = "0.4.0"\n',
+                            files={"backlog/milestones.md": board})
+        self.assertEqual((len(_lint.ladder_blocks(self.repo)), counts["versions_repeated"]), (2, 0))
+
+    def test_a_version_repeated_for_one_package_counts_once_per_repeat(self) -> None:
+        board = self._block("a", "0.5.0") + self._block("b", "0.5.0") + self._block("c", "0.6.0")
+        counts = self._repo(board, '[workspace.package]\nversion = "0.4.0"\n')
+        self.assertEqual((counts["versions_repeated"], counts["versions_reached"]), (1, 0))
+
+    def test_a_planned_version_the_manifest_reaches_is_counted_but_not_a_later_one(self) -> None:
+        board = self._block("a", "0.4.0") + self._block("b", "0.5.0") + self._block("final", "1.0.0")
+        counts = self._repo(board, '[workspace.package]\nversion = "0.4.0"\n')
+        self.assertEqual(counts["versions_reached"], 1)
+
+    def test_a_pre_release_manifest_binds_but_ranks_below_its_release(self) -> None:
+        board = self._block("a", "0.4.0") + self._block("b", "0.4.1") + self._block("c", "0.5.0")
+        for manifest, reached in (("0.4.0-alpha.1+b", 0), ("0.4.1-rc.1", 1), ("0.4.0+b", 1), ("0.5.0-rc.1", 2)):
+            root = f'[workspace]\nmembers = ["x", "y"]\n[workspace.package]\nversion = "{manifest}"\n'
+            counts = self._repo(board, root, ("x", "0.1.0"), ("y", "0.1.0"))
+            with self.subTest(manifest=manifest):
+                self.assertEqual((counts["versions_unbound"], counts["versions_reached"]), (0, reached))
+
+    def test_an_unnamed_package_is_unbound_only_where_crates_version_independently(self) -> None:
+        board = self._block("a", "0.2.0") + self._block("b", "0.2.0")
+        both = ("x", "0.1.0"), ("y", "0.3.0")
+        independent = self._repo(board, '[workspace]\nmembers = ["x", "y"]\n', *both)
+        self.assertEqual((independent["versions_unbound"], independent["versions_repeated"]), (2, 1))
+        named = self._repo(self._block("a", "x 0.1.0") + self._block("b", "y 0.2.0"),
+                           '[workspace]\nmembers = ["x", "y"]\n', *both)
+        self.assertEqual((named["versions_unbound"], named["versions_reached"]), (0, 2))
+        workspace = self._repo(board, '[workspace.package]\nversion = "0.1.0"\n', ("x", "0.1.0"))
+        single = self._repo(board, self._package("x", "0.1.0"))
+        self.assertEqual((workspace["versions_unbound"], single["versions_unbound"]), (0, 0))
+
+    def test_only_the_root_manifests_workspace_members_are_packages(self) -> None:
+        board = self._block("a", "0.11.0") + self._block("b", "0.12.0")
+        root = '[workspace]\nmembers = ["."]\n' + self._package("m", "0.10.2")
+        stray = {"contracts/d/Cargo.toml": '[workspace]\n' + self._package("d", "0.1.0"),
+                 "fuzz/Cargo.toml": self._package("fz", "0.0.1")}
+        single = self._repo(board, root, files=stray)
+        self.assertEqual((single["versions_unbound"], single["versions_reached"]), (0, 0))
+        shared = '[workspace]\nmembers = ["x"]\n[workspace.package]\nversion = "0.4.0"\n'
+        nested = {"sub/Cargo.toml": '[workspace.package]\nversion = "9.0.0"\n'}
+        override = self._repo(self._block("a", "0.5.0"), shared, ("x", "0.1.0"), files=nested)
+        self.assertEqual(override["versions_reached"], 0)
+        crates = {f"crates/{n}/Cargo.toml": self._package(n, "0.3.0") for n in ("a", "b", "skip")}
+        root = '[workspace]\nmembers = ["crates/*"]\nexclude = ["crates/skip"]\n'
+        excluded = self._repo(self._block("a", "skip 0.1.0") + self._block("b", "a 0.1.0"), root, files=crates)
+        self.assertEqual((excluded["versions_unbound"], excluded["versions_reached"]), (1, 1))
+
+    def test_a_manifest_cargo_would_reject_is_skipped_not_a_crash(self) -> None:
+        board = self._block("a", "0.1.0")
+        ill_typed = 'workspace = "x"\n[package]\nname = "a"\nversion = 4\n'
+        member = '[workspace]\nmembers = ["b"]\n[package]\nname = "a"\nversion = 4\n'
+        counts = (self._repo(board, ill_typed), self._repo(board, member, files={"b/Cargo.toml": b"\xff\xfe"}))
+        self.assertEqual([c["versions_unbound"] for c in counts], [0, 0])
 
 
 if __name__ == "__main__":

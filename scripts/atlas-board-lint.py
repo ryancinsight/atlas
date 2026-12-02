@@ -57,11 +57,15 @@ must stay unique and whose numbers `--next` must not reissue.
 from __future__ import annotations
 
 import argparse
+import glob
+import os
 import pathlib
 import re
+import shlex
 import subprocess
 import sys
 import time
+import tomllib
 
 sys.path.insert(0, str(pathlib.Path(__file__).resolve().parent))
 
@@ -650,6 +654,220 @@ def board_schema_counts(repo: pathlib.Path) -> dict[str, int]:
         ),
         "board_checklist_files": int(_root_file(repo, "checklist.md") is not None),
     }
+
+
+# Milestone ladder (sprint: Roadmap): each class counts the blocks breaking one rule,
+# from the board and manifests alone; no tag is read, so `reached` uses the manifest.
+LADDER_BOLD = re.compile(r'^(?:<a id="[^"]*"></a>\s*)?\*\*(M-[A-Za-z0-9._-]+)\*\*')
+LADDER_ID = re.compile(r"^#{2,3}\s+(M-[A-Za-z0-9._-]+)")
+EXIT_LINE = re.compile(r"(?i)^\s*[-*]\s*[*_`]*exits?(?: check)?[*_`]*\s*:(.*)$")
+TRIPLE = re.compile(r"(\d+)\.(\d+)\.(\d+)(-[0-9A-Za-z.-]+)?(?:\+.*)?$")
+FILTER_TOKEN = re.compile(r"\s*(?:(?P<exact>test\(=[^()]+\))|(?P<other>\w+\([^()]*\))|(?P<op>[&|+\-!()]|(?:and|or|not)\b))")
+PLANNED_VERSION = re.compile(r"(?<![\w.])v?(\d+)\.(\d+)\.(\d+)(?!\w)")
+FIELD_SEPARATOR = re.compile(r"\s+[—-]\s+")
+VALUE_OPTIONS = frozenset(
+    "-p --package --features -F --profile --test --target --exclude -j --jobs "
+    "--manifest-path --test-threads --config-file".split())
+
+
+def ladder_blocks(repo: pathlib.Path) -> list[dict]:
+    """Ladder blocks (`## M-<slug>` heading or bold `**M-<slug>**` line) with version field and exits."""
+    blocks: list[dict] = []
+    for path in filter(None, (milestone_ladder(repo), _root_file(repo, "backlog.md"))):
+        block = None
+        for line in path.read_text(encoding="utf-8-sig", errors="replace").splitlines():
+            found = LADDER_ID.match(line) if LADDER_HEADING.match(line) else LADDER_BOLD.match(line)
+            if found and found.group(1) in {b["id"] for b in blocks}:
+                block = None  # a ladder held in two files counts each block once
+            elif found:
+                field = next((f for f in FIELD_SEPARATOR.split(line[found.end():]) if f.strip()), "")
+                block = {"id": found.group(1), "field": field, "exits": []}
+                blocks.append(block)
+            elif re.match(r"^#{1,3}\s", line):
+                block = None
+            elif block is not None and (exit_line := EXIT_LINE.match(line)):
+                block["exits"] += re.findall(r"`([^`]+)`", exit_line.group(1))
+    return blocks
+
+
+def _bounded(filterset: str) -> bool:
+    """True when a nextest filterset can select only tests a `test(=name)` term names.
+
+    Grammar from https://nexte.st/docs/filtersets/reference/: `not`/`!` binds
+    tighter than `and`/`&`/`-`, which bind tighter than `or`/`|`/`+`, each left
+    to right. An intersection is bounded when either side is, a difference when
+    its left side is, a union when every arm is; `not`, `all()`, other predicates
+    and non-exact `test()` are not, nor is text that does not parse.
+    """
+    if not re.fullmatch(f"(?:{FILTER_TOKEN.pattern})*\\s*", filterset):
+        return False
+    tokens = [(m.lastgroup, m[m.lastgroup]) for m in FILTER_TOKEN.finditer(filterset)]
+    at = 0
+
+    def peek() -> str:
+        return tokens[at][1] if at < len(tokens) else ""
+
+    def union() -> bool:
+        nonlocal at
+        bounded = intersection()
+        while peek() in ("or", "|", "+"):
+            at += 1
+            bounded = intersection() and bounded
+        return bounded
+
+    def intersection() -> bool:
+        nonlocal at
+        bounded = unary()
+        while peek() in ("and", "&", "-"):
+            subtract = peek() == "-"
+            at += 1
+            right = unary()
+            bounded = bounded or (right and not subtract)
+        return bounded
+
+    def unary() -> bool:
+        nonlocal at
+        word = peek()
+        at += 1
+        if word in ("not", "!"):
+            unary()
+            return False
+        if word == "(":
+            inner = union()
+            at += 1
+            return inner and tokens[at - 1][1] == ")"
+        return tokens[at - 1][0] == "exact"
+
+    try:
+        return union() and at == len(tokens)
+    except IndexError:
+        return False
+
+
+def unscoped_exit(command: str) -> bool:
+    """True for a `cargo test`/`cargo nextest run` that is not an exact test.
+
+    Exact is a filterset bounded by `test(=name)` terms (see `_bounded`), or a
+    name filter with `--exact`; `--example` and `--bench` runs are scoped.
+    """
+    try:
+        tokens = shlex.split(command)
+    except ValueError:
+        return False
+    while tokens and (re.fullmatch(r"\w+=.*", tokens[0]) or tokens[0] in ("env", "timeout")):
+        del tokens[: 2 if tokens[0] == "timeout" else 1]  # `FOO=1`, `timeout 60`
+    if tokens[:1] != ["cargo"]:
+        return False
+    if tokens[1:2] and tokens[1].startswith("+"):
+        del tokens[1]
+    if tokens[:2] != ["cargo", "test"] and tokens[:3] != ["cargo", "nextest", "run"]:
+        return False
+    args = iter(tokens[2:] if tokens[1] == "test" else tokens[3:])
+    names, filters, exact = [], [], False
+    for arg in args:
+        if arg in ("--example", "--bench"):
+            return False
+        if arg in ("-E", "--filterset"):
+            filters.append(next(args, ""))
+        elif arg.startswith(("-E=", "--filterset=")):
+            filters.append(arg.split("=", 1)[1])
+        elif arg == "--exact":
+            exact = True
+        elif arg in VALUE_OPTIONS:
+            next(args, None)
+        elif not arg.startswith("-"):
+            names.append(arg)
+    if filters:
+        return not all(map(_bounded, filters))
+    return not (names and exact)
+
+
+def _table(data: object, *keys: str) -> dict:
+    """The nested table at `keys` of parsed TOML, or `{}` where any step is not one."""
+    for key in keys:
+        data = data.get(key) if isinstance(data, dict) else None
+    return data if isinstance(data, dict) else {}
+
+
+def _triple(version: object) -> tuple | None:
+    """Major, minor, patch and 1 for a release, 0 for a pre-release, of a version string.
+
+    SemVer 2.0.0 (https://semver.org/, section 11): "When major, minor, and
+    patch are equal, a pre-release version has lower precedence than a normal
+    version", so the trailing flag orders `1.0.0-rc.1` below `1.0.0`; build
+    metadata is ignored (section 10).
+    """
+    match = TRIPLE.match(version) if isinstance(version, str) else None
+    return (*map(int, match.groups()[:3]), int(match[4] is None)) if match else None
+
+
+def _manifest_versions(repo: pathlib.Path) -> tuple[tuple | None, dict[str, tuple | None]]:
+    """The root `[workspace.package]` version and each workspace package's version.
+
+    The set is the root `[package]` plus the root `[workspace] members` globs
+    minus `exclude`, in sorted order, read without cargo. A member opening its
+    own `[workspace]`, any other manifest and an unreadable one are not in it.
+    """
+
+    def manifest(directory: str) -> dict:
+        try:
+            return tomllib.loads((repo / directory / "Cargo.toml").read_text(encoding="utf-8"))
+        except (OSError, ValueError):
+            return {}
+
+    def expand(key: str) -> set[str]:
+        patterns = workspace.get(key)
+        return {os.path.normpath(d) for p in patterns if isinstance(p, str)
+                for d in glob.glob(p, root_dir=repo)} if isinstance(patterns, list) else set()
+
+    root = manifest(".")
+    workspace = _table(root, "workspace")
+    shared = _triple(_table(workspace, "package").get("version"))
+    members = sorted(expand("members") - expand("exclude") - {"."})
+    packages: dict[str, tuple | None] = {}
+    for data in [root, *(m for m in map(manifest, members) if "workspace" not in m)]:
+        package = _table(data, "package")
+        version = package.get("version")
+        if isinstance(package.get("name"), str):
+            packages[package["name"]] = shared if isinstance(version, dict) else _triple(version)
+    return shared, packages
+
+
+def ladder_counts(repo: pathlib.Path) -> dict[str, int]:
+    """Ladder blocks per broken rule: unscoped exit, unbound, repeated, reached.
+
+    A planned version binds the package named in its field (a token equal to a
+    workspace package name), else `[workspace.package]`, else the lone package;
+    with none of these it is unbound, and unbound blocks repeat among themselves.
+    """
+    counts = dict.fromkeys(
+        ("ladder_exits_unscoped", "ladder_versions_unbound",
+         "ladder_versions_repeated", "ladder_versions_reached"), 0)
+    blocks = ladder_blocks(repo)
+    if not blocks:
+        return counts
+    workspace, packages = _manifest_versions(repo)
+    seen: set[tuple] = set()
+    for block in blocks:
+        counts["ladder_exits_unscoped"] += any(map(unscoped_exit, block["exits"]))
+        planned = PLANNED_VERSION.search(block["field"])
+        if planned is None:
+            continue
+        version = tuple(map(int, planned.groups()))
+        named = next((n for n in re.findall(r"[A-Za-z][\w-]*", block["field"]) if n in packages), None)
+        if named is not None:
+            key, current = named, packages[named] or workspace
+        elif workspace is not None:
+            key, current = "workspace", workspace
+        elif len(packages) == 1:
+            key, current = next(iter(packages)), next(iter(packages.values()))
+        else:
+            key, current = None, None
+            counts["ladder_versions_unbound"] += 1
+        counts["ladder_versions_repeated"] += (key, version) in seen
+        counts["ladder_versions_reached"] += current is not None and current >= (*version, 1)
+        seen.add((key, version))
+    return counts
 
 
 def schema_violations(items: list[dict], *, located: bool) -> list[str]:
