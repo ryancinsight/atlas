@@ -2923,6 +2923,65 @@ class SecretScanTestCase(unittest.TestCase):
             self.assertIn("adds a credential", stderr)
 
 
+class ReviewBudgetHookTestCase(unittest.TestCase):
+    """The review budget judges what the push adds, with the stack's checker."""
+
+    def _push(self, temp: str, checker: str, lines: int = 1) -> "GateFixture":
+        stack = pathlib.Path(temp)
+        fixture = GateFixture(stack / "repos" / "member")
+        _write(stack / "scripts" / "atlas-review-budget.py", checker, executable=True)
+        _publish_stack_scripts(stack)
+        root = fixture.root
+        subprocess.run(["git", "-C", str(root), *_IDENT, "checkout", "-q", "-b", "feat"], check=True)
+        (root / "crates" / "foo" / "src" / "lib.rs").write_text("pub fn f() {}\n" + "// pushed\n" * lines)
+        subprocess.run(["git", "-C", str(root), *_IDENT, "commit", "-q", "-am", "pushed"], check=True)
+        return fixture
+
+    def test_a_new_branch_is_counted_against_the_default_and_an_update_against_the_remote_tip(self) -> None:
+        for update in (False, True):
+            with self.subTest(update=update), tempfile.TemporaryDirectory(prefix="atlas-gate-") as temp:
+                log = pathlib.Path(temp) / "review.log"
+                fixture = self._push(temp, _recording_tool(log, 0))
+                root = fixture.root
+                tip, parent = _git(root, "rev-parse", "feat"), _git(root, "rev-parse", "feat~1")
+                line = f"refs/heads/feat {tip} refs/heads/feat {parent if update else ZERO}\n"
+                code, stderr = fixture.run_hook(line)
+                args = log.read_text().split()
+                self.assertEqual(code, 0, stderr)
+                self.assertEqual(args[args.index("--rev") + 1], tip)
+                self.assertEqual(args[args.index("--default") + 1], _git(root, "rev-parse", "origin/main"))
+                self.assertEqual(args[args.index("--base") + 1] if "--base" in args else None, parent if update else None)
+
+    def test_a_failing_review_blocks_the_push(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="atlas-gate-") as temp:
+            fixture = self._push(temp, _recording_tool(pathlib.Path(temp) / "review.log", 1))
+            code, stderr = fixture.run_hook(fixture.push_line_new_branch("feat"))
+            self.assertEqual(code, 1)
+            self.assertIn("exceeds the review budget", stderr)
+
+    def test_a_new_branch_with_no_remote_tip_and_no_default_branch_is_not_counted(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="atlas-gate-") as temp:
+            log = pathlib.Path(temp) / "review.log"
+            fixture = self._push(temp, _recording_tool(log, 1))
+            # With no default branch the hook owes the lock check, which reaches the review gate only with a checker.
+            _write(fixture.stack / "scripts" / "lockfile.py", _STACK_LOCKFILE_STUB, executable=True)
+            _publish_stack_scripts(fixture.stack)
+            for ref in ("refs/remotes/origin/HEAD", "refs/remotes/origin/main"):
+                subprocess.run(["git", "-C", str(fixture.root), "update-ref", "--no-deref", "-d", ref], check=True)
+            _, stderr = fixture.run_hook(fixture.push_line_new_branch("feat"))
+            self.assertIn("review budget not counted", stderr)
+            self.assertFalse(log.exists(), "the counter ran over a history nothing bounds")
+
+    def test_the_counter_blocks_an_oversized_commit_and_passes_a_small_one(self) -> None:
+        counter = (pathlib.Path(__file__).resolve().parents[1] / "atlas-review-budget.py").read_text(encoding="utf-8")
+        codes = []
+        for lines in (5, 450):
+            with tempfile.TemporaryDirectory(prefix="atlas-gate-") as temp:
+                fixture = self._push(temp, counter, lines)
+                codes.append(fixture.run_hook(fixture.push_line_new_branch("feat"))[0])
+        self.assertEqual(codes, [0, 1])
+
+
 class DefaultBranchTestCase(unittest.TestCase):
     """The gate follows the remote's default branch, not `main`.
 
