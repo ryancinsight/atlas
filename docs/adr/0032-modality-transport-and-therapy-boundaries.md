@@ -1,8 +1,22 @@
 # ADR 0032: Modality transport and therapy-integrator boundaries
 
-- Status: Proposed
+- Status: Accepted for shared optical photon transport on 2026-11-30. Other promotion tracks retain their individual prerequisites.
 - Date: 2026-07-27
 - Class: `[arch]`
+
+## Implementation decision, 2026-11-30
+
+The registered CT/MR laser study is a second caller of optical photon transport. It previously included three private Kwavers source files. The Kwavers 6.0 adapter and the standalone study depend on the Hyperion workspace member `hyperion-photon-mc`. The package name `hyperion-transport` is already the published name for the optical-law crate on the 0.3 release line. Its identity is preserved. The root law crate keeps its existing targets and dependencies.
+
+* **Separation of concerns.** Hyperion samples photon flights, optical scattering, interfaces and absorption. Kwavers supplies acoustic sources, sonoluminescence, SDT coupling and the photoacoustic pressure response. A laser or LED application supplies the external optical source and observes deposition. A PDT application must distinguish sensitizer absorption from total absorption and provide its oxygen and sensitizer response model.
+* **Single source of truth.** One packet tracer implements both analog and weighted absorption. It preserves residual optical thickness across material boundaries. Both callers implement the same medium and tally contracts. The [standalone spectral benchmark](../../verification/photomedicine/README.md) exercises Hyperion’s planar diffusion and deposition laws for laser and LED inputs.
+* **Dependency inversion.** The packet provider receives its material field, observer and random stream from the caller. It has no dependency on Kwavers, a CT format, a therapy application or a particular parallel scheduler.
+* **Numerical ownership.** Tyche owns sampling for uncertainty studies. Athena owns iterative linear algebra. Horae owns time integration. A spatial optical diffusion operator can call Athena to solve its linear system. The existing Kwavers spatial diffusion implementation remains a separate migration track.
+* **Ionizing radiation.** Helios at `1ea94238` implements deterministic dose kernels including collapsed-cone convolution. Its audit identifies radiation Monte Carlo as a gap. An ionizing-particle solver needs energy-dependent interaction channels, secondary particles, charged-particle transport and dose scoring. Optical Henyey–Greenstein scattering and interface refraction cannot supply that physics. Reuse of geometric traversal and optical-thickness bookkeeping is a candidate when a second particle kernel exercises those contracts. [Helios audit](https://github.com/ryancinsight/helios/blob/1ea942380bc7d94db4389916f95e61dc2557edbf/gap_audit.md)
+
+The [registered CT/MR runner](../../verification/ct-optical-transport/) is the independent spatial consumer, and the [provider design](../../repos/hyperion/crates/hyperion-photon-mc/README.md) describes its contract. ADR 0061’s closure classification applies to the root optical-law crate. The added workspace member solves a transport equation.
+
+The remaining sections record the original decision and its July evidence. The original crate-name sketch and sole-consumer finding predate the registry release and the CT/MR study.
 
 ## Context
 
@@ -162,6 +176,10 @@ Kwavers is the wrong home. It is out of scope for this ADR.
 - **Leave everything in Kwavers.** Retains chromophore reference data in an
   integrator leaf crate against the wrong-layer clause, and leaves the
   deposition spine untyped so each new modality re-derives it.
+
+## Dimensional contract
+
+Hyperion takes Aequitas lengths for packet positions, voxel spacings and travel distances, reciprocal lengths for optical coefficients, and dimensionless weights and directions. Each integration converts at its native boundary. The registered study reads millimetres and inverse millimetres. Kwavers reads SI grid spacings and typed optical coefficients. Helios reads attenuation in inverse centimetres and ray lengths in millimetres. Its deposition and primary-fluence paths share one checked voxel conversion and evaluate the same optical-depth law, τ = μℓ. Radiation interaction channels and dose scoring stay in Helios.
 
 ## Verification
 
