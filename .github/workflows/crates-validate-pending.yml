@@ -47,6 +47,9 @@ jobs:
       - name: Select and verify the pending set
         id: plan
         uses: ryancinsight/atlas/.github/actions/crates-pending@4afb6483587438cb41aba1aa11adde826da29bda
+        # A committed rust-toolchain file overrides the rustup default.
+        env:
+          RUSTUP_TOOLCHAIN: ${{ inputs.rust-toolchain }}
         with:
           command: plan
           owner: ${{ github.repository_owner }}

@@ -5,6 +5,7 @@ import os
 from pathlib import Path
 import shutil
 import subprocess
+import tempfile
 import unittest
 
 import yaml
@@ -81,6 +82,36 @@ class PendingValidationTests(unittest.TestCase):
             "rust-toolchain": "${{ inputs.rust-toolchain }}",
             "atlas-ref": auto_gate["with"]["atlas-ref"],
         }}))
+
+    def test_planner_requests_the_release_toolchain(self) -> None:
+        self.assertEqual(self.selection["env"], {
+            "RUSTUP_TOOLCHAIN": "${{ inputs.rust-toolchain }}"})
+
+    @unittest.skipUnless(shutil.which("rustup"), "needs rustup")
+    def test_requested_toolchain_overrides_a_different_repository_pin(self) -> None:
+        installed = subprocess.check_output(["rustup", "toolchain", "list"], text=True)
+        tools = [line.split()[0] for line in installed.splitlines() if line.strip()]
+        if len(tools) < 2:
+            self.skipTest("needs two installed Rust toolchains")
+        repository_pin, requested = tools[:2]
+        env = dict(os.environ, RUSTUP_AUTO_INSTALL="0")
+        env.pop("RUSTUP_TOOLCHAIN", None)
+        env.pop("RUSTUP_OVERRIDE_HOST_TRIPLE", None)
+        with tempfile.TemporaryDirectory(prefix="atlas-cargo-toolchain-") as tmp:
+            (Path(tmp) / "rust-toolchain.toml").write_text(
+                f'[toolchain]\nchannel = "{repository_pin}"\n', encoding="utf-8")
+
+            def active_toolchain(environment: dict[str, str]) -> str:
+                output = subprocess.check_output(
+                    ["rustup", "show", "active-toolchain"], cwd=tmp,
+                    env=environment, text=True)
+                return output.split()[0]
+
+            self.assertEqual(active_toolchain(env), repository_pin)
+            selection_env = {
+                key: requested if value == "${{ inputs.rust-toolchain }}" else value
+                for key, value in self.selection.get("env", {}).items()}
+            self.assertEqual(active_toolchain(dict(env, **selection_env)), requested)
 
     def test_validation_has_no_write_scope_or_release_job(self) -> None:
         jobs = self.manual["jobs"]
