@@ -46,11 +46,17 @@ The historical [gap audit](../../../gap_audit.md#incremental-releases-toward-the
 | F17 | **Metis** `core/platform/ui-lang/web` plus selected host, app and IPC artifacts. Deliver cancellable host lifecycle, rejected-frame/readback, platform-specific permissions and installed desktop event behavior. | **RITK Snap/AsterSlice** exercises real multi-series open, denied/failed read recovery, orientation/tools, DICOM export/reopen and remount on declared browser/desktop hosts. **Electra** checks native board probe and save/reopen flows using the qualified Iris readback. |
 | F18 | **RITK** `core/image/spatial/registration` and `dicom/io/image-io/codecs`. Freeze orientation, geometry, bit depth, registration/transform and native DICOM contracts independently of its private viewer. | **Kwavers** probe registration and acoustic model import, **Helios** imaging/dose geometry, **CFDrs** VTK when enabled. For the viewer path carry known orientation/asymmetric landmarks and export/reopen, with de-identification and standard-required fields proven on test data. |
 | F19 | **Hyperion** `hyperion` (source-only manifest) and `hyperion-photon-mc` (manifest permits publishing). Reconcile 0.2.0/pin `584de508` with the 0.3.0 work on default. Prove transport energy, scattering/refraction, seeded reproducibility and deposition grid mapping. Confirm intended Photon MC channel and artifact before switching. | **Atlas** optical and photomedicine verification and **Kwavers** thermal source integration run slab/interface/geometry fixtures and compare deposited, escaped and absorbed energy. Source products may qualify a pinned Git candidate. Registry-dependent Kwavers release needs the required compatible archive, if retained in that cohort. |
-| F20 | **Electra** `network → board` and related solver/package closure. CFDrs and Kwavers both pin Electra 0.9.4 at `b17666d8`. Reconcile both published package/consumer identities, run missing Windows board-capacity evidence and qualify a compatible successor without breaking units, node identity or board geometry. | **CFDrs 1D** proves signed branch flows, residual and recovery on the published/pinned network. **Kwavers Driver** proves routed-pair/UUID, circuit stamping and load/drive checks. The reverse Driver edge belongs to private `electra-place-study`, which runs after adoption and does not order Electra's public artifacts. |
+| F20 | **Electra** `electra-network` and `electra-board` and their respective solver/package closures. CFDrs and Kwavers both pin Electra 0.9.4 at `b17666d8`. Reconcile both published package/consumer identities, run missing Windows board-capacity evidence and qualify a compatible successor without breaking units, node identity or board geometry. | **CFDrs 1D** proves signed branch flows, residual and recovery on the published/pinned network. **Kwavers Driver** proves routed-pair/UUID, circuit stamping and load/drive checks. The reverse Driver edge belongs to private `electra-place-study`, which runs after adoption and does not order Electra's public artifacts. |
 | F21 | **Asclepius** `asclepius` laws and `asclepius-coeus` adapter. Qualify typed thermal/biophysical laws and range errors, then the adapter gradients against the selected Coeus cohort. | **Kwavers** runs its law-dependent thermal workflows. **Helios** validates domain laws; Coeus/Asclepius AD gates the enabled planning feature separately. |
 | F22 | **Tyche** `tyche-core` stream/state schema and internal study runners. Compare stream checkpoints, retained samples and correlations with independent references. | **Kwavers**, **Helios** and **CFDrs** run deterministic/seeded uncertainty or source sampling. Prove study persistence and scheduling separately via the **Consus** and **Moirai** integrations. |
 | F23 | **Prometheus** `prometheus-kinetics`. Qualify dimensions, conservation and enabled integrator error semantics. **Ares**, **CFDrs**, **Helios** and **Kwavers** own their end-product candidates and acceptance fixtures. | **Atlas** reviews Prometheus release scope, binds scientific consumer evidence, and runs the multi-repo workflows. Where the manifest audit records no direct Prometheus product edge, registration is an Atlas qualification obligation. |
 | F24 | **Atlas** `atlas-provider-checkout`, `atlas-version-guard`, `atlas-gitlink-coherence-gate`, `atlas-criterion-gate`, `weberbrain-transport`, `photomedicine-verification`. Qualify checker behavior and reject stale/partial inputs, include Electra in the release register, and verify exact pinned workloads. | **Atlas** commits a reproducible stack receipt after member and cross-consumer gates. Tool revisions and verification binaries use the integrated source channel. Member projects implement and approve their own changes. |
+
+## Dependency and qualification checks
+
+The canonical `publish-order.py --json --exact-gitlinks` completed with no missing manifests, contested names or unresolved required cycles. It reported two publish-enabled packages with a private provider. Both require `harmonia-coupling`. The planner reads the 29 member trees, while the crate inventory also includes Atlas’s six package manifests and retains separate rows for private tools with the same name.
+
+The parity structural check passed. Definition and release qualification remain open. The run reported 16 definition blocker entries and 131 release blocker entries, including inherited definition gaps, on the audited baseline with Electra’s new register row. Member builds, device tests and artifact publishing belong to the numbered sprint exits.
 
 ## Work that can start now
 
@@ -60,3 +66,39 @@ The historical [gap audit](../../../gap_audit.md#incremental-releases-toward-the
 - Run F06–F11 against explicitly selected numerical cohorts. The repo-level graph contains feedback from fixtures and optional integrations across release lines. Determine executable order from the crate, target, feature and channel selected for that sprint.
 
 A handoff closes when the provider is usable from its declared source, the consumer adopts it in its normal entry point, and its result and failure behavior meet the referenced contract at the exact candidate. If the current artifact already passes, record its receipt and compatibility verdict. If a gate is blocked, record the missing provider change or evidence and the independent work that can proceed. The [sprint checklist](sprints.md) places each decision and proof in a concrete Atlas increment.
+
+## Member backlog and checklist drafts
+
+Each draft links the existing backlog to its release handoffs and crate inventory. Where the member already has a separate release checklist, the draft links that checklist as well.
+
+| Repository | Draft |
+| --- | --- |
+| aequitas | [#195](https://github.com/ryancinsight/aequitas/pull/195) |
+| apollo | [#750](https://github.com/ryancinsight/apollo/pull/750) |
+| ares | [#115](https://github.com/ryancinsight/ares/pull/115) |
+| asclepius | [#139](https://github.com/ryancinsight/asclepius/pull/139) |
+| athena | [#215](https://github.com/ryancinsight/athena/pull/215) |
+| CFDrs | [#610](https://github.com/ryancinsight/CFDrs/pull/610) |
+| coeus | [#710](https://github.com/ryancinsight/Coeus/pull/710) |
+| consus | [#261](https://github.com/ryancinsight/consus/pull/261) |
+| electra | [#114](https://github.com/ryancinsight/electra/pull/114) |
+| eunomia | [#243](https://github.com/ryancinsight/eunomia/pull/243) |
+| gaia | [#257](https://github.com/ryancinsight/gaia/pull/257) |
+| harmonia | [#112](https://github.com/ryancinsight/harmonia/pull/112) |
+| helios | [#243](https://github.com/ryancinsight/helios/pull/243) |
+| hephaestus | [#567](https://github.com/ryancinsight/hephaestus/pull/567) |
+| hermes | [#328](https://github.com/ryancinsight/hermes/pull/328) |
+| horae | [#156](https://github.com/ryancinsight/horae/pull/156) |
+| hyperion | [#139](https://github.com/ryancinsight/hyperion/pull/139) |
+| iris | [#114](https://github.com/ryancinsight/iris/pull/114) |
+| kwavers | [#1210](https://github.com/ryancinsight/kwavers/pull/1210) |
+| leto | [#453](https://github.com/ryancinsight/leto/pull/453) |
+| melinoe | [#112](https://github.com/ryancinsight/melinoe/pull/112) |
+| metis | [#619](https://github.com/ryancinsight/metis/pull/619) |
+| mnemosyne | [#290](https://github.com/ryancinsight/Mnemosyne/pull/290) |
+| moirai | [#742](https://github.com/ryancinsight/Moirai/pull/742) |
+| prometheus | [#113](https://github.com/ryancinsight/prometheus/pull/113) |
+| proteus | [#136](https://github.com/ryancinsight/proteus/pull/136) |
+| ritk | [#1160](https://github.com/ryancinsight/ritk/pull/1160) |
+| themis | [#161](https://github.com/ryancinsight/themis/pull/161) |
+| tyche | [#162](https://github.com/ryancinsight/tyche/pull/162) |
