@@ -32,6 +32,18 @@ The optional `refractive_indices` array in `model.json` follows tissue labels 1 
 
 The analytical cases verify transport and scoring. The registered runs verify computational reproducibility on one anatomy. Estimating uncertainty in Pro fluence requires multiple independent batches. Measuring transmitted power and angular spread at the scalp remains a separate validation step.
 
+## Independent multiple-scattering benchmark
+
+The published MCML three-layer example includes isotropic and forward scattering, absorption, internal reflection at the slab-air interfaces, and an initial specular reflection of 2.43729%. Run `python3 verification/mcml_slab.py /path/to/weberbrain-transport` from this example directory. The driver supplies the MCML optical coefficients to the normal CT-case executable. Three independent band seeds sample the same phantom. The two lossless detector planes intercept every escaping packet. Results are fractions of incident energy. [Published MCML input and output](https://omlc.org/software/mc/mcml/mcml-src/sample.mco)
+
+| Observable | Atlas, 1,003,200 packets | MCML, 1,000,000 packets | Difference (percentage points) |
+| --- | ---: | ---: | ---: |
+| Diffuse reflectance | 23.81145% | 23.75440% | +0.0570 |
+| Absorption | 64.14855% | 64.15940% | −0.0108 |
+| Transmission | 9.60271% | 9.64896% | −0.0462 |
+
+This is a numerical comparison against an independent solver for a defined slab. The published MCML output omits sampling variances. The driver uses the published fractions as fixed regression targets and derives its tolerance from the Atlas analog sampling budget.
+
 ## Replay against the archived study
 
 The extraction with the original millimetre arithmetic reproduced all nine JSON tallies and three baseline maps byte for byte. The Aequitas runner converts the study millimetres and inverse millimetres into SI before propagation. We repeated all 214,502,400 packet histories with the original seeds and emitter fits. Each batch accounted for every launch as absorption or escape.
