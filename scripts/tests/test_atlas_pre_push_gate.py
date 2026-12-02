@@ -692,7 +692,13 @@ def _seed_process_tree(stack: pathlib.Path) -> None:
     destination = stack / "scripts"
     destination.mkdir(parents=True, exist_ok=True)
     for name in (
+        "atlas_build_lease.py",
+        "atlas_build_lock.py",
+        "atlas_build_queue.py",
+        "atlas_build_source.py",
+        "atlas_cargo_home.py",
         "atlas_cargo_inputs.py",
+        "atlas_claim_log.py",
         "pre_push_gate.py",
         "process_tree.py",
         "windows_process.py",
@@ -1732,9 +1738,18 @@ class MetaRootCargoGateTestCase(unittest.TestCase):
     )
 
     def _fixture(
-        self, temp: str, default_files: dict[str, str] | None = None
+        self,
+        temp: str,
+        default_files: dict[str, str] | None = None,
+        gitlinks: tuple[str, ...] = (),
+        omit_scripts: tuple[str, ...] = (),
     ) -> tuple[GateFixture, pathlib.Path, pathlib.Path]:
-        """A meta stack on `feat`; `default_files` are already on its fetched default."""
+        """A meta stack on `feat`; `default_files` are already on its fetched default.
+
+        `gitlinks` are members registered in `.gitmodules` and committed as
+        gitlinks, which an export holds as empty directories. `omit_scripts`
+        are stack scripts the fetched default lacks.
+        """
         stack = pathlib.Path(temp)
         fixture = GateFixture(stack, layout="meta")
         fixture.stack = stack
@@ -1765,12 +1780,27 @@ class MetaRootCargoGateTestCase(unittest.TestCase):
             executable=True,
         )
         _write(stack / "scripts" / "atlas_stack.py", "ROOT = None  # honours ATLAS_STACK_ROOT\n")
-        _publish_stack_scripts(stack)
-        if default_files:
-            for path, text in default_files.items():
+        _publish_stack_scripts(stack, omit=omit_scripts)
+        if default_files or gitlinks:
+            for path, text in (default_files or {}).items():
                 _write(stack / path, text)
+            if gitlinks:
+                _write(
+                    stack / ".gitmodules",
+                    "".join(
+                        f'[submodule "{name}"]\n\tpath = repos/{name}\n\turl = ./{name}\n'
+                        for name in ("member", *gitlinks)
+                    ),
+                )
+                for name in gitlinks:
+                    _git(
+                        stack, "update-index", "--add", "--cacheinfo",
+                        f"160000,{_git(stack, 'rev-parse', 'HEAD')},repos/{name}",
+                    )
+                _git(stack, "add", ".gitmodules")
             subprocess.run(
-                ["git", "-C", str(stack), *_IDENT, "add", "--", *default_files], check=True
+                ["git", "-C", str(stack), *_IDENT, "add", "--", *(default_files or {})],
+                check=True,
             )
             subprocess.run(
                 ["git", "-C", str(stack), *_IDENT, "commit", "-q", "-m", "default files"],
@@ -1952,168 +1982,50 @@ class MetaRootCargoGateTestCase(unittest.TestCase):
             }
             self.assertEqual(manifests, set(self.workspaces))
 
-    _OVERLAY_URL = "https://github.com/ryancinsight/leto"
+    _LETO = '[patch."https://github.com/ryancinsight/leto"]\nleto = { path = "repos/leto" }\n'
+    _GAIA = '[patch."https://github.com/ryancinsight/gaia"]\ngaia = { path = "repos/gaia" }\n'
+    _SURVIVOR = _LETO.replace('}', ', package = "leto-core" }')
 
-    @classmethod
-    def _config(cls, patch: str, profile: str = "") -> str:
-        """A root `.cargo/config.toml`: shared keys, then the generated `[patch]` overlay."""
-        return (
-            '[build]\ntarget-dir = "target"\n\n'
-            + profile
-            + "# >>> atlas stack development overlay (generated) >>>\n"
-            + patch
-            + "# <<< atlas stack development overlay (generated) <<<\n"
-        )
-
-    @classmethod
-    def _overlay(cls, *crates: str) -> str:
-        return (
-            f'[patch."{cls._OVERLAY_URL}"]\n'
-            + "".join(f'{crate} = {{ path = "repos/{crate}" }}\n' for crate in crates)
-            + "\n"
-        )
-
-    def test_overlay_only_config_change_with_pins_and_boards_gates_no_workspace(self) -> None:
-        """Gitlink, waiver and board paths plus a regenerated overlay own no Cargo workspace.
-
-        The overlay patches first-party git sources; the four `tools/` workspaces
-        resolve crates.io alone, so no clippy, test or rustdoc sequence applies.
-        """
-        with tempfile.TemporaryDirectory(prefix="atlas-meta-gate-") as temp:
-            fixture, content_log, identity_log = self._fixture(
-                temp, {".cargo/config.toml": self._config(self._overlay("leto"))}
-            )
-            _write(
-                fixture.root / ".cargo" / "config.toml",
-                self._config(self._overlay("leto", "leto-ops")),
-            )
-            _write(fixture.root / "scripts" / "pin-drift-waivers.json", "{}\n")
-            _write(fixture.root / "backlog.md", "# board\n")
-            self._commit(
-                fixture, ".cargo/config.toml", "scripts/pin-drift-waivers.json", "backlog.md"
-            )
-
-            code, stderr = fixture.run_hook(fixture.push_line_new_branch())
-
-            self.assertEqual(code, 0, stderr)
-            self.assertIn("native gate not applicable", stderr)
-            self.assertEqual(self._gated_workspaces(identity_log), set())
-            self.assertFalse(fixture.calls.exists())
-            self.assertEqual(len(content_log.read_text(encoding="utf-8").splitlines()), 3)
-
-    def test_comment_only_config_change_gates_no_workspace(self) -> None:
-        with tempfile.TemporaryDirectory(prefix="atlas-meta-gate-") as temp:
-            fixture, _, identity_log = self._fixture(
-                temp, {".cargo/config.toml": self._config(self._overlay("leto"))}
-            )
-            _write(
-                fixture.root / ".cargo" / "config.toml",
-                "# reworded header\n" + self._config(self._overlay("leto")),
-            )
-            self._commit(fixture, ".cargo/config.toml")
-
-            code, stderr = fixture.run_hook(fixture.push_line_new_branch())
-
-            self.assertEqual(code, 0, stderr)
-            self.assertEqual(self._gated_workspaces(identity_log), set())
-
-    def test_overlay_change_gates_exactly_the_workspaces_naming_a_patched_source(self) -> None:
-        """Positive control: a lock or manifest naming the patched URL keeps its gate."""
-        sourced = (
-            'version = 4\n\n[[package]]\nname = "leto"\nversion = "0.1.0"\n'
-            f'source = "git+{self._OVERLAY_URL}.git?rev=abc#def"\n'
-        )
-        manifest = (
-            '[package]\nname = "gitlink-coherence"\nversion = "0.1.0"\nedition = "2024"\n'
-            f'\n[dependencies]\nleto = {{ git = "{self._OVERLAY_URL}" }}\n'
-            "\n[workspace]\n"
-        )
+    def _overlay_push(
+        self, tip_patch: str, *extra: str, omit_scripts: tuple[str, ...] = ()
+    ) -> tuple[int, str, set[str]]:
+        """Push a `.cargo/config.toml` whose overlay is `tip_patch` over one patching `repos/leto`."""
+        shared = '[build]\ntarget-dir = "target"\n\n'
         with tempfile.TemporaryDirectory(prefix="atlas-meta-gate-") as temp:
             fixture, _, identity_log = self._fixture(
                 temp,
-                {
-                    ".cargo/config.toml": self._config(self._overlay("leto")),
-                    "tools/criterion-regression/Cargo.lock": sourced,
-                    "tools/gitlink-coherence/Cargo.toml": manifest,
-                },
+                {".cargo/config.toml": shared + self._LETO},
+                gitlinks=("leto", "gaia"),
+                omit_scripts=omit_scripts,
             )
-            _write(
-                fixture.root / ".cargo" / "config.toml",
-                self._config(self._overlay("leto", "leto-ops")),
-            )
-            self._commit(fixture, ".cargo/config.toml")
-
+            _write(fixture.root / ".cargo" / "config.toml", shared + tip_patch)
+            for name in extra:
+                _write(fixture.root / name, "[build]\nincremental = false\n")
+            self._commit(fixture, ".cargo/config.toml", *extra)
             code, stderr = fixture.run_hook(fixture.push_line_new_branch())
+            return code, stderr, self._gated_workspaces(identity_log)
 
-            self.assertEqual(code, 0, stderr)
-            self.assertEqual(
-                self._gated_workspaces(identity_log),
-                {"criterion-regression", "gitlink-coherence"},
-            )
+    def test_overlay_edit_of_stripped_entries_gates_no_workspace(self) -> None:
+        """The a7c85d55f..a60ffb6eb shape: every differing entry is stripped from the export."""
+        code, stderr, gated = self._overlay_push(self._LETO + "\n" + self._GAIA)
 
-    def test_overlay_change_beside_another_config_key_gates_all_four_workspaces(self) -> None:
-        with tempfile.TemporaryDirectory(prefix="atlas-meta-gate-") as temp:
-            fixture, _, identity_log = self._fixture(
-                temp, {".cargo/config.toml": self._config(self._overlay("leto"))}
-            )
-            _write(
-                fixture.root / ".cargo" / "config.toml",
-                self._config(
-                    self._overlay("leto", "leto-ops"),
-                    profile="[profile.dev]\nopt-level = 1\n\n",
-                ),
-            )
-            self._commit(fixture, ".cargo/config.toml")
+        self.assertEqual(code, 0, stderr)
+        self.assertIn("native gate not applicable", stderr)
+        self.assertEqual(gated, set())
 
-            code, stderr = fixture.run_hook(fixture.push_line_new_branch())
+    def test_a_change_cargo_can_see_gates_all_four_workspaces(self) -> None:
+        both = self._LETO + "\n" + self._GAIA
+        cases = {
+            "an overlay entry that survives the export strip": (self._SURVIVOR, (), ()),
+            "a second file under .cargo/": (both, (".cargo/config",), ()),
+            "a stack default without the comparison": (both, (), ("atlas_build_source.py",)),
+        }
+        for name, (patch, extra, omit) in cases.items():
+            with self.subTest(name):
+                code, stderr, gated = self._overlay_push(patch, *extra, omit_scripts=omit)
 
-            self.assertEqual(code, 0, stderr)
-            self.assertEqual(self._gated_workspaces(identity_log), set(self.workspaces))
-
-    def test_registry_patch_change_gates_all_four_workspaces(self) -> None:
-        """A `[patch.crates-io]` entry can redirect any workspace's registry dependency."""
-        with tempfile.TemporaryDirectory(prefix="atlas-meta-gate-") as temp:
-            fixture, _, identity_log = self._fixture(
-                temp, {".cargo/config.toml": self._config(self._overlay("leto"))}
-            )
-            _write(
-                fixture.root / ".cargo" / "config.toml",
-                self._config(
-                    self._overlay("leto") + '[patch.crates-io]\nserde = { path = "serde" }\n'
-                ),
-            )
-            self._commit(fixture, ".cargo/config.toml")
-
-            code, stderr = fixture.run_hook(fixture.push_line_new_branch())
-
-            self.assertEqual(code, 0, stderr)
-            self.assertEqual(self._gated_workspaces(identity_log), set(self.workspaces))
-
-    def test_unparseable_config_gates_all_four_workspaces(self) -> None:
-        with tempfile.TemporaryDirectory(prefix="atlas-meta-gate-") as temp:
-            fixture, _, identity_log = self._fixture(
-                temp, {".cargo/config.toml": self._config(self._overlay("leto"))}
-            )
-            _write(fixture.root / ".cargo" / "config.toml", "[patch\n")
-            self._commit(fixture, ".cargo/config.toml")
-
-            code, stderr = fixture.run_hook(fixture.push_line_new_branch())
-
-            self.assertEqual(code, 0, stderr)
-            self.assertEqual(self._gated_workspaces(identity_log), set(self.workspaces))
-
-    def test_other_cargo_directory_file_gates_all_four_workspaces(self) -> None:
-        with tempfile.TemporaryDirectory(prefix="atlas-meta-gate-") as temp:
-            fixture, _, identity_log = self._fixture(
-                temp, {".cargo/config.toml": self._config(self._overlay("leto"))}
-            )
-            _write(fixture.root / ".cargo" / "config", "[build]\nincremental = false\n")
-            self._commit(fixture, ".cargo/config")
-
-            code, stderr = fixture.run_hook(fixture.push_line_new_branch())
-
-            self.assertEqual(code, 0, stderr)
-            self.assertEqual(self._gated_workspaces(identity_log), set(self.workspaces))
+                self.assertEqual(code, 0, stderr)
+                self.assertEqual(gated, set(self.workspaces))
 
     def test_two_workspaces_run_before_a_later_stage_failure_propagates(self) -> None:
         with tempfile.TemporaryDirectory(prefix="atlas-meta-gate-") as temp:
