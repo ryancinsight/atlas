@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter
-import hashlib
 import json
 import subprocess
 import sys
@@ -25,7 +24,7 @@ from atlas_parity_public_evidence import prepare_public_evidence, validate_publi
 from atlas_parity_tf_conversion import prepare_tf_conversion, validate_tf_conversion
 from atlas_parity_repository import (ATLAS_GATES, RUST_GATES, critical_feature_devices,
                                      validate_repository_evidence)
-from atlas_parity_schema import (ParityError, api_identity, dag, digest, fields, finite_number, https,
+from atlas_parity_schema import (ParityError, api_identity, dag, digest, fields, file_sha256, finite_number, https,
                                  local_path, need, nonempty, read_json, revision, source_entry_at, unique)
 
 FRAMEWORKS = {"numpy", "jax", "pytorch", "tensorflow"}
@@ -63,8 +62,10 @@ def program_structure(program: dict, capabilities: dict, repositories: dict, pac
             row["status"][stage] != value for stage, value in PROMOTED.items()),
             f"{identity}: family labels cannot assert API qualification; use per-API mappings")
     dag(capabilities, "prerequisites", "capability")
-    dag(packages, "dependencies", "work package")
-    suppliers = {}
+    package_order = dag(packages, "dependencies", "work package")
+    capability_bits = {name: 1 << offset for offset, name in enumerate(capabilities)}
+    available_capabilities = {}
+    supplied = 0
     for identity, row in packages.items():
         fields(row, {"owner": str, "capabilities": list, "estimate": dict,
                      "acceptance": str, "readiness": str, "state": str}, identity)
@@ -76,22 +77,27 @@ def program_structure(program: dict, capabilities: dict, repositories: dict, pac
         need(finite_number(low) and finite_number(high) and 0 <= low <= high,
              f"{identity}: invalid estimate range")
         need(estimate.get("confidence") in {"low", "medium", "high"}, f"{identity}: no confidence")
+        own = 0
         for capability in row["capabilities"]:
             need(capability in capabilities, f"{identity}: unknown capability {capability}")
-            suppliers.setdefault(capability, set()).add(identity)
-    need(set(suppliers) == set(capabilities), "capability has no implementation work package")
+            own |= capability_bits[capability]
+        available_capabilities[identity] = own
+        supplied |= own
+    need(supplied.bit_count() == len(capabilities), "capability has no implementation work package")
 
-    def ancestors(identity: str) -> set[str]:
-        result = {identity}
+    # One union per dependency edge. Shared prerequisites are measured once
+    # even when many work packages reach them through different paths.
+    for identity in package_order:
+        available = available_capabilities[identity]
         for dependency in packages[identity]["dependencies"]:
-            result.update(ancestors(dependency))
-        return result
+            available |= available_capabilities[dependency]
+        available_capabilities[identity] = available
 
     for identity, row in packages.items():
-        available = ancestors(identity)
+        available = available_capabilities[identity]
         for capability in row["capabilities"]:
             for prerequisite in capabilities[capability]["prerequisites"]:
-                need(bool(suppliers[prerequisite] & available),
+                need(bool(capability_bits[prerequisite] & available),
                      f"{identity}: capability prerequisite {prerequisite} scheduled later")
 
 
@@ -135,7 +141,7 @@ def load(root: Path = DEFAULT) -> dict:
         contract = row["source_contract"]
         fields(contract, {"path": str, "sha256": str, "entry": list}, row["id"])
         source = local_path(root, contract["path"])
-        need(hashlib.sha256(source.read_bytes()).hexdigest() == contract["sha256"],
+        need(file_sha256(source) == contract["sha256"],
              f"{row['id']}: semantic source-contract hash drift")
         document = read_json(source)
         current = source_entry_at(document, contract["entry"], f"{row['id']}: semantic contract")
