@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 import subprocess
 import sys
 import tempfile
@@ -13,6 +14,8 @@ from pathlib import Path
 
 SCRIPT = Path(__file__).resolve().parents[1] / "publish-order.py"
 sys.path.insert(0, str(SCRIPT.parent))
+from atlas_git_process import clean_process_env
+
 SPEC = importlib.util.spec_from_file_location("publish_order", SCRIPT)
 assert SPEC is not None and SPEC.loader is not None
 publish_order = importlib.util.module_from_spec(SPEC)
@@ -26,7 +29,7 @@ def _git(directory: Path, *arguments: str) -> str:
         capture_output=True,
         text=True,
         encoding="utf-8",
-        env=publish_order.clean_process_env(),
+        env=clean_process_env(),
     )
     return process.stdout
 
@@ -54,10 +57,11 @@ class PublishOrderTestCase(unittest.TestCase):
             _git(root, "config", "user.email", "test@example.invalid")
             _git(root, "config", "user.name", "Atlas Test")
             (root / ".gitmodules").write_text(
-                '[submodule "demo"]\n\tpath = repos/demo\n\turl = https://example.invalid/demo.git\n',
+                '[submodule "demo"]\n\tpath = "repos/demo"\n\turl = https://example.invalid/demo.git\n',
                 encoding="utf-8",
             )
-            _git(root, "add", ".gitmodules")
+            (root / "Cargo.toml").write_text("[workspace]\nmembers = []\n", encoding="utf-8")
+            _git(root, "add", ".gitmodules", "Cargo.toml")
             _git(
                 root,
                 "update-index",
@@ -66,6 +70,7 @@ class PublishOrderTestCase(unittest.TestCase):
                 f"160000,{committed},repos/demo",
             )
             _git(root, "commit", "-q", "-m", "record")
+            atlas_commit = _git(root, "rev-parse", "HEAD").strip()
             (root / ".gitmodules").write_text(
                 '[submodule "demo"]\n\tpath = repos/demo\n\turl = https://example.invalid/demo.git\n'
                 '[submodule "dirty"]\n\tpath = repos/dirty\n\turl = https://example.invalid/dirty.git\n',
@@ -88,6 +93,52 @@ class PublishOrderTestCase(unittest.TestCase):
                 exact_packages["committed-demo"]["manifest"],
                 "repos/demo/Cargo.toml",
             )
+
+            # A later Atlas commit registers a member with no gitlink.
+            _git(root, "add", ".gitmodules")
+            _git(root, "commit", "-q", "-m", "advance")
+            result = self.run_exact(root, "--atlas-revision", atlas_commit)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            graph = json.loads(result.stdout)
+            self.assertEqual(
+                graph["snapshot"],
+                {
+                    "atlas_revision": atlas_commit,
+                    "gitlinks": {"demo": committed},
+                    "manifest_objects": {
+                        "Cargo.toml": _git(root, "rev-parse", f"{atlas_commit}:Cargo.toml").strip(),
+                        "repos/demo/Cargo.toml": _git(
+                            provider, "rev-parse", f"{committed}:Cargo.toml"
+                        ).strip(),
+                    },
+                },
+            )
+            self.assertEqual(set(graph["packages"]), {"committed-demo"})
+
+            result = self.run_exact(root)
+            self.assertEqual(result.returncode, 2, result.stderr)
+            graph = json.loads(result.stdout)
+            self.assertEqual(graph["snapshot"]["gitlinks"], {"demo": committed, "dirty": None})
+            self.assertIn(["repos/dirty", "no committed gitlink"], graph["skipped"])
+
+            # A pinned source missing from the object store must also fail closed.
+            provider.rename(root.parent / "missing-provider")
+            result = self.run_exact(root, "--atlas-revision", atlas_commit)
+            self.assertEqual(result.returncode, 2, result.stderr)
+            graph = json.loads(result.stdout)
+            self.assertEqual(graph["snapshot"]["gitlinks"], {"demo": committed})
+            self.assertEqual(graph["packages"], {})
+            self.assertEqual(graph["skipped"][0][0], "repos/demo")
+
+    @staticmethod
+    def run_exact(root: Path, *arguments: str) -> subprocess.CompletedProcess:
+        return subprocess.run(
+            [sys.executable, str(SCRIPT), "--root", str(root), "--json",
+             "--exact-gitlinks", *arguments],
+            capture_output=True,
+            text=True,
+            env=clean_process_env(),
+        )
 
 
 class InheritedRenameTests(unittest.TestCase):
