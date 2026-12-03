@@ -21,22 +21,26 @@ the order; dev-dependencies are reported separately because they do not need to
 be on the registry for ``cargo publish --no-verify`` and they routinely form
 legal cycles.
 
-Exit status is 0 when a total order exists over normal/build edges, 1 when a
-cycle makes the order undefined, and 2 on a usage or parse error.
+Exit status is 0 when a required order exists, 1 on a required cycle or name
+collision, and 2 on a usage error or incomplete committed manifest input.
 """
 
 from __future__ import annotations
 
 import argparse
 import json
+import os
 import re
-import subprocess
 import sys
 import tomllib
 from collections import defaultdict
+from collections.abc import Iterator
+from itertools import groupby
+from operator import itemgetter
 from pathlib import Path
 
 from atlas_git_process import clean_process_env
+from lockfile import GitUnavailable, read_blobs, run_git
 
 # Directories under repos/ that are not part of the recorded stack. Anything not
 # in .gitmodules is local work (README "Revision contract"); the private
@@ -71,50 +75,9 @@ def iter_manifests(root: Path, packages: set[str]):
             yield repo, manifest
 
 
-def _git_output(provider: Path, arguments: list[str]) -> str:
-    """Return UTF-8 output from a provider Git command or raise its error."""
-    process = subprocess.run(
-        ["git", "-C", str(provider), *arguments],
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        check=False,
-        env=clean_process_env(),
-    )
-    if process.returncode:
-        detail = process.stderr.strip() or "git command failed"
-        raise RuntimeError(detail)
-    return process.stdout
-
-
-def _committed_gitlink(root: Path, repo: str) -> str | None:
-    """Return the provider revision recorded by the Atlas root commit."""
-    process = subprocess.run(
-        ["git", "-C", str(root), "ls-tree", "HEAD", "--", f"repos/{repo}"],
-        capture_output=True,
-        text=True,
-        encoding="utf-8",
-        errors="replace",
-        check=False,
-        env=clean_process_env(),
-    )
-    if process.returncode:
-        return None
-    fields = process.stdout.strip().split()
-    if len(fields) >= 3 and fields[1] == "commit":
-        return fields[2]
-    return None
-
-
-def _committed_packages(root: Path) -> set[str]:
-    """Return member names from the root commit's .gitmodules blob."""
-    return _packages_from_gitmodules(_git_output(root, ["show", "HEAD:.gitmodules"]))
-
-
 def exact_manifest_entries(
-    root: Path, packages: set[str]
-) -> tuple[list[tuple[str, Path, str]], list[tuple[str, str]]]:
+    root: Path, skipped: list[tuple[str, str]]
+) -> Iterator[tuple[str, Path, bytes]]:
     """Read manifests from the provider commits recorded by Atlas.
 
     The normal worktree scan is useful during development but can attribute
@@ -122,31 +85,45 @@ def exact_manifest_entries(
     provider's committed gitlink object instead, so dirty nested worktrees are
     excluded from the result.
     """
-    entries: list[tuple[str, Path, str]] = []
-    skipped: list[tuple[str, str]] = []
+    env = clean_process_env()
+    head = run_git(("rev-parse", "--verify", "HEAD"), root, env=env).strip().decode("ascii")
+    gitmodules = run_git(("show", f"{head}:.gitmodules"), root, env=env)
+    packages = _packages_from_gitmodules(gitmodules.decode("utf-8"))
+    gitlinks = {}
+    listing = run_git(("ls-tree", "-z", head, "--", "repos/"), root, env=env)
+    for record in listing.split(b"\0"):
+        if record:
+            header, path = record.split(b"\t", 1)
+            mode, _, oid = header.split()
+            if mode == b"160000":
+                gitlinks[os.fsdecode(path.removeprefix(b"repos/"))] = oid.decode("ascii")
+
     for repo in sorted(packages):
         provider = root / "repos" / repo
-        revision = _committed_gitlink(root, repo)
+        revision = gitlinks.get(repo)
         if revision is None:
             skipped.append((f"repos/{repo}", "no committed gitlink"))
             continue
         try:
-            paths = _git_output(provider, ["ls-tree", "-r", "--name-only", revision])
-            manifest_paths = [
-                path
-                for path in paths.splitlines()
-                if (path == "Cargo.toml" or path.endswith("/Cargo.toml"))
-                and "target/" not in path
-                and "worktrees/" not in path
-            ]
-            for manifest_path in manifest_paths:
-                contents = _git_output(
-                    provider, ["show", f"{revision}:{manifest_path}"]
-                )
-                entries.append((repo, root / "repos" / repo / manifest_path, contents))
-        except (OSError, RuntimeError) as exc:
+            listing = run_git(("ls-tree", "-r", "-z", revision), provider, env=env)
+            manifests = {}
+            for record in listing.split(b"\0"):
+                header, _, path = record.partition(b"\t")
+                parts = path.split(b"/")
+                if parts[-1] != b"Cargo.toml" or b"target" in parts or b"worktrees" in parts:
+                    continue
+                mode, kind, oid = header.split()
+                if kind != b"blob" or mode == b"120000":
+                    raise GitUnavailable(f"{os.fsdecode(path)}: expected a regular manifest")
+                manifests[os.fsdecode(path)] = oid.decode("ascii")
+            del listing
+            blobs = read_blobs(provider, list(dict.fromkeys(manifests.values())), env=env)
+        except GitUnavailable as exc:
             skipped.append((f"repos/{repo}", f"{revision}: {exc}"))
-    return entries, skipped
+            continue
+        for path, oid in manifests.items():
+            yield repo, provider / path, blobs[oid]
+        del blobs
 
 
 def workspace_dependency_table(table: dict) -> dict:
@@ -212,76 +189,63 @@ def rel(path: Path, root: Path) -> str:
 
 
 def load_graph(root: Path, *, exact_gitlinks: bool = False):
-    """Return (packages, order_edges, dev_edges, skipped, collisions)."""
+    """Return package metadata, dependency graphs, and manifest diagnostics."""
     packages: dict[str, dict] = {}
-    raw: dict[str, dict] = {}
-    # `[workspace.dependencies]` per repo, so a member inheriting a renamed
-    # dependency resolves to the registry name rather than the bare key.
-    inherited: dict[str, dict] = {}
+    order_edges: dict[str, set[str]] = {}
+    required_edges: dict[str, set[str]] = {}
+    dev_edges: dict[str, set[str]] = {}
     skipped: list[tuple[str, str]] = []
     collisions: dict[str, list[dict]] = defaultdict(list)
 
     if exact_gitlinks:
-        recorded = _committed_packages(root)
-        manifest_entries, exact_skipped = exact_manifest_entries(root, recorded)
-        skipped.extend(exact_skipped)
-        source = ((repo, manifest, contents) for repo, manifest, contents in manifest_entries)
+        source = exact_manifest_entries(root, skipped)
     else:
         recorded = recorded_packages(root)
         source = (
-            (repo, manifest, manifest.read_text(encoding="utf-8"))
+            (repo, manifest, manifest.read_bytes())
             for repo, manifest in iter_manifests(root, recorded)
         )
 
-    for repo, manifest, contents in source:
-        try:
-            table = tomllib.loads(contents)
-        except (tomllib.TOMLDecodeError, UnicodeDecodeError) as exc:
-            skipped.append((manifest, f"parse error: {exc}"))
-            continue
-        workspace_deps = workspace_dependency_table(table)
-        if workspace_deps:
-            inherited.setdefault(repo, {}).update(workspace_deps)
+    # Both sources yield one repository at a time. Resolve workspace aliases
+    # within that group so earlier providers' TOML trees can be released.
+    for repo, entries in groupby(source, key=itemgetter(0)):
+        workspace: dict = {}
+        manifests: dict[str, dict] = {}
+        for _, manifest, contents in entries:
+            try:
+                table = tomllib.loads(contents.decode("utf-8"))
+            except (tomllib.TOMLDecodeError, UnicodeDecodeError) as exc:
+                skipped.append((rel(manifest, root), f"parse error: {exc}"))
+                continue
+            workspace.update(workspace_dependency_table(table))
 
-        pkg = table.get("package")
-        if not pkg or "name" not in pkg:
-            continue  # virtual workspace root
-        name = pkg["name"]
-        publishable = pkg.get("publish", True) is not False
-        if name in packages:
-            # One registry name cannot serve two crates. Record both sides with
-            # their publish status: a collision where every copy is
-            # `publish = false` is benign (internal tooling such as `xtask`),
-            # but a publishable copy makes the name genuinely contested.
-            collisions[name].append({"manifest": rel(manifest, root), "publishable": publishable})
-            continue
-        collisions[name].append({"manifest": rel(manifest, root), "publishable": publishable})
-        packages[name] = {
-            "repo": repo,
-            "manifest": rel(manifest, root),
-            "publishable": publishable,
-        }
-        raw[name] = (repo, table)
+            pkg = table.get("package")
+            if not pkg or "name" not in pkg:
+                continue  # virtual workspace root
+            name = pkg["name"]
+            publishable = pkg.get("publish", True) is not False
+            path = rel(manifest, root)
+            # Record every claimant. Private copies of names such as xtask
+            # can co-exist, while a publishable copy makes the name contested.
+            collisions[name].append({"manifest": path, "publishable": publishable})
+            if name in packages:
+                continue
+            packages[name] = {"repo": repo, "manifest": path, "publishable": publishable}
+            manifests[name] = table
 
-    order_edges = {n: set() for n in packages}
-    required_edges = {n: set() for n in packages}
-    dev_edges = {n: set() for n in packages}
-    for name, (repo, table) in raw.items():
-        first_party = set(packages)
-        root = inherited.get(repo, {})
-        order_edges[name] = (
-            dependency_names(table, DEP_SECTIONS_ORDERING, root) & first_party
-        )
-        required_edges[name] = (
-            dependency_names(table, DEP_SECTIONS_ORDERING, root, skip_optional=True)
-            & first_party
-        )
-        dev_edges[name] = (
-            dependency_names(table, DEP_SECTIONS_REPORTED, root) & first_party
-        ) - order_edges[name]
-        order_edges[name].discard(name)
-        required_edges[name].discard(name)
-        dev_edges[name].discard(name)
+        for name, table in manifests.items():
+            order_edges[name] = dependency_names(table, DEP_SECTIONS_ORDERING, workspace)
+            required_edges[name] = dependency_names(
+                table, DEP_SECTIONS_ORDERING, workspace, skip_optional=True
+            )
+            dev_edges[name] = dependency_names(table, DEP_SECTIONS_REPORTED, workspace)
+
+    first_party = set(packages)
+    for name in packages:
+        dev_edges[name].difference_update(order_edges[name])
+        for graph in (order_edges, required_edges, dev_edges):
+            graph[name].intersection_update(first_party)
+            graph[name].discard(name)
 
     contested = {
         name: entries
@@ -294,18 +258,25 @@ def load_graph(root: Path, *, exact_gitlinks: bool = False):
 
 def topo_layers(nodes: set[str], edges: dict[str, set[str]]):
     """Kahn layering restricted to `nodes`. Returns (layers, unresolved)."""
-    remaining = {n: {d for d in edges[n] if d in nodes} for n in nodes}
+    dependents: dict[str, list[str]] = defaultdict(list)
+    pending: dict[str, int] = {}
+    for name in nodes:
+        dependencies = edges[name] & nodes
+        pending[name] = len(dependencies)
+        for dependency in dependencies:
+            dependents[dependency].append(name)
+    ready = [name for name, count in pending.items() if not count]
     layers: list[list[str]] = []
-    placed: set[str] = set()
-    while True:
-        ready = sorted(n for n, deps in remaining.items() if not (deps - placed))
-        ready = [n for n in ready if n not in placed]
-        if not ready:
-            break
-        layers.append(ready)
-        placed.update(ready)
-    unresolved = sorted(nodes - placed)
-    return layers, unresolved
+    while ready:
+        layers.append(sorted(ready))
+        next_ready = []
+        for name in ready:
+            for dependent in dependents.get(name, ()):
+                pending[dependent] -= 1
+                if not pending[dependent]:
+                    next_ready.append(dependent)
+        ready = next_ready
+    return layers, sorted(name for name, count in pending.items() if count)
 
 
 def main() -> int:
@@ -345,6 +316,9 @@ def main() -> int:
     # is informational, not a blocker. The required-only run separates
     # the two cycle shapes; its result gates the exit code below.
     _, required_unresolved = topo_layers(selected, required_edges)
+    status = (
+        2 if args.exact_gitlinks and skipped else int(bool(required_unresolved or contested))
+    )
 
     # A publishable crate depending on an unpublishable one can never publish as-is.
     blocked_by_unpublishable = {
@@ -385,7 +359,7 @@ def main() -> int:
         # required graph still fails the gate at exit 1, and a contested
         # registry name still fails at exit 1 — those are not the
         # optional-edge case.
-        return 1 if (required_unresolved or contested) else 0
+        return status
 
     total = len(packages)
     pub = sum(1 for m in packages.values() if m["publishable"])
@@ -413,11 +387,6 @@ def main() -> int:
         print()
 
     if unresolved:
-        # A cycle that closes only through optional edges is a different
-        # diagnosis from one in the required graph, and the difference decides
-        # what to do about it. Recompute without optional dependencies and say
-        # which kind this is, rather than leaving the reader to find out.
-        _, required_unresolved = topo_layers(selected, required_edges)
         if required_unresolved:
             print("CYCLE — no total order over normal/build dependencies for:")
         else:
@@ -464,7 +433,7 @@ def main() -> int:
         for path, why in skipped:
             print(f"  {path}: {why}")
 
-    return 1 if (required_unresolved or contested) else 0
+    return status
 
 
 if __name__ == "__main__":
