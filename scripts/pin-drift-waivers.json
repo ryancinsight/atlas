@@ -14,11 +14,11 @@
   "waivers": [
     {
       "member": "electra",
-      "reason": "ATLAS-ELECTRA-DOCS-20261201: Electra PR #111 and #110 change only four Markdown paths in two commits after Atlas #872's published provider and consumer-lock pin; advancing the gitlink would replace the exact published artifact identity before the documentation review is landed.",
-      "reopen": "Electra PR #111 lands and the next verified provider plus both exact consumer locks are aligned; advance repos/electra and delete this bounded waiver.",
+      "reason": "ATLAS-ELECTRA-DOCS-20261201: Electra PRs #110, #111, #114 and #116 change only Markdown after Atlas #872 selected the published provider and both consumer locks. Retain that exact source for artifact and standalone lock verification.",
+      "reopen": "The next verified Electra provider source and both standalone consumer locks are aligned. Advance repos/electra and delete this bounded waiver.",
       "gitlink": "b17666d830a6e36337ff692e75d5f791e130ac29",
-      "tip_tree": "8d2288a95c22e01845378fb779aaa491d29f7b17",
-      "max_commits": 2
+      "tip_tree": "408935f69479bc709182aec6a3c9b81b70e9fbcd",
+      "max_commits": 9
     }
   ]
 }
