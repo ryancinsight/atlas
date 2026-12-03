@@ -4,6 +4,7 @@
 from __future__ import annotations
 
 import importlib.util
+import json
 import subprocess
 import sys
 import tempfile
@@ -45,7 +46,18 @@ class PublishOrderTestCase(unittest.TestCase):
                 '[package]\nname = "committed-demo"\nversion = "0.1.0"\n',
                 encoding="utf-8",
             )
-            _git(provider, "add", "Cargo.toml")
+            for directory, name in (
+                ("café tools", "unicode-path"),
+                ("notarget", "similar-directory"),
+                ("target", "ignored-target"),
+                ("worktrees", "ignored-worktree"),
+            ):
+                nested = provider / directory / "Cargo.toml"
+                nested.parent.mkdir()
+                nested.write_text(
+                    f'[package]\nname = "{name}"\nversion = "0.1.0"\n', encoding="utf-8"
+                )
+            _git(provider, "add", ".")
             _git(provider, "commit", "-q", "-m", "initial")
             committed = _git(provider, "rev-parse", "HEAD").strip()
 
@@ -85,9 +97,50 @@ class PublishOrderTestCase(unittest.TestCase):
             self.assertIn("committed-demo", exact_packages)
             self.assertNotIn("dirty-demo", exact_packages)
             self.assertEqual(
+                set(exact_packages), {"committed-demo", "unicode-path", "similar-directory"}
+            )
+            self.assertEqual(
                 exact_packages["committed-demo"]["manifest"],
                 "repos/demo/Cargo.toml",
             )
+
+            # Exact mode must fail on both an unreadable manifest and an
+            # unpinned declared provider, with usable JSON diagnostics.
+            malformed = provider / "malformed" / "Cargo.toml"
+            malformed.parent.mkdir()
+            malformed.write_bytes(b"\xff")
+            _git(provider, "add", "malformed/Cargo.toml")
+            _git(provider, "commit", "-q", "-m", "add unreadable manifest")
+            bad_pin = _git(provider, "rev-parse", "HEAD").strip()
+            _git(root, "add", ".gitmodules")
+            _git(root, "update-index", "--cacheinfo", f"160000,{bad_pin},repos/demo")
+            _git(root, "commit", "-q", "-m", "record incomplete inputs")
+            result = subprocess.run(
+                [sys.executable, str(SCRIPT), "--root", str(root), "--json", "--exact-gitlinks"],
+                capture_output=True,
+                text=True,
+            )
+            self.assertEqual(result.returncode, 2, result.stderr)
+            skipped = dict(json.loads(result.stdout)["skipped"])
+            self.assertEqual(skipped["repos/dirty"], "no committed gitlink")
+            self.assertIn("parse error", skipped["repos/demo/malformed/Cargo.toml"])
+
+
+class TopoLayersTests(unittest.TestCase):
+    def test_waves_keep_cycle_dependents_unresolved_and_ignore_unselected_edges(self) -> None:
+        edges = {
+            "c": {"a", "b"},
+            "b": {"external"},
+            "a": set(),
+            "d": {"c", "b"},
+            "cycle-1": {"cycle-2"},
+            "cycle-2": {"cycle-1"},
+            "blocked": {"cycle-2", "d"},
+        }
+        self.assertEqual(
+            publish_order.topo_layers(set(edges), edges),
+            ([["a", "b"], ["c"], ["d"]], ["blocked", "cycle-1", "cycle-2"]),
+        )
 
 
 class InheritedRenameTests(unittest.TestCase):

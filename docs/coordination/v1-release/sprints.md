@@ -22,6 +22,23 @@ The baseline inventory implementation in [Atlas #885](https://github.com/ryancin
 - [ ] **v0.1.8** Open evidence slots for hardware, independent oracles, registry visibility and reviewer capacity.
 - [ ] **v0.1.9** Review the scope, known gaps and next patch/minor entries across the 30 repos.
 
+### v0.1.2 default-branch evidence
+
+The 2026-12-03 GitHub comparison used all 29 gitlinks at Atlas [`efb7538e`](https://github.com/ryancinsight/atlas/commit/efb7538e6293845e105e41f6ca817abca431d9d0). The published defaults matched four gitlinks (apollo, harmonia, moirai, proteus). The other 25 pins were ancestors of their observed defaults, two to 20 commits behind. No pin was ahead or diverged.
+
+Six comparisons changed only documentation (ares, consus, gaia, metis, ritk, themis). The remaining 19 require review of changed source, tests, build metadata or workflows before adopting a candidate. The differences below affect existing release handoffs.
+
+| Handoff | Default revision under review | Required reconciliation |
+| --- | --- | --- |
+| F20 · CFDrs | [`3c100046`](https://github.com/ryancinsight/CFDrs/commit/3c100046892c77df95ef6e49c1d0229a51c79095) | Review the Electra network manifest and lock changes with the existing cohort in [Atlas #887](https://github.com/ryancinsight/atlas/pull/887). |
+| F20 · electra | [`c0308d06`](https://github.com/ryancinsight/electra/commit/c0308d06b6afebe87b935f99b0d4628532768ea2) | Replay board geometry, Driver and the CFD electrical-network consumers on the selected shared artifact. |
+| F10 · coeus | [`905d9406`](https://github.com/ryancinsight/coeus/commit/905d9406e47b21166d66561d9a51863be5248e4b) | Keep the released 0.16 CPU cohort and the newer convolution and backend changes separate when reviewing [Atlas #878](https://github.com/ryancinsight/atlas/pull/878). |
+| F21 · asclepius | [`5f099f1e`](https://github.com/ryancinsight/asclepius/commit/5f099f1e3b4cc372db6538f9d4f50e26ccb268ae) | Verify that the adapter resolves one Coeus CPU version and source, then replay the law and gradient fixtures. |
+| F19 · hyperion | [`bbfdbbff`](https://github.com/ryancinsight/hyperion/commit/bbfdbbffe9e8050d16cd9237ae2a4b2d0047b9a3) | Reconcile the prepared-grid and transport-estimator changes with Atlas’s CT/optical harness and Kwavers deposition. |
+| F19/F20 · kwavers | [`9a1833cf`](https://github.com/ryancinsight/kwavers/commit/9a1833cf1a1f5eb2da503e7b06ec340e777f5c94) | Review the transport and Electra dependency changes as separate adoption checks. |
+
+Keep these decisions and the exact consumer results open until the selected candidates pass their acceptance paths.
+
 ## v0.2.x · Freeze the first provider contracts
 
 - [ ] **v0.2.0** Complete WP-003/004 semantic mapping and provider decisions for the first consumer paths.
