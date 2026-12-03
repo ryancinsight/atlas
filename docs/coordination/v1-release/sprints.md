@@ -50,6 +50,12 @@ Six comparisons changed only documentation (ares, consus, gaia, metis, ritk, the
 
 Cached Cargo receipts matched the sparse index checksum and recorded unyanked status for `electra-network 0.9.4` and `eunomia 0.12.1`. Electra's archive embeds the audited revision `b17666d8`. Eunomia's archive embeds `b05dc061`, which is a separate source identity from the Atlas gitlink. Receipt and consumer qualification remain open for the full release cohort.
 
+### v0.1.5 pinned source evidence
+
+The [pinned Keras replay](../../parity/reference/torch-tensorflow-notes.md#december-3-pinned-keras-replay)
+matched all 1,732 exported names and module records in the frozen TensorFlow
+snapshot. Broader public-surface reconciliation remains open.
+
 ## v0.2.x · Freeze the first provider contracts
 
 - [ ] **v0.2.0** Complete WP-003/004 semantic mapping and provider decisions for the first consumer paths.
