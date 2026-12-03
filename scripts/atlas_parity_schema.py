@@ -90,8 +90,10 @@ def unique(rows: list[dict], key: str, context: str) -> dict[str, dict]:
     return result
 
 
-def dag(rows: dict[str, dict], key: str, context: str) -> None:
+def dag(rows: dict[str, dict], key: str, context: str) -> list[str]:
+    """Validate the dependency graph and return its nodes in dependency-first order."""
     visiting, visited = set(), set()
+    ordered = []
 
     def visit(identity: str) -> None:
         need(identity not in visiting, f"{context}: dependency cycle at {identity}")
@@ -105,9 +107,20 @@ def dag(rows: dict[str, dict], key: str, context: str) -> None:
             visit(dependency)
         visiting.remove(identity)
         visited.add(identity)
+        ordered.append(identity)
 
     for identity in rows:
         visit(identity)
+    return ordered
+
+
+def file_sha256(path: Path) -> str:
+    """Hash the file's exact bytes with a fixed-size read buffer."""
+    try:
+        with path.open("rb") as stream:
+            return hashlib.file_digest(stream, "sha256").hexdigest()
+    except OSError as error:
+        raise ParityError(f"{path}: {error}") from error
 
 
 def read_json(path: Path) -> object:

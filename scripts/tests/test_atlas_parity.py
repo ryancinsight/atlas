@@ -225,6 +225,11 @@ class ProgramTests(unittest.TestCase):
         expected_repositories = {"atlas"} | registered_member_names()
         self.assertEqual(set(self.real["repositories"]), expected_repositories)
         self.assertEqual(result["repositories"], len(expected_repositories))
+        for name, row in self.real["repositories"].items():
+            with self.subTest(repository=name):
+                features = row["critical_features"]
+                self.assertTrue(features)
+                self.assertEqual(len(features), len(set(features)))
         self.assertTrue(parity.qualification(self.real, "definition", REV))
         self.assertTrue(parity.qualification(self.real, "release", REV))
 

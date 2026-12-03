@@ -1,10 +1,9 @@
 """Frozen reference documents and explicit supplemental identities, without name dedupe."""
 
-import hashlib
 from collections import Counter
 from pathlib import Path
 
-from atlas_parity_schema import (api_identity, digest, fields, https, local_path, need,
+from atlas_parity_schema import (api_identity, digest, fields, file_sha256, https, local_path, need,
                                  nonempty, read_json, revision, unique)
 
 FRAMEWORKS = {"numpy", "jax", "pytorch", "tensorflow"}
@@ -18,7 +17,7 @@ def _documents(root: Path, documents: list[tuple[str, dict]]) -> tuple[dict, lis
                           "semantics_complete": bool}, framework)
         digest(snapshot["sha256"], framework)
         path = local_path(root, snapshot["path"])
-        need(hashlib.sha256(path.read_bytes()).hexdigest() == snapshot["sha256"],
+        need(file_sha256(path) == snapshot["sha256"],
              f"{framework}: snapshot content hash drift")
         data = read_json(path)
         fields(data, {"framework": str, "version": str, "source_revision": str,
