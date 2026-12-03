@@ -19,26 +19,18 @@ use serde::Serialize;
 use crate::error::Error;
 use crate::gitmodules::{GitmodulesTable, Submodule};
 
-/// Normalizes a filesystem path so git's `--git-dir` accepts it across
-/// platforms.
-///
-/// On Windows, `Path::join` inserts backslashes (`D:\atlas\repos\x`). When
-/// such a path is passed as `--git-dir` over a `gitdir:` indirection file,
-/// git's C-side path resolver fails to re-anchor the relative `gitdir:`
-/// target against the indirection file's directory, producing `fatal: not a
-/// git repository` even though the layout is valid. Forward slashes are
-/// accepted by git on every host platform and are not subject to that
-/// resolver failure, so the helper replaces backslashes with forward
-/// slashes on Windows. On POSIX `is_ascii()` paths pass through unchanged,
-/// which is the dominant case for the audit tool's inputs.
-#[must_use]
-fn git_dir_arg(path: &Path) -> String {
-    let s = path.to_string_lossy().to_string();
-    if cfg!(windows) {
-        s.replace('\\', "/")
-    } else {
-        s
-    }
+mod tree;
+
+fn git_command(git_dir: &Path) -> Command {
+    let mut command = Command::new("git");
+    command.arg("--git-dir");
+    // On Windows Git requires forward slashes to resolve relative paths in
+    // submodules' gitdir indirection files.
+    #[cfg(windows)]
+    command.arg(git_dir.to_string_lossy().replace('\\', "/"));
+    #[cfg(not(windows))]
+    command.arg(git_dir);
+    command
 }
 
 /// The classification assigned to a single submodule probe.
@@ -190,10 +182,8 @@ impl Coherence {
 /// # Errors
 ///
 /// Returns [`Error::GitInvocation`] when a git plumbing subprocess cannot be
-/// spawned, [`Error::GitExit`] when the recorded gitlink path is missing from
-/// the atlas-meta tree or a git plumbing call exits with an unexpected
-/// non-zero status, and [`Error::ParseGitmodules`] never (this entry point is
-/// per-submodule, parser errors belong to the [`audit`] aggregator).
+/// spawned and [`Error::GitExit`] when a git plumbing call fails. A registered
+/// path without a committed gitlink produces [`DefectClass::Unlinked`].
 pub fn audit_one(
     atlas_root: &Path,
     member_root: &Path,
@@ -201,7 +191,26 @@ pub fn audit_one(
     fetch: bool,
     revision: Option<&str>,
 ) -> Result<RepoProbe, Error> {
-    let atlas_git_dir = atlas_root.join(".git");
+    let tree = tree::read(
+        &atlas_root.join(".git"),
+        revision,
+        std::iter::once(submodule.path.as_str()),
+    )?;
+    let pins = tree::pins(&tree)?;
+    audit_member(
+        member_root,
+        submodule,
+        fetch,
+        pins.get(submodule.path.as_str()).copied(),
+    )
+}
+
+fn audit_member(
+    member_root: &Path,
+    submodule: &Submodule,
+    fetch: bool,
+    pin: Option<&str>,
+) -> Result<RepoProbe, Error> {
     // The member's repository database lives either at
     // `<atlas_root>/<submodule.path>/.git` as a real directory (a sibling
     // clone) OR as a `gitdir` indirection file pointing into
@@ -210,8 +219,7 @@ pub fn audit_one(
     // form, so the member-git-dir resolution here handles both shapes.
     let member_git_dir = member_root.join(&submodule.path).join(".git");
 
-    let recorded = read_recorded_pin(&atlas_git_dir, &submodule.path, revision)?;
-    let Some(pin) = recorded else {
+    let Some(pin) = pin else {
         // Registered but never linked: resolve what upstream state exists
         // for the diagnostic without fetching (a network abort here would
         // reintroduce the whole-run fragility this early return removes).
@@ -270,10 +278,10 @@ pub fn audit_one(
     // asking anything about ancestry. `merge-base` and `branch --contains`
     // both exit 128 on an unknown object; letting that propagate turned the
     // worst pin class into an invocation error instead of a defect.
-    if !is_commit_object(&member_git_dir, &pin)? {
+    if !is_commit_object(&member_git_dir, pin)? {
         return Ok(RepoProbe {
             submodule: submodule.clone(),
-            pin,
+            pin: pin.to_owned(),
             origin_main,
             class: DefectClass::NotAnObject,
             note: "pin is not a commit object in the member repository \
@@ -283,19 +291,15 @@ pub fn audit_one(
     }
 
     if let Some(origin_main_sha) = &origin_main {
-        if is_ancestor(&member_git_dir, &pin, origin_main_sha)? {
-            // The pin is reachable from origin/main. Sub-classify:
-            if is_ancestor(&member_git_dir, origin_main_sha, &pin)? {
-                // Pin == origin/main.
-                class = DefectClass::Clean;
-                note = "pin == origin/main".to_string();
-            } else {
-                class = DefectClass::StaleAdvanceable;
-                note = "origin/main ahead of pin by some commits".to_string();
-            }
+        if pin == origin_main_sha {
+            class = DefectClass::Clean;
+            note = "pin == origin/main".to_string();
+        } else if is_ancestor(&member_git_dir, pin, origin_main_sha)? {
+            class = DefectClass::StaleAdvanceable;
+            note = "origin/main ahead of pin by some commits".to_string();
         } else {
             // Not on origin/main: classify by where the pin does live.
-            let (off_main_class, off_main_note) = classify_off_main(&member_git_dir, &pin)?;
+            let (off_main_class, off_main_note) = classify_off_main(&member_git_dir, pin)?;
             class = off_main_class;
             note = off_main_note;
         }
@@ -307,7 +311,7 @@ pub fn audit_one(
 
     Ok(RepoProbe {
         submodule: submodule.clone(),
-        pin,
+        pin: pin.to_owned(),
         origin_main,
         class,
         note,
@@ -330,45 +334,35 @@ pub fn audit(
     fetch: bool,
     revision: Option<&str>,
 ) -> Result<Coherence, Error> {
-    let mut probes = Vec::with_capacity(table.submodules.len());
-    for sub in &table.submodules {
-        probes.push(audit_one(atlas_root, member_root, sub, fetch, revision)?);
+    if table.submodules.is_empty() {
+        return Ok(Coherence::default());
     }
+
+    let tree = tree::read(
+        &atlas_root.join(".git"),
+        revision,
+        table.submodules.iter().map(|sub| sub.path.as_str()),
+    )?;
+    let pins = tree::pins(&tree)?;
+    let probes = table
+        .submodules
+        .iter()
+        .map(|sub| {
+            audit_member(
+                member_root,
+                sub,
+                fetch,
+                pins.get(sub.path.as_str()).copied(),
+            )
+        })
+        .collect::<Result<_, _>>()?;
     Ok(Coherence { probes })
 }
 
 // === Internal plumbing ======================================================
 
-fn read_recorded_pin(
-    atlas_git_dir: &Path,
-    submodule_path: &str,
-    revision: Option<&str>,
-) -> Result<Option<String>, Error> {
-    let tree = revision.unwrap_or("HEAD");
-    let output = run_git(atlas_git_dir, &["ls-tree", tree, submodule_path], "ls-tree")?;
-    // ls-tree line: `<mode> <type> <sha>\t<name>`
-    // For a gitlink submodule: mode=160000, type=commit, name=<submod path>.
-    // For an absent path: ls-tree returns no lines (empty stdout, exit 0).
-    let line = output.trim_end();
-    if line.is_empty() {
-        return Ok(None);
-    }
-    let sha_part = line
-        .split_whitespace()
-        .nth(2)
-        .ok_or_else(|| Error::GitExit {
-            context: "ls-tree",
-            code: 0,
-            stderr: format!("unexpected ls-tree output for path `{submodule_path}`: `{line}`"),
-        })?;
-    Ok(Some(sha_part.to_string()))
-}
-
 fn resolve_ref(member_git_dir: &Path, refname: &str) -> Option<String> {
-    let git_dir = git_dir_arg(member_git_dir);
-    let output = Command::new("git")
-        .arg("--git-dir")
-        .arg(&git_dir)
+    let output = git_command(member_git_dir)
         .arg("rev-parse")
         .arg(refname)
         .output()
@@ -441,11 +435,8 @@ fn classify_off_main(member_git_dir: &Path, pin: &str) -> Result<(DefectClass, S
 /// not, and 128 when the name cannot be parsed at all; the last two are both
 /// "not a commit the member has", which is the question being asked.
 fn is_commit_object(member_git_dir: &Path, pin: &str) -> Result<bool, Error> {
-    let git_dir = git_dir_arg(member_git_dir);
     let spec = format!("{pin}^{{commit}}");
-    let output = Command::new("git")
-        .arg("--git-dir")
-        .arg(&git_dir)
+    let output = git_command(member_git_dir)
         .arg("cat-file")
         .arg("-e")
         .arg(&spec)
@@ -472,10 +463,7 @@ fn is_commit_object(member_git_dir: &Path, pin: &str) -> Result<bool, Error> {
 }
 
 fn is_ancestor(member_git_dir: &Path, maybe_anc: &str, maybe_desc: &str) -> Result<bool, Error> {
-    let git_dir = git_dir_arg(member_git_dir);
-    let output = Command::new("git")
-        .arg("--git-dir")
-        .arg(&git_dir)
+    let output = git_command(member_git_dir)
         .arg("merge-base")
         .arg("--is-ancestor")
         .arg(maybe_anc)
@@ -544,17 +532,15 @@ fn branches_containing(
 }
 
 fn run_git(git_dir: &Path, args: &[&str], context: &'static str) -> Result<String, Error> {
-    let normalized = git_dir_arg(git_dir);
-    let mut cmd = Command::new("git");
-    cmd.arg("--git-dir").arg(&normalized);
-    for a in args {
-        cmd.arg(a);
-    }
-    let output = cmd.output().map_err(|source| Error::GitInvocation {
-        context,
-        stderr: String::new(),
-        source,
-    })?;
+    let output =
+        git_command(git_dir)
+            .args(args)
+            .output()
+            .map_err(|source| Error::GitInvocation {
+                context,
+                stderr: String::new(),
+                source,
+            })?;
     if !output.status.success() {
         return Err(Error::GitExit {
             context,
@@ -562,7 +548,8 @@ fn run_git(git_dir: &Path, args: &[&str], context: &'static str) -> Result<Strin
             stderr: String::from_utf8_lossy(&output.stderr).to_string(),
         });
     }
-    Ok(String::from_utf8_lossy(&output.stdout).to_string())
+    Ok(String::from_utf8(output.stdout)
+        .unwrap_or_else(|error| String::from_utf8_lossy(error.as_bytes()).into_owned()))
 }
 
 #[cfg(test)]
@@ -819,6 +806,57 @@ mod tests {
 
         let probe = audit_one(&root, &root, &sub, false, None).unwrap();
         assert_eq!(probe.class, DefectClass::Clean, "{}", probe.note);
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn batch_matches_single_probes_in_registration_order_at_a_historical_revision() {
+        let (root, original) = atlas_pinning_member_at("batch-tree", str::to_string);
+        let published = git_in(&root.join(&original.path), &["rev-parse", "HEAD"]);
+        let aliased_path = "repos/écho [x]";
+        let alternate = Submodule {
+            name: aliased_path.into(),
+            path: aliased_path.into(),
+            url: original.url.clone(),
+        };
+        fs::rename(root.join(&original.path), root.join(aliased_path)).unwrap();
+        git_in(&root, &["clone", "-q", aliased_path, &original.path]);
+        git_in(
+            &root.join(&original.path),
+            &["commit", "-q", "--allow-empty", "-m", "ahead"],
+        );
+        let ahead = git_in(&root.join(&original.path), &["rev-parse", "HEAD"]);
+        git_in(
+            &root.join(&original.path),
+            &["update-ref", "refs/remotes/origin/main", &ahead],
+        );
+        git_in(
+            &root,
+            &[
+                "update-index",
+                "--add",
+                "--cacheinfo",
+                &format!("160000,{published},{aliased_path}"),
+            ],
+        );
+        git_in(&root, &["commit", "-q", "-m", "track alternate"]);
+        let historical = git_in(&root, &["rev-parse", "HEAD"]);
+        git_in(&root, &["update-index", "--force-remove", aliased_path]);
+        git_in(&root, &["commit", "-q", "-m", "remove alternate pin"]);
+        let table = GitmodulesTable {
+            submodules: vec![alternate, original],
+        };
+
+        let batch = audit(&root, &root, &table, false, Some(&historical)).unwrap();
+        for (probe, submodule) in batch.probes.iter().zip(&table.submodules) {
+            let single = audit_one(&root, &root, submodule, false, Some(&historical)).unwrap();
+            assert_eq!(*probe, single);
+        }
+        assert_eq!(batch.probes[0].class, DefectClass::Clean);
+        assert_eq!(batch.probes[1].class, DefectClass::StaleAdvanceable);
+        let current = audit(&root, &root, &table, false, None).unwrap();
+        assert_eq!(current.probes[0].class, DefectClass::Unlinked);
+        assert_eq!(current.probes[1], batch.probes[1]);
         let _ = fs::remove_dir_all(root);
     }
 
