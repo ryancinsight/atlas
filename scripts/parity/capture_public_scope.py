@@ -16,13 +16,9 @@ import sys
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 from atlas_parity_references import references
-from atlas_parity_schema import api_identity, need, read_json
-from atlas_parity_tables import canonical, pack, unpack
+from atlas_parity_schema import api_identity, file_sha256, need, read_json
+from atlas_parity_tables import canonical, canonical_record_sha256, pack, unpack
 from atlas_parity_scope_sources import audit_identity, classify, family_rows, input_parent
-
-
-def sha(data):
-    return hashlib.sha256(data).hexdigest()
 
 
 def write(path, value, compact=False):
@@ -36,8 +32,8 @@ def source_document(base, framework):
              "pytorch": "scope.json", "tensorflow": "classified-declarations.json"}
     path = base / files[framework]
     document = read_json(path)
-    return document, {"name": path.name, "sha256": sha(path.read_bytes()), "bytes": path.stat().st_size,
-                      "semantic_sha256": sha(canonical(document).encode())}
+    return document, {"name": path.name, "sha256": file_sha256(path), "bytes": path.stat().st_size,
+                      "semantic_sha256": canonical_record_sha256(document, document["records"])}
 
 
 def contract_document(base, framework, document):
@@ -86,7 +82,7 @@ def main():
         expected = baselines[framework]
         if audit != base:
             parent = audit / "inputs/before-classified-declarations-compact.json"
-            parent_hash = sha(parent.read_bytes())
+            parent_hash = file_sha256(parent)
             need(document["input"]["sha256"] == parent_hash, "correction parent input hash drift")
             expected = input_parent(expected, read_json(parent), parent_hash)
             receipt["input_parent"] = "reference/public-scope/tensorflow/correction/baseline-classifications.json"
@@ -125,7 +121,7 @@ def main():
                 need({**original, "framework": framework, "version": expected["version"]} == expected,
                      f"changed original reference payload: {identity}")
             row["reference_id"] = identity
-            row["reference_sha256"] = sha(canonical(framework_refs[identity]).encode())
+            row["reference_sha256"] = hashlib.sha256(canonical(framework_refs[identity]).encode()).hexdigest()
             normalized_rows.append(row)
             visibility, role, family, signature = classify(framework, row)
             bindings.append({"reference_id": identity, "visibility": visibility, "identity_role": role,
@@ -150,10 +146,10 @@ def main():
             destination.parent.mkdir(parents=True, exist_ok=True)
             shutil.copyfile(source, destination)
             captured_paths.append(destination)
-            extra_receipts.append({"name": name, "sha256": sha(source.read_bytes()), "bytes": source.stat().st_size})
+            extra_receipts.append({"name": name, "sha256": file_sha256(source), "bytes": source.stat().st_size})
         if audit != base:
             manifest = read_json(audit / "manifest.json")
-            baseline_hash = sha((base / "manifest.json").read_bytes())
+            baseline_hash = file_sha256(base / "manifest.json")
             need(manifest["frozen_handoffs"]["scope"]["sha256"] == baseline_hash,
                  "TF correction does not preserve the selected baseline handoff")
             correction_names = ["manifest.json", "correction-history.json", "source-verified-application-routes.json",
@@ -164,7 +160,7 @@ def main():
                 destination.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copyfile(source, destination)
                 captured_paths.append(destination)
-                extra_receipts.append({"name": "correction/" + name, "sha256": sha(source.read_bytes()),
+                extra_receipts.append({"name": "correction/" + name, "sha256": file_sha256(source),
                                        "bytes": source.stat().st_size})
             destination = root / receipt["input_parent"]
             shutil.copyfile(audit / "inputs/before-classified-declarations-compact.json", destination)
@@ -185,7 +181,7 @@ def main():
               "ownership_unresolved_candidates": unresolved, "implementation_owners_verified": 0,
               "new_semantic_closures": 0, "execution_credit": 0, "raw_candidates_removed": 0,
               "full_public_surface_complete": False}
-    artifacts = [{"path": path.relative_to(root).as_posix(), "sha256": sha(path.read_bytes()),
+    artifacts = [{"path": path.relative_to(root).as_posix(), "sha256": file_sha256(path),
                   "role": ("Independent source/proposal correction review; not exact Atlas candidate or runtime qualification"
                            if path.parent.name == "source-review" else
                            "source routing proposal; not semantic or runtime evidence")}

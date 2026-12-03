@@ -112,6 +112,10 @@ Do not inherit earlier initial scope estimates as promised deadlines.
 | M3: distributed/deploy/tooling | M2 and real multi-node/target hardware | Collectives/sharding/training/faults, storage/interop/data pipelines, deployment targets and profiler/debug tooling; no hidden fallback. |
 | M4: release candidate/1.0 | All obligations implemented and qualified | Per-repository exits, exact-head reviews/CI/SemVer, zero skipped required tests, all performance budgets, released upstream receipts, fresh consumers, coherent Atlas gitlinks and post-integration reruns. Only then version/release under normal policy. |
 
+### WP-002 binding conservation
+
+`python3 scripts/atlas-parity.py check` verifies that each frozen declaration has one normalized binding, each selected audit table binds its complete framework inventory, and each binding points to the matching source row and digest. Capture and validation compute the same canonical receipt in bounded batches. The current denominator is 38,096 declarations across 147 reusable contracts. Public visibility remains unresolved for 498 declarations, and 2,587 declarations still lack a planned provider route. Semantic definition and independent scope review remain open.
+
 ## Cross-repository release gates
 
 Release providers before dependents using the actual Cargo/package graph.

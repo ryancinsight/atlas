@@ -4,6 +4,25 @@ import hashlib
 
 from atlas_parity_schema import digest, fields, need, revision
 
+CLASSIFICATIONS = {
+    "numpy": ("classification", frozenset({
+        "private implementation declaration", "public documented contract",
+        "public export pending documented semantics", "source-backed alias/view",
+    })),
+    "jax": ("classification", frozenset({
+        "documented_alias_or_inherited_generated_view", "public_documented_or_exported",
+        "private_implementation_positive_evidence", "unresolved",
+    })),
+    "pytorch": ("scope_classification", frozenset({
+        "documented_public_contract", "private_implementation_positive_evidence",
+        "public_alias_inherited_generated_view", "unresolved",
+    })),
+    "tensorflow": ("scope_class", frozenset({
+        "documented_public_api", "positive_evidence_private_implementation",
+        "public_export_view_alias_generated_inherited_identity", "unresolved",
+    })),
+}
+
 
 def audit_identity(framework, document, expected):
     """Reject relabeling before capture, and recheck the complete restored audit."""
@@ -105,38 +124,28 @@ def family_rows(framework, document, key, source_artifact, caps, repos):
 
 
 def classify(framework, row):
-    classes = {"numpy": {"private implementation declaration", "public documented contract",
-                         "public export pending documented semantics", "source-backed alias/view"},
-               "jax": {"documented_alias_or_inherited_generated_view", "public_documented_or_exported",
-                       "private_implementation_positive_evidence", "unresolved"},
-               "pytorch": {"documented_public_contract", "private_implementation_positive_evidence",
-                           "public_alias_inherited_generated_view", "unresolved"},
-               "tensorflow": {"documented_public_api", "positive_evidence_private_implementation",
-                              "public_export_view_alias_generated_inherited_identity", "unresolved"}}
-    key = "scope_classification" if framework == "pytorch" else "scope_class" if framework == "tensorflow" else "classification"
-    need(framework in classes and isinstance(row.get(key), str) and row[key] in classes[framework],
+    need(framework in CLASSIFICATIONS, "unknown source publicness classification")
+    key, allowed = CLASSIFICATIONS[framework]
+    kind = row.get(key)
+    need(isinstance(kind, str) and kind in allowed,
          "unknown source publicness classification")
     need(row.get("excluded", False) is False and row.get("unsupported_capability_exclusion", False) is False,
          "source classification cannot exclude a retained obligation")
     if framework == "numpy":
-        kind = row["classification"]
         visible = ("internal_source_candidate" if row["visibility"] == "private" else
                    "public_export_or_view" if "view" in kind or "export" in kind else "documented_public")
         return (visible, row["candidate_role"], row["primary_contract"],
                 "; ".join(view.get("kind", "declaration view") for view in row["signature_variant_links"]))
     if framework == "jax":
-        kind = row["classification"]
         visible = ("publicness_unresolved" if kind == "unresolved" else
                    "internal_source_candidate" if kind == "private_implementation_positive_evidence" else
                    "public_export_or_view" if "view" in kind else "documented_public")
         return visible, kind, row["group"], row["signature"]["status"]
     if framework == "pytorch":
-        kind = row["scope_classification"]
         visible = ("documented_extension_hook" if kind == "private_implementation_positive_evidence" else
                    "publicness_unresolved" if kind == "unresolved" else
                    "public_export_or_view" if "view" in kind else "documented_public")
         return visible, kind, row["family_proposal"], row["signature"]["status"]
-    kind = row["scope_class"]
     # The current policy page conflicts with frozen public API traversal/goldens.
     # Preserve all 486 proposals as unresolved; no namespace-based exclusion.
     visible = ("publicness_unresolved" if kind in {"positive_evidence_private_implementation", "unresolved"} else

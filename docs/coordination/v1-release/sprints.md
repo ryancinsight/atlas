@@ -22,6 +22,8 @@ The baseline inventory implementation in [Atlas #885](https://github.com/ryancin
 - [ ] **v0.1.8** Open evidence slots for hardware, independent oracles, registry visibility and reviewer capacity.
 - [ ] **v0.1.9** Review the scope, known gaps and next patch/minor entries across the 30 repos.
 
+The [WP-002 binding audit](../../parity/execution.md#wp-002-binding-conservation) records v0.1.6 validation of the current denominator and the remaining definition and ownership gaps.
+
 ### v0.1.2 default-branch evidence
 
 The 2026-12-03 GitHub comparison used all 29 gitlinks at Atlas [`efb7538e`](https://github.com/ryancinsight/atlas/commit/efb7538e6293845e105e41f6ca817abca431d9d0). The published defaults matched four gitlinks (apollo, harmonia, moirai, proteus). The other 25 pins were ancestors of their observed defaults, two to 20 commits behind. No pin was ahead or diverged.

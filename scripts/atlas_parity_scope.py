@@ -1,12 +1,12 @@
 """Public-surface routing is distinct from whole-API semantic qualification."""
 
-from collections import Counter
+from collections import Counter, defaultdict
 import hashlib
 from pathlib import Path
 
-from atlas_parity_schema import (digest, fields, local_path, need, read_json, revision,
+from atlas_parity_schema import (digest, fields, file_sha256, local_path, need, read_json, revision,
                                  source_entry_at, unique)
-from atlas_parity_tables import canonical, unpack
+from atlas_parity_tables import canonical, canonical_record_sha256, unpack
 from atlas_parity_scope_sources import audit_identity, classify, family_rows, input_parent
 
 VISIBILITY = {"documented_public", "public_export_or_view", "internal_source_candidate",
@@ -62,17 +62,8 @@ def source_records(document):
     return unpack(document)
 
 
-def restore_audit(document, refs):
-    """Prove the complete rich audit survives table storage/reference reuse."""
-    metadata = dict(document["metadata"])
-    fields(metadata, {"capture_receipt": dict, "restore_original_record": bool,
-                      "duplicate_original_record": str}, "source-audit capture")
-    receipt = metadata.pop("capture_receipt")
-    digest(receipt.get("semantic_sha256"), "source-audit semantic receipt")
-    restore_original = metadata.pop("restore_original_record")
-    metadata.pop("duplicate_original_record")
-    rows = []
-    for original in source_records(document):
+def _restored_rows(records, refs, restore_original):
+    for original in records:
         fields(original, {"reference_id": str, "reference_sha256": str}, "source detail")
         need(original["reference_id"] in refs, "source detail: unknown reference identity")
         row = dict(original)
@@ -80,11 +71,47 @@ def restore_audit(document, refs):
         row.pop("reference_sha256")
         if restore_original:
             row["original_record"] = refs[identity]
-        rows.append(row)
-    result = {**metadata, "records": rows}
-    need(hashlib.sha256(canonical(result).encode()).hexdigest() == receipt["semantic_sha256"],
+        yield row
+
+
+def _verified_audit(document, refs, records, *, restore):
+    metadata = dict(document["metadata"])
+    fields(metadata, {"capture_receipt": dict, "restore_original_record": bool,
+                      "duplicate_original_record": str}, "source-audit capture")
+    receipt = metadata.pop("capture_receipt")
+    digest(receipt.get("semantic_sha256"), "source-audit semantic receipt")
+    restore_original = metadata.pop("restore_original_record")
+    metadata.pop("duplicate_original_record")
+    restored = _restored_rows(records, refs, restore_original)
+    if restore:
+        records = restored = list(restored)
+    need(canonical_record_sha256(metadata, restored) == receipt["semantic_sha256"],
          "public scope: rich audit roundtrip differs from captured source")
-    return result
+    return {**metadata, "records": records}
+
+
+def restore_audit(document, refs):
+    """Reconstruct and verify the complete audit for callers that need it."""
+    return _verified_audit(document, refs, source_records(document), restore=True)
+
+
+def validate_source_bindings(framework, records, identities, bindings, refs, framework_count):
+    """Check the selected table conserves all its framework's source rows."""
+    source_ids = unique(records, "reference_id", "source-audit detail")
+    need(len(source_ids) == len(identities) == framework_count and
+         all(identity in source_ids and refs[identity]["framework"] == framework for identity in identities),
+         "source-audit table lost a candidate or contains unbound duplicate/extra rows")
+    for identity in identities:
+        row = bindings[identity]
+        need(row["source_row"] < len(records), f"{identity}: missing source row")
+        original = records[row["source_row"]]
+        expected = hashlib.sha256(canonical(refs[identity]).encode()).hexdigest()
+        need(original.get("reference_id") == identity and original.get("reference_sha256") == expected,
+             f"{identity}: source detail belongs to another signature/declaration")
+        visibility, role, family, signature = classify(framework, original)
+        need((row["visibility"], row["identity_role"], row["contract"], row["signature_status"]) ==
+             (visibility, role, framework + ":" + family, signature),
+             f"{identity}: normalized binding differs from source classification/route/signature")
 
 
 def validate_scope(root: Path, relative: str, refs: dict, capabilities: dict,
@@ -104,7 +131,7 @@ def validate_scope(root: Path, relative: str, refs: dict, capabilities: dict,
         fields(row, {"sha256": str, "role": str}, identity)
         digest(row["sha256"], identity)
         path = local_path(root, identity)
-        need(hashlib.sha256(path.read_bytes()).hexdigest() == row["sha256"],
+        need(file_sha256(path) == row["sha256"],
              f"{identity}: public-scope artifact hash drift")
         documents[identity] = read_json(path)
         paths.append(path)
@@ -113,39 +140,29 @@ def validate_scope(root: Path, relative: str, refs: dict, capabilities: dict,
     contracts = unique(documents[index["contracts"]], "id", "reusable source contract")
     rows = source_records(documents[index["bindings"]])
     bindings = validate_bindings(rows, refs, contracts, capabilities, repositories)
-    source_tables, restored, baselines = {}, {}, {}
-    for snapshot in snapshots:
+    groups = defaultdict(list)
+    for identity, row in bindings.items():
+        groups[row["source_artifact"]].append(identity)
+    framework_counts = Counter(row["framework"] for row in refs.values())
+    snapshots_by_framework = {snapshot["framework"]: snapshot for snapshot in snapshots}
+    for path, identities in groups.items():
+        need(path in documents, f"{identities[0]}: unregistered source detail")
+        framework = refs[identities[0]]["framework"]
+        snapshot = snapshots_by_framework[framework]
         data = read_json(local_path(root, snapshot["path"]))
-        baselines[snapshot["framework"]] = {"version": snapshot["version"],
+        expected = {"version": snapshot["version"],
             "revision": data["source_revision"], "inventory_sha256": snapshot["sha256"],
             "inventory_records": snapshot["records"], "primary_records": data["records"]}
-    for identity, row in bindings.items():
-        path = row["source_artifact"]
-        need(path in documents, f"{identity}: unregistered source detail")
-        if path not in source_tables:
-            restored[path] = restore_audit(documents[path], refs)
-            framework = refs[identity]["framework"]
-            expected = baselines[framework]
-            parent = documents[path]["metadata"]["capture_receipt"].get("input_parent")
-            if parent is not None:
-                need(parent in documents, "source-audit parent is not a registered candidate input")
-                expected = input_parent(expected, documents[parent], artifacts[parent]["sha256"])
-            audit_identity(framework, restored[path], expected)
-            source_tables[path] = source_records(documents[path])
-            source_ids = unique(source_tables[path], "reference_id", "source-audit detail")
-            need(set(source_ids) == {ref_id for ref_id, ref in refs.items() if ref["framework"] == framework},
-                 "source-audit table lost a candidate or contains unbound duplicate/extra rows")
-        records = source_tables[path]
-        need(row["source_row"] < len(records), f"{identity}: missing source row")
-        original = records[row["source_row"]]
-        expected = hashlib.sha256(canonical(refs[identity]).encode()).hexdigest()
-        need(original.get("reference_id") == identity and original.get("reference_sha256") == expected,
-             f"{identity}: source detail belongs to another signature/declaration")
-        framework = refs[identity]["framework"]
-        visibility, role, family, signature = classify(framework, original)
-        need((row["visibility"], row["identity_role"], row["contract"], row["signature_status"]) ==
-             (visibility, role, framework + ":" + family, signature),
-             f"{identity}: normalized binding differs from source classification/route/signature")
+        document = documents[path]
+        records = source_records(document)
+        audit = _verified_audit(document, refs, records, restore=False)
+        parent = document["metadata"]["capture_receipt"].get("input_parent")
+        if parent is not None:
+            need(parent in documents, "source-audit parent is not a registered candidate input")
+            expected = input_parent(expected, documents[parent], artifacts[parent]["sha256"])
+        audit_identity(framework, audit, expected)
+        validate_source_bindings(framework, records, identities, bindings, refs, framework_counts[framework])
+        del data, expected, audit, records
     derived_documents = {}
     for identity, row in contracts.items():
         need(row["source_artifact"] in documents, f"{identity}: missing contract source")
