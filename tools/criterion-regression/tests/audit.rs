@@ -248,6 +248,18 @@ fn fails_closed_on_within_replication_universe_mismatch() {
     let result = fixture.audit().unwrap();
 
     assert_eq!(result.first.universe_mismatches.len(), 2);
+    assert_eq!(
+        result.first.universe_mismatches[0].benchmark,
+        PathBuf::from("group/base-only")
+    );
+    assert_eq!(
+        result.first.universe_mismatches[1].benchmark,
+        PathBuf::from("group/candidate-only")
+    );
+    assert_eq!(
+        result.first.required_confidence_level.to_bits(),
+        0.975_f64.to_bits()
+    );
     assert!(result.has_failures());
 }
 
@@ -396,4 +408,9 @@ fn rejects_malformed_change_estimate_in_second_replication() {
     let error = fixture.audit().unwrap_err();
 
     assert!(matches!(error, CheckError::Json { .. }));
+    let root = fixture.criterion_root(Replication::Second, MeasurementOrder::BaselineFirst);
+    assert!(matches!(
+        required_confidence_level(&root, "atlas-base"),
+        Err(CheckError::Json { .. })
+    ));
 }
