@@ -116,6 +116,12 @@ the recorded stack. They are local work until they independently satisfy the
 [promotion gate](#promotion-gate) and enter Atlas through a reviewed submodule
 addition.
 
+Run `python3 scripts/atlas-pin-drift.py --rev HEAD --json` for a release
+drift report. It records the Atlas commit and the advertised commit and
+tree for each measured default branch. A scan with missing pins, remotes
+or incomplete history exits with status 2 unless a definite drift
+finding or malformed waiver takes precedence.
+
 ## Current stack
 
 At this revision, [`.gitmodules`](.gitmodules) records 29 packages.
