@@ -20,44 +20,20 @@
 //! narrowed.
 
 use std::path::Path;
-use std::process::Command;
 
 use crate::error::Error;
 
-/// Run `git` in `repo`, returning trimmed stdout, or `None` when the command
-/// fails. A failed plumbing command is an absent answer, not a defect.
-fn git(repo: &Path, args: &[&str]) -> Result<Option<String>, Error> {
-    let output = Command::new("git")
-        .arg("--no-pager")
-        .arg("-C")
-        .arg(repo)
-        .args(args)
-        .output()?;
-    if output.status.success() {
-        Ok(Some(
-            String::from_utf8_lossy(&output.stdout).trim().to_owned(),
-        ))
-    } else {
-        Ok(None)
-    }
-}
+mod manifests;
+
+use super::git::query;
+pub(super) use manifests::read_manifests;
 
 /// Ask the remote which branch `HEAD` points at, without relying on any local
 /// ref. A submodule cloned with `--depth=1` at a gitlink has no
 /// `refs/remotes/origin/HEAD`, which is exactly the state the scheduled audit
 /// runs in, so the local symref alone is not enough.
 fn remote_default_branch(repo: &Path) -> Option<String> {
-    let output = Command::new("git")
-        .arg("--no-pager")
-        .arg("-C")
-        .arg(repo)
-        .args(["ls-remote", "--symref", "origin", "HEAD"])
-        .output()
-        .ok()?;
-    if !output.status.success() {
-        return None;
-    }
-    let stdout = String::from_utf8_lossy(&output.stdout);
+    let stdout = query(repo, &["ls-remote", "--symref", "origin", "HEAD"]).ok()??;
     // The protocol line reads `ref: refs/heads/<branch>\tHEAD`; the target line
     // below it is the commit, which `fetch` will bring down.
     stdout.lines().find_map(|line| {
@@ -70,7 +46,7 @@ fn remote_default_branch(repo: &Path) -> Option<String> {
 /// The default branch name for a member, from the local remote-tracking symref
 /// when present, else from the remote itself.
 fn default_branch(repo: &Path) -> Result<Option<String>, Error> {
-    if let Some(short) = git(
+    if let Some(short) = query(
         repo,
         &["symbolic-ref", "-q", "--short", "refs/remotes/origin/HEAD"],
     )? && !short.is_empty()
@@ -100,8 +76,8 @@ pub(crate) fn default_tip(member: &Path) -> Result<Option<String>, Error> {
     };
     // Best-effort refresh: a fetch failure is not fatal, because a
     // remote-tracking ref from an earlier run still answers the question.
-    let _ = git(member, &["fetch", "--quiet", "origin", &branch])?;
-    git(
+    let _ = query(member, &["fetch", "--quiet", "origin", &branch])?;
+    query(
         member,
         &[
             "rev-parse",
@@ -117,6 +93,7 @@ mod tests {
 
     use super::*;
     use std::path::PathBuf;
+    use std::process::Command;
 
     fn git_ok(repo: &Path, args: &[&str]) {
         let status = Command::new("git")
@@ -176,7 +153,7 @@ mod tests {
         .unwrap();
         git_ok(&upstream, &["add", "."]);
         git_ok(&upstream, &["commit", "-m", "0.6.0"]);
-        let expected = git(&upstream, &["rev-parse", "HEAD"]).unwrap().unwrap();
+        let expected = query(&upstream, &["rev-parse", "HEAD"]).unwrap().unwrap();
 
         let tip = default_tip(&clone).unwrap();
         assert_eq!(
