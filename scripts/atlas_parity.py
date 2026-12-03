@@ -13,7 +13,7 @@ from atlas_parity_decisions import validate_decisions
 from atlas_parity_closure import validate_closure
 from atlas_parity_evidence import (PROMOTED, review, states, validate_evidence,
                                    validate_mappings, validate_source_definition)
-from atlas_parity_references import references
+from atlas_parity_references import reference_inventory, references
 from atlas_parity_scope import validate_scope
 from atlas_parity_workflows import validate_workflows
 from atlas_parity_core import validate_core_tensor
@@ -101,13 +101,18 @@ def program_structure(program: dict, capabilities: dict, repositories: dict, pac
                      f"{identity}: capability prerequisite {prerequisite} scheduled later")
 
 
-def load(root: Path = DEFAULT) -> dict:
+def _read_program(root: Path) -> dict:
     program = read_json(local_path(root, "program.json"))
     fields(program, {"schema_version": int, "program_version": str, "atlas_base_revision": str,
                      "definition_complete": bool, "reference_snapshots": list, "files": dict,
                      "open_decisions": list, "definition_gaps": list,
                      "implementation_blockers": list}, "program")
     need(program["schema_version"] == 1, "unsupported parity schema version")
+    return program
+
+
+def load(root: Path = DEFAULT) -> dict:
+    program = _read_program(root)
     objects = {}
     for key in ("capabilities", "repositories", "work_packages", "mappings", "evidence", "repository_evidence", "decisions"):
         value = read_json(local_path(root, program["files"].get(key)))
@@ -304,13 +309,25 @@ def committed_inputs(paths: list[Path], repository: Path, candidate: str) -> lis
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=("check", "report", "qualify"))
+    parser.add_argument("mode", choices=("check", "report", "qualify", "reference-inventory"))
     parser.add_argument("--root", type=Path, default=DEFAULT)
     parser.add_argument("--gate", choices=("definition", "release"), default="definition")
     parser.add_argument("--review-evidence", type=Path,
                         help="External post-commit exact-revision review/repository evidence JSON")
+    parser.add_argument("--require-complete", action="store_true",
+                        help="Fail reference-inventory when a frozen public surface is incomplete")
     args = parser.parse_args()
+    if args.require_complete and args.mode != "reference-inventory":
+        parser.error("--require-complete requires reference-inventory")
     try:
+        if args.mode == "reference-inventory":
+            program = _read_program(args.root)
+            inventory = reference_inventory(args.root, program["reference_snapshots"])
+            complete = all(row["public_surface_complete"] for row in inventory)
+            print(json.dumps({"schema_version": 1, "program_version": program["program_version"],
+                              "reference_declarations": sum(row["records"] for row in inventory),
+                              "public_surface_complete": complete, "inventories": inventory}, indent=2))
+            return int(args.require_complete and not complete)
         bundle = load(args.root)
         if args.mode == "qualify":
             candidate = subprocess.check_output(["git", "-C", str(args.root), "rev-parse", "HEAD"],

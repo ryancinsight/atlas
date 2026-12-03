@@ -16,7 +16,7 @@ The baseline inventory implementation in [Atlas #885](https://github.com/ryancin
 - [ ] **v0.1.2** Reconcile default-branch drift and identify whether each difference affects the selected product path.
 - [ ] **v0.1.3** Record each Rust, Python, Git and installed-app artifact line, including first-publication and private scope decisions.
 - [ ] **v0.1.4** Review the [registered product paths and evidence assignments](critical-features.md) with member owners and independent reviewers.
-- [ ] **v0.1.5** Close the four WP-001 reference inventories against frozen public references.
+- [ ] **v0.1.5** Close the four WP-001 reference inventories against frozen public references. Review the [frozen reference receipt](../../parity/execution.md#wp-001-frozen-reference-receipt) and resolve the remaining public-surface gaps.
 - [ ] **v0.1.6** Run WP-002 and resolve duplicate identities, missing definitions and denominator discrepancies.
 - [ ] **v0.1.7** Compare current package and feature baselines with the runtime and board records.
 - [ ] **v0.1.8** Open evidence slots for hardware, independent oracles, registry visibility and reviewer capacity.
