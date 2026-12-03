@@ -1350,7 +1350,9 @@ python3 scripts/publish-order.py --exact-gitlinks --json  # committed Atlas stat
 The default publish scan reads current provider worktrees for development
 inspection. `--exact-gitlinks` reads manifests from the provider commits
 recorded by the current Atlas `HEAD`, so dirty nested worktrees cannot change a
-release-graph claim.
+release-graph claim. An incomplete scan exits with status 2. The JSON
+`skipped` field identifies unreadable manifests and any registered gitlinks
+whose pinned source is missing or unreadable.
 
 The script builds the first-party graph over normal and build dependencies,
 separates dev-dependency edges (which do not constrain order and legally form

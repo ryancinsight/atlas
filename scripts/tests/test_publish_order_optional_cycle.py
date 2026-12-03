@@ -16,6 +16,7 @@ from __future__ import annotations
 
 import json
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -99,7 +100,7 @@ def _run_with_members(members: dict[str, dict[str, bool]]) -> subprocess.Complet
             )
 
         return subprocess.run(
-            ["python", str(SCRIPT), "--root", str(root), "--json"],
+            [sys.executable, str(SCRIPT), "--root", str(root), "--json"],
             capture_output=True, text=True, encoding="utf-8", check=False,
         )
 
