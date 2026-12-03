@@ -58,6 +58,16 @@ The canonical `publish-order.py --json --exact-gitlinks` completed with no missi
 
 The parity structural check passed. Definition and release qualification remain open. The run reported 16 definition blocker entries and 131 release blocker entries, including inherited definition gaps, on the audited baseline with Electra’s new register row. Member builds, device tests and artifact publishing belong to the numbered sprint exits.
 
+### v0.1.7 lock and feature reconciliation
+
+The lock audit replayed 93 Cargo manifests and 13 committed locks across the Atlas gitlinks for Ares, CFDrs, Electra, Kwavers, Metis and Moirai. All six repositories kept identical workspace ownership, declared Git edges, standalone lock verdicts and fixture exemptions. The feature column records manifest requests. Product runtime acceptance remains attached to the individual handoffs.
+
+| Handoff | Manifest and committed lock evidence | Runtime or board record |
+| --- | --- | --- |
+| F05 · Moirai → Metis | Metis `6e67f4c2` declares the WebView edge for CLI and for the macOS/iOS host target. Its lock selects Moirai WebView 0.12.0 from Git `e3840319`. The WebView manifest blob matches the one at Atlas’s Moirai gitlink `aae9ba6f`. | Installed Windows lifecycle cases are tracked by METIS-WEBVIEW-RUST-001. [Metis #614](https://github.com/ryancinsight/metis/pull/614) records the remaining native Windows acceptance after the page migration. |
+| F15 · Harmonia → Ares and CFDrs | Both consumer locks select `harmonia-coupling` 0.1.4 from Git `0e2f7f05`. Both disable defaults. `cfd-2d` explicitly requests `std`. Atlas carries Harmonia `373e19dc`, whose manifest disables publication. | [CFDrs #612](https://github.com/ryancinsight/CFDrs/pull/612) records a packaging replay that reached the Harmonia registry dependency after resolving the internal paths. Structural transfer and restart replay remain F15 exits. |
+| F20 · Electra → CFDrs and Kwavers | `cfd-1d` and `kwavers-driver` lock `electra-network` 0.9.4 to the same Git source `b17666d8` as the Atlas Electra gitlink. Both use default settings with no additional features declared on that edge. | [CFDrs #612](https://github.com/ryancinsight/CFDrs/pull/612) records the normalized registry archive used during packaging. [Atlas #887](https://github.com/ryancinsight/atlas/pull/887) tracks adoption of the reviewed consumer pins. |
+
 ## Work that can start now
 
 - Run F01–F03 root cases, secure native hardware and collect clean consumer manifests while owner/release decisions proceed.
