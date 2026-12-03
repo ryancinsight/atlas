@@ -14,11 +14,11 @@
   "waivers": [
     {
       "member": "electra",
-      "reason": "ATLAS-ELECTRA-DOCS-20261201: Electra PRs #110, #111, #114 and #116 change only Markdown after Atlas #872 selected the published provider and both consumer locks. Retain that exact source for artifact and standalone lock verification.",
+      "reason": "ATLAS-ELECTRA-DOCS-20261201: Atlas #872 selected the published Electra artifact and both standalone consumer locks. Main also contains the reviewed documentation updates and the exact polygon predicates from Electra #118. Keep the published source as the integration identity until both consumers qualify a later provider release.",
       "reopen": "The next verified Electra provider source and both standalone consumer locks are aligned. Advance repos/electra and delete this bounded waiver.",
       "gitlink": "b17666d830a6e36337ff692e75d5f791e130ac29",
-      "tip_tree": "408935f69479bc709182aec6a3c9b81b70e9fbcd",
-      "max_commits": 9
+      "tip_tree": "fbe21d26af1a227e93838ccae0169d315782d5c1",
+      "max_commits": 14
     }
   ]
 }
