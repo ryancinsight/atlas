@@ -10,6 +10,9 @@ After any v0.y.9, use v0.y.10 and later for compatible repairs or reruns that st
 
 - [ ] **v0.1.0** Inventory all current Atlas gitlinks, including Electra, and name maintainers for each release handoff.
 - [ ] **v0.1.1** Record the exact manifest and candidate source for each crate, tool, binary and verification project.
+
+The baseline inventory implementation in [Atlas #885](https://github.com/ryancinsight/atlas/pull/885) records all 29 gitlinks and 290 Cargo manifest blob IDs on the audited revision. The historical replay matches the current-HEAD scan at that revision. Handoff owner review and release-candidate selection remain open for these sprints.
+
 - [ ] **v0.1.2** Reconcile default-branch drift and identify whether each difference affects the selected product path.
 - [ ] **v0.1.3** Record each Rust, Python, Git and installed-app artifact line, including first-publication and private scope decisions.
 - [ ] **v0.1.4** Compile a product-path critical-feature inventory for each member and assign evidence and review owners.
