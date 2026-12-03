@@ -1,6 +1,6 @@
-use std::ffi::{OsStr, OsString};
+use std::ffi::OsStr;
 use std::path::Path;
-use std::process::{Command, Output};
+use std::process::Command;
 
 use crate::CheckoutError;
 
@@ -13,13 +13,7 @@ where
     I: IntoIterator<Item = S>,
     S: AsRef<OsStr>,
 {
-    let output = command(directory, arguments)
-        .output()
-        .map_err(|source| CheckoutError::Io {
-            path: directory.to_path_buf(),
-            source,
-        })?;
-    require_success(operation, output).map(|_| ())
+    stdout(directory, operation, arguments).map(|_| ())
 }
 
 pub(super) fn output<I, S>(
@@ -31,42 +25,39 @@ where
     I: IntoIterator<Item = S>,
     S: AsRef<OsStr>,
 {
-    let output = command(directory, arguments)
+    text(stdout(directory, operation, arguments)?, operation)
+}
+
+pub(super) fn text(bytes: Vec<u8>, operation: &'static str) -> Result<String, CheckoutError> {
+    String::from_utf8(bytes)
+        .map(|text| text.trim().to_owned())
+        .map_err(|source| CheckoutError::GitOutput { operation, source })
+}
+
+pub(super) fn stdout<I, S>(
+    directory: &Path,
+    operation: &'static str,
+    arguments: I,
+) -> Result<Vec<u8>, CheckoutError>
+where
+    I: IntoIterator<Item = S>,
+    S: AsRef<OsStr>,
+{
+    let output = Command::new("git")
+        .args(arguments)
+        .current_dir(directory)
         .output()
         .map_err(|source| CheckoutError::Io {
             path: directory.to_path_buf(),
             source,
         })?;
-    let output = require_success(operation, output)?;
-    String::from_utf8(output.stdout)
-        .map(|text| text.trim().to_owned())
-        .map_err(|source| CheckoutError::GitOutput { operation, source })
-}
-
-fn command<I, S>(directory: &Path, arguments: I) -> Command
-where
-    I: IntoIterator<Item = S>,
-    S: AsRef<OsStr>,
-{
-    let mut command = Command::new("git");
-    command.args(arguments);
-    command.current_dir(directory);
-    command
-}
-
-fn require_success(operation: &'static str, output: Output) -> Result<Output, CheckoutError> {
     if output.status.success() {
-        return Ok(output);
+        return Ok(output.stdout);
     }
 
-    let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
     Err(CheckoutError::Git {
         operation,
         status: output.status,
-        stderr,
+        stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
     })
-}
-
-pub(super) fn arguments<const N: usize>(values: [&str; N]) -> [OsString; N] {
-    values.map(OsString::from)
 }
