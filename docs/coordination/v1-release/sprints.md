@@ -39,6 +39,17 @@ Six comparisons changed only documentation (ares, consus, gaia, metis, ritk, the
 
 [Atlas #889](https://github.com/ryancinsight/atlas/pull/889) adds the exact-tip drift report. Keep these decisions and the exact consumer results open until the selected candidates pass their acceptance paths.
 
+### v0.1.3 artifact evidence
+
+| Channel | Artifact declarations at the audited member pins | Evidence to close |
+| --- | --- | --- |
+| crates.io | The [crate inventory](packages.tsv) records manifest versions and publication settings. Use `scripts/atlas-published-drift.py` to compare owned archives, report yanks and record sparse-index SHA-256. | A matching cached archive records its identity at the cached index revision. Verify live index availability, first-publication ownership and clean consumer resolution for the selected cohort. |
+| PyPI | `aequitas-python`, `apollo-fft`, `cfdrs-python`, `coeus-python`, `consus-python`, `helios-python`, `hephaestus-python`, `kwavers-python`, `leto-python`, `metis-ui`, `moirai-python`, and `ritk-python` have dynamic Python versions in the pinned `pyproject.toml` files. | Record the wheel's actual package name, metadata version, target, embedded source revision and published checksum. Install the selected wheel in a clean environment. |
+| Git and private | The pinned `harmonia-coupling 0.1.4` and `hyperion 0.1.1` manifests disable registry publication. The Photon MC and Electra consumer manifests identify exact Git sources. | Verify checkout or archive identity at the selected pin, document each owner’s channel decision, and run the clean consumer handoffs F15, F19 and F20. |
+| Desktop | RITK `ritk-snap 0.4.0` is the pinned AsterSlice application. Its Métis packaging workflow creates a Windows package. Metis provides the packaging tool, and Electra's workspace release workflow verifies crate archives. | Attach an installed-app receipt with OS, exact packaging-tool revision, digest and workflow replay for each admitted desktop product. |
+
+Cached Cargo receipts matched the sparse index checksum and recorded unyanked status for `electra-network 0.9.4` and `eunomia 0.12.1`. Electra's archive embeds the audited revision `b17666d8`. Eunomia's archive embeds `b05dc061`, which is a separate source identity from the Atlas gitlink. Receipt and consumer qualification remain open for the full release cohort.
+
 ## v0.2.x · Freeze the first provider contracts
 
 - [ ] **v0.2.0** Complete WP-003/004 semantic mapping and provider decisions for the first consumer paths.

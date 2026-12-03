@@ -32,7 +32,9 @@ source, since no version bump can reconcile them; the crate needs a registry nam
 own (ADR 0037 section 3). A name the index lacks is not asked about, and owners requests
 are spaced one second apart (crates.io's crawler policy).
 
-Comparison: the `.crate` at the manifest version comes from static.crates.io; its
+Comparison: the `.crate` at the manifest version comes from static.crates.io and
+must match the sparse index SHA-256. Yanked versions retain their historical
+identity and count as findings for new resolutions. The archive’s
 `src/**` and `Cargo.toml.orig` are compared by SHA-256 with `src/**` and `Cargo.toml`
 in the crate's directory at the tip. `.cargo_vcs_info.json` and `Cargo.lock` are
 ignored, as is anything else outside `src/` and the manifest (a `build.rs`, a README).
@@ -57,8 +59,8 @@ other than 200, and a network error that outlasts its retries (five attempts, ba
 doubling from two seconds) fail the tool: an outage is never read as "not drifted" or as
 "owned".
 
-Exit status: 0 every crate measured and none drifted or foreign-named; 1 a published
-crate drifted or a name belongs to another account; 2 the measurement failed (registry,
+Exit status: 0 every crate measured with no findings; 1 a published
+crate drifted, the version is yanked or a name belongs to another account; 2 the measurement failed (registry,
 git, or cargo).
 
     python scripts/atlas-published-drift.py                  # JSON, whole stack
@@ -76,6 +78,7 @@ import http.client
 import io
 import json
 import random
+import re
 import sys
 import tarfile
 import tempfile
@@ -88,6 +91,7 @@ from collections.abc import Callable, Sequence
 from concurrent.futures import ThreadPoolExecutor
 from dataclasses import asdict, dataclass, field
 from pathlib import Path, PurePosixPath
+from typing import BinaryIO
 
 SCRIPTS = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPTS))
@@ -142,6 +146,8 @@ PUBLISHED_CURRENT = "published-current"
 PUBLISHED_DRIFTED = "published-drifted"
 STATUSES = (NEVER_PUBLISHED, FOREIGN_NAME, UNPUBLISHED_VERSION, PUBLISHED_CURRENT,
             PUBLISHED_DRIFTED)
+SHA256 = re.compile(r"[0-9a-f]{64}\Z")
+DIGEST_CHUNK_BYTES = 128 * 1024
 
 Fetch = Callable[[str], "tuple[int, bytes]"]
 
@@ -190,7 +196,8 @@ def http_get(url: str, timeout: float = HTTP_TIMEOUT_SECONDS) -> tuple[int, byte
             with urllib.request.urlopen(request, timeout=timeout) as response:
                 return response.status, response.read()
         except urllib.error.HTTPError as error:
-            return error.code, b""
+            with error:
+                return error.code, b""
         except (urllib.error.URLError, OSError, http.client.HTTPException) as error:
             if attempt == TRANSPORT_ATTEMPTS:
                 raise RegistryError(f"{url}: {error} (after {attempt} attempts)") from error
@@ -198,14 +205,39 @@ def http_get(url: str, timeout: float = HTTP_TIMEOUT_SECONDS) -> tuple[int, byte
     raise AssertionError("unreachable: the last attempt returns or raises")
 
 
-def index_versions(name: str, fetch: Fetch) -> list[str] | None:
-    """Versions the index lists for `name`, or None when it was never published."""
+@dataclass(frozen=True, slots=True)
+class IndexVersion:
+    checksum: str
+    yanked: bool
 
-    def text(url: str) -> tuple[int, str]:
-        status, body = fetch(url)
-        return status, body.decode("utf-8")
 
-    return crates_pending.published_versions(name, text)
+def index_versions(name: str, fetch: Fetch) -> dict[str, IndexVersion] | None:
+    """Read release identities from the sparse index, keeping yanked records."""
+    status, body = fetch(f"https://index.crates.io/{crates_pending.index_path(name)}")
+    if status == 404:
+        return None
+    if status != 200:
+        raise RegistryError(f"crates.io index returned HTTP {status} for {name}")
+    versions = {}
+    try:
+        for line in io.BytesIO(body):
+            if not line.strip():
+                continue
+            row = json.loads(line)
+            if not isinstance(row, dict):
+                raise RegistryError(f"invalid sparse-index row for {name}")
+            version, checksum, yanked = row.get("vers"), row.get("cksum"), row.get("yanked")
+            if (not isinstance(version, str) or not version or version in versions
+                    or not isinstance(checksum, str) or SHA256.fullmatch(checksum) is None
+                    or not isinstance(yanked, bool)
+                    or not isinstance(row.get("name"), str) or row["name"].lower() != name.lower()):
+                raise RegistryError(f"invalid or duplicate sparse-index release for {name}")
+            versions[version] = IndexVersion(checksum, yanked)
+    except (UnicodeError, json.JSONDecodeError) as error:
+        raise RegistryError(f"unreadable sparse index for {name}: {error}") from error
+    if not versions:
+        raise RegistryError(f"empty sparse index for {name}")
+    return versions
 
 
 def crate_owners(name: str, fetch: Fetch) -> list[str]:
@@ -223,12 +255,24 @@ def version_key(version: str) -> tuple:
     core, _, _build = version.partition("+")
     release, _, pre = core.partition("-")
     numbers = tuple(int(part) if part.isdigit() else 0 for part in release.split("."))
-    return (*numbers, 0 if pre else 1, pre)
+    identifiers = tuple((0, int(part)) if part.isdigit() else (1, part)
+                        for part in pre.split(".")) if pre else ()
+    return numbers, not pre, identifiers
 
 
-def normalized_digest(data: bytes) -> str:
-    """SHA-256 of `data` with CRLF line endings read as LF."""
-    return hashlib.sha256(data.replace(b"\r\n", b"\n")).hexdigest()
+def normalized_digest(stream: BinaryIO) -> str:
+    """Hash normalized line endings with bounded memory, including split CRLF pairs."""
+    digest = hashlib.sha256()
+    carry = b""
+    while block := stream.read(DIGEST_CHUNK_BYTES):
+        block = carry + block
+        if block.endswith(b"\r"):
+            block, carry = block[:-1], b"\r"
+        else:
+            carry = b""
+        digest.update(block.replace(b"\r\n", b"\n"))
+    digest.update(carry)
+    return digest.hexdigest()
 
 
 @dataclass(frozen=True)
@@ -265,11 +309,15 @@ def read_published_crate(crate: bytes, name: str, version: str) -> PublishedCrat
                 handle = tree.extractfile(entry)
                 if handle is None:
                     raise RegistryError(f"{name} {version}: cannot read {entry.name}")
-                data = handle.read()
-                if entry.name == f"{prefix}Cargo.toml":
-                    normalized = data
-                else:
-                    digests[relative] = normalized_digest(data)
+                with handle:
+                    if entry.name == f"{prefix}Cargo.toml":
+                        if normalized is not None:
+                            raise RegistryError(f"{name} {version}: duplicate Cargo.toml")
+                        normalized = handle.read()
+                    else:
+                        if relative in digests:
+                            raise RegistryError(f"{name} {version}: duplicate {relative}")
+                        digests[relative] = normalized_digest(handle)
     except (tarfile.TarError, gzip.BadGzipFile, EOFError, zlib.error) as error:
         raise RegistryError(f"{name} {version}: unreadable `.crate`: {error}") from error
     if normalized is None:
@@ -283,15 +331,13 @@ def read_published_crate(crate: bytes, name: str, version: str) -> PublishedCrat
 
 def source_digests(package_dir: Path) -> dict[str, str]:
     """Digests of `src/**` and `Cargo.toml` under one crate directory of an export."""
-    digests: dict[str, str] = {}
-    source = package_dir / "src"
-    if source.is_dir():
-        for path in sorted(source.rglob("*")):
-            if path.is_file():
-                digests[path.relative_to(package_dir).as_posix()] = normalized_digest(
-                    path.read_bytes()
-                )
-    digests["Cargo.toml"] = normalized_digest((package_dir / "Cargo.toml").read_bytes())
+    digests = {}
+    with (package_dir / "Cargo.toml").open("rb") as stream:
+        digests["Cargo.toml"] = normalized_digest(stream)
+    for path in (package_dir / "src").rglob("*"):
+        if path.is_file():
+            with path.open("rb") as stream:
+                digests[path.relative_to(package_dir).as_posix()] = normalized_digest(stream)
     return digests
 
 
@@ -336,6 +382,9 @@ class CrateReading:
     latest_published: str | None = None
     drift: Drift | None = None
     dependents: list[dict] = field(default_factory=list)
+    registry_sha256: str | None = None
+    registry_yanked: bool | None = None
+    latest_unyanked: str | None = None
 
     def as_json(self) -> dict:
         return {
@@ -345,6 +394,9 @@ class CrateReading:
             "status": self.status,
             "published": self.status in (PUBLISHED_CURRENT, PUBLISHED_DRIFTED),
             "latest_published": self.latest_published,
+            "latest_unyanked": self.latest_unyanked,
+            "registry_sha256": self.registry_sha256,
+            "registry_yanked": self.registry_yanked,
             "drift": None if self.drift is None else asdict(self.drift),
             "dependents": self.dependents,
         }
@@ -364,9 +416,13 @@ def measure_crate(name: str, version: str, manifest: str, package_dir: Path,
         return CrateReading(name, version, manifest, NEVER_PUBLISHED)
     if owner not in crate_owners(name, fetch):
         return CrateReading(name, version, manifest, FOREIGN_NAME)
-    latest = max(versions, key=version_key) if versions else None
-    if version not in versions:
-        return CrateReading(name, version, manifest, UNPUBLISHED_VERSION, latest)
+    latest = max(versions, key=version_key)
+    unyanked = max((v for v, row in versions.items() if not row.yanked),
+                     key=version_key, default=None)
+    release = versions.get(version)
+    if release is None:
+        return CrateReading(name, version, manifest, UNPUBLISHED_VERSION, latest,
+                            latest_unyanked=unyanked)
     url = CRATE_URL.format(name=name, version=version)
     status, body = fetch(url)
     if status != 200:
@@ -374,11 +430,14 @@ def measure_crate(name: str, version: str, manifest: str, package_dir: Path,
             f"static.crates.io returned HTTP {status} for {name} {version}, "
             "which the index lists"
         )
-    drift = compare(read_published_crate(body, name, version), source_digests(package_dir),
-                    dependencies)
+    checksum = hashlib.sha256(body).hexdigest()
+    if checksum != release.checksum:
+        raise RegistryError(f"{name} {version}: archive checksum differs from the sparse index")
+    drift = compare(read_published_crate(body, name, version), source_digests(package_dir), dependencies)
     return CrateReading(name, version, manifest,
                         PUBLISHED_DRIFTED if drift.drifted else PUBLISHED_CURRENT,
-                        latest, drift)
+                        latest, drift, registry_sha256=checksum, registry_yanked=release.yanked,
+                        latest_unyanked=unyanked)
 
 
 @dataclass
@@ -418,6 +477,7 @@ def export_revision(label: str, repo: Path, revision: str, root: Path,
     except GitProcessError as error:
         raise MeasurementError(f"{label}: cannot archive {revision}: {error}") from error
     extract_archive(tree, root)
+    del tree
     relative = PurePosixPath(manifest_path.replace("\\", "/"))
     if (relative.is_absolute() or ".." in relative.parts
             or (relative.parts and ":" in relative.parts[0])):
@@ -509,15 +569,13 @@ def reverse_edges(members: Sequence[MemberReading]) -> None:
 def published_tip(repo: Path, url: str) -> tuple[str, str]:
     """The remote's default branch and its tip, present in `repo`'s object store."""
     branch, tip = pin_drift.published_default(repo, url, GIT_TIMEOUT_SECONDS)
-    present = execute_git(repo, ("cat-file", "-e", f"{tip}^{{commit}}"),
-                          timeout=GIT_TIMEOUT_SECONDS)
+    probe = ("--no-replace-objects", "cat-file", "-e", f"{tip}^{{commit}}")
+    present = execute_git(repo, probe, timeout=GIT_TIMEOUT_SECONDS)
     if present.returncode:
-        fetched = execute_git(
-            repo, ("fetch", "--no-tags", "--quiet", url, f"+{branch}:{SCRATCH_TIP_REF}"),
-            timeout=GIT_TIMEOUT_SECONDS)
-        if fetched.returncode:
-            detail = fetched.stderr.decode("utf-8", errors="replace").strip()
-            raise MeasurementError(f"{repo}: cannot fetch {branch}: {detail}")
+        pin_drift.fetch_default_branch(repo, url, branch, GIT_TIMEOUT_SECONDS,
+                                       destination=SCRATCH_TIP_REF)
+        if execute_git(repo, probe, timeout=GIT_TIMEOUT_SECONDS).returncode:
+            raise MeasurementError(f"{repo}: advertised {branch} tip {tip} unavailable after fetch")
     return branch, tip
 
 
@@ -534,7 +592,10 @@ def measure_stack(root: Path, fetch: Fetch, only: Sequence[str] = (),
 
     def one(name: str) -> MemberReading:
         repo = root / "repos" / name
-        branch, tip = published_tip(repo, urls[name])
+        url = urls[name]
+        if url is None:
+            raise MeasurementError(f"{name}: no registered Git remote")
+        branch, tip = published_tip(repo, url)
         return measure_member(name, repo, branch, tip, fetch, owner)
 
     with ThreadPoolExecutor(max_workers=max(1, jobs)) as pool:
@@ -549,7 +610,10 @@ def summarize(readings: Sequence[MemberReading]) -> dict:
         for status in STATUSES:
             found[status.replace("-", "_")] = sum(1 for c in crates if c.status == status)
         found["drifted"] = found["published_drifted"]
-        found["findings"] = found["published_drifted"] + found["foreign_name"]
+        found["yanked"] = sum(c.registry_yanked is True for c in crates)
+        found["findings"] = sum(
+            c.status in (PUBLISHED_DRIFTED, FOREIGN_NAME) or c.registry_yanked is True for c in crates
+        )
         return found
 
     every = [crate for member in readings for crate in member.crates]
@@ -601,7 +665,7 @@ def render_markdown(document: dict) -> str:
         f"crates, {summary['drifted']} drifted, {summary['foreign_name']} on a name another "
         f"account owns, {summary['never_published']} never published, "
         f"{summary['unpublished_version']} at a version the registry lacks, "
-        f"{summary['published_current']} current.",
+        f"{summary['published_current']} current, {summary['yanked']} yanked.",
         "",
         "| member | crates | drifted | foreign name | never published | unpublished version "
         "| current | tip |",
@@ -616,7 +680,7 @@ def render_markdown(document: dict) -> str:
             f"{counts['published_current']} | {branch} `{revision[:12]}` |")
     lines += [
         "",
-        "| member | crate | manifest version | status | latest on registry | "
+        "| member | crate | manifest version | status | yanked | latest unyanked | "
         "changed | added | removed | dependency requirements | required by |",
         "|---|---|---|---|---|---|---|---|---|---|",
     ]
@@ -626,7 +690,8 @@ def render_markdown(document: dict) -> str:
                                        "dependencies": []}
             lines.append(
                 f"| {member['name']} | {crate['name']} | {crate['version']} | {crate['status']} | "
-                f"{crate['latest_published'] or ''} | {len(drift['changed'])} | "
+                f"{'yes' if crate['registry_yanked'] else ''} | {crate['latest_unyanked'] or ''} | "
+                f"{len(drift['changed'])} | "
                 f"{len(drift['added'])} | {len(drift['removed'])} | "
                 f"{dependency_drift_cell(drift['dependencies'])} | "
                 f"{dependents_cell(crate['dependents'])} |")

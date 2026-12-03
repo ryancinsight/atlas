@@ -80,15 +80,12 @@ SCRATCH_REF_PREFIX = "refs/scratch/"
 SCRATCH_HEAD_REF = f"{SCRATCH_REF_PREFIX}atlas-pin-drift-head"
 
 
-def fetch_refspec(branch: str) -> str:
-    """The refspec `distance` passes to `git fetch` for `branch`.
-
-    Force-updates `SCRATCH_HEAD_REF` only -- never a `refs/remotes/*`
-    destination -- so this tool's fetch can never overwrite a caller's
-    remote-tracking ref, however `-C`/git-dir resolution lands.
-    """
+def fetch_refspec(branch: str, destination: str = SCRATCH_HEAD_REF) -> str:
+    """Build a branch fetch refspec confined to the caller's scratch ref."""
     source = branch if branch.startswith("refs/heads/") else f"refs/heads/{branch}"
-    return f"+{source}:{SCRATCH_HEAD_REF}"
+    if not destination.startswith(SCRATCH_REF_PREFIX):
+        raise ValueError("Atlas fetch destination must be a scratch ref")
+    return f"+{source}:{destination}"
 
 
 # Every refspec this tool ever passes to `git fetch`, in the form a caller
@@ -234,20 +231,26 @@ def tip_identity(clone: Path, tip: str, timeout: int) -> tuple[bool, str] | None
     return fields[0] == "true", fields[1]
 
 
+def fetch_default_branch(
+    repo: Path, url: str, branch: str, timeout: int, *, destination: str = SCRATCH_HEAD_REF,
+) -> None:
+    """Load branch objects into the caller's scratch ref for an exact-tip check."""
+    fetched = _git(
+        repo, "fetch", "--no-tags", "--no-write-fetch-head", "--refmap=", "--quiet",
+        "--", url, fetch_refspec(branch, destination), timeout=timeout,
+    )
+    if fetched.returncode != 0:
+        detail = fetched.stderr.decode("utf-8", errors="replace").strip() or "no output"
+        raise GitProcessError(f"fetch failed for {repo} branch {branch}: {detail}")
+
+
 def distance(
     clone: Path, url: str, branch: str, gitlink: str, tip: str, timeout: int
 ) -> tuple[int, int, str]:
     """Measure against the advertised commit and fetch only when its tree is absent."""
     identity = tip_identity(clone, tip, timeout)
     if identity is None:
-        fetched = _git(
-            clone, "fetch", "--no-tags", "--no-write-fetch-head", "--refmap=", "--quiet",
-            "--", url, fetch_refspec(branch), timeout=timeout,
-        )
-        if fetched.returncode != 0:
-            raise GitProcessError(
-                f"fetch failed: {fetched.stderr.decode('utf-8', errors='replace').strip() or 'no output'}"
-            )
+        fetch_default_branch(clone, url, branch, timeout)
         identity = tip_identity(clone, tip, timeout)
         if identity is None:
             raise GitProcessError(f"advertised default {branch} at {tip} is unavailable after fetch")
