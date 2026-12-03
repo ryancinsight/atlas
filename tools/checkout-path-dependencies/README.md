@@ -3,6 +3,8 @@
 `atlas-provider-checkout` reads one Cargo manifest, finds external sibling
 paths in dependency, patch, and replacement sections, resolves each provider
 through an exact Atlas commit, and materializes the recorded gitlink revision.
+It reads the gitlinks and URLs from that commit in two Git queries. A manifest
+with only internal paths completes without fetching Atlas.
 Existing provider directories are reused only when they are real, clean
 checkout directories already at the required revision; symlinked provider
 paths are rejected so an alternate checkout cannot impersonate the canonical

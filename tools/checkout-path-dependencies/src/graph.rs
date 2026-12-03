@@ -1,166 +1,105 @@
 use std::collections::BTreeMap;
-use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 
 use crate::CheckoutError;
 use crate::git;
+
+mod index;
 
 pub(super) struct Provider {
     pub(super) url: String,
     pub(super) revision: String,
 }
 
-pub(super) fn materialize_atlas(
-    root: &Path,
-    remote: &str,
-    revision: &str,
-) -> Result<(), CheckoutError> {
-    if root.exists() {
-        let current = git::output(
-            root,
-            "read existing Atlas revision",
-            git::arguments(["rev-parse", "HEAD"]),
-        )?;
-        if current != revision {
-            return Err(CheckoutError::RevisionMismatch {
-                path: root.to_path_buf(),
-                expected: revision.to_owned(),
-                actual: current,
-            });
-        }
-        ensure_clean(root)?;
-        return Ok(());
-    }
-
-    std::fs::create_dir_all(root).map_err(|source| CheckoutError::Io {
-        path: root.to_path_buf(),
-        source,
-    })?;
-    git::run(
-        root,
-        "initialize Atlas graph checkout",
-        git::arguments(["init", "--quiet"]),
+pub(super) fn load<'a>(
+    atlas_root: &Path,
+    atlas_revision: &str,
+    names: impl Iterator<Item = &'a str>,
+) -> Result<BTreeMap<&'a str, Provider>, CheckoutError> {
+    let mut names = names.peekable();
+    let Some(&first) = names.peek() else {
+        return Ok(BTreeMap::new());
+    };
+    let tree = git::stdout(
+        atlas_root,
+        "locate Atlas provider gitlinks",
+        ["ls-tree", "-z", atlas_revision, "--", "repos/"],
     )?;
-    git::run(
-        root,
-        "configure Atlas graph remote",
+    let pins = index::gitlinks(&tree);
+    if !pins.contains_key(first.as_bytes()) {
+        return Err(CheckoutError::UnknownProvider(first.to_owned()));
+    }
+    let config = git::stdout(
+        atlas_root,
+        "read Atlas provider URLs",
         [
-            OsString::from("remote"),
-            "add".into(),
-            "origin".into(),
-            remote.into(),
+            "config",
+            "--null",
+            "--blob",
+            &format!("{atlas_revision}:.gitmodules"),
+            "--list",
         ],
     )?;
-    fetch_exact(root, revision, "fetch Atlas graph revision")?;
-    checkout_fetch_head(root, "checkout Atlas graph revision")
-}
+    let urls = index::urls(&config);
 
-pub(super) fn load(
-    atlas_root: &Path,
-    names: impl Iterator<Item = String>,
-) -> Result<BTreeMap<String, Provider>, CheckoutError> {
-    let mut providers = BTreeMap::new();
-    for name in names {
-        let path = format!("repos/{name}");
-        let tree_entry = git::output(
-            atlas_root,
-            "locate Atlas provider gitlink",
-            [
-                OsString::from("ls-tree"),
-                "HEAD".into(),
-                "--".into(),
-                path.clone().into(),
-            ],
-        )?;
-        if tree_entry.is_empty() {
-            return Err(CheckoutError::UnknownProvider(name));
-        }
-        let revision = git::output(
-            atlas_root,
-            "read Atlas provider gitlink",
-            [OsString::from("rev-parse"), format!("HEAD:{path}").into()],
-        )?;
-        let key = format!("submodule.{path}.url");
-        let url = git::output(
-            atlas_root,
-            "read Atlas provider URL",
-            [
-                OsString::from("config"),
-                "--file".into(),
-                ".gitmodules".into(),
-                "--get".into(),
-                key.into(),
-            ],
-        )?;
-        if url.is_empty() {
-            return Err(CheckoutError::MissingProviderUrl(name));
-        }
-        providers.insert(name, Provider { url, revision });
-    }
-    Ok(providers)
+    names
+        .map(|name| {
+            let pin = pins
+                .get(name.as_bytes())
+                .ok_or_else(|| CheckoutError::UnknownProvider(name.to_owned()))?;
+            let revision = git::text(pin.to_vec(), "read Atlas provider gitlink")?;
+            let url = urls
+                .get(name.as_bytes())
+                .map(|url| git::text(url.to_vec(), "read Atlas provider URL"))
+                .transpose()?
+                .filter(|url| !url.is_empty())
+                .ok_or_else(|| CheckoutError::MissingProviderUrl(name.to_owned()))?;
+            Ok((name, Provider { url, revision }))
+        })
+        .collect()
 }
 
 pub(super) fn materialize_provider(path: &Path, provider: &Provider) -> Result<(), CheckoutError> {
     reject_symlink(path)?;
+    materialize(path, &provider.url, &provider.revision)
+}
+
+pub(super) fn materialize(path: &Path, remote: &str, revision: &str) -> Result<(), CheckoutError> {
     if path.exists() {
         let current = git::output(
             path,
-            "read existing provider revision",
-            git::arguments(["rev-parse", "HEAD"]),
+            "read existing checkout revision",
+            ["rev-parse", "HEAD"],
         )?;
-        if current != provider.revision {
+        if current != revision {
             return Err(CheckoutError::RevisionMismatch {
                 path: path.to_path_buf(),
-                expected: provider.revision.clone(),
+                expected: revision.to_owned(),
                 actual: current,
             });
         }
-        ensure_clean(path)?;
-        return Ok(());
+        return ensure_clean(path);
     }
 
     std::fs::create_dir_all(path).map_err(|source| CheckoutError::Io {
         path: path.to_path_buf(),
         source,
     })?;
+    git::run(path, "initialize checkout", ["init", "--quiet"])?;
     git::run(
         path,
-        "initialize provider checkout",
-        git::arguments(["init", "--quiet"]),
+        "configure checkout remote",
+        ["remote", "add", "origin", remote],
     )?;
     git::run(
         path,
-        "configure provider remote",
-        [
-            OsString::from("remote"),
-            "add".into(),
-            "origin".into(),
-            provider.url.clone().into(),
-        ],
+        "fetch exact checkout revision",
+        ["fetch", "--depth", "1", "origin", revision],
     )?;
-    fetch_exact(path, &provider.revision, "fetch provider revision")?;
-    checkout_fetch_head(path, "checkout provider revision")
-}
-
-fn fetch_exact(path: &Path, revision: &str, operation: &'static str) -> Result<(), CheckoutError> {
     git::run(
         path,
-        operation,
-        [
-            OsString::from("fetch"),
-            "--depth".into(),
-            "1".into(),
-            "origin".into(),
-            revision.into(),
-        ],
-    )
-}
-
-fn checkout_fetch_head(path: &Path, operation: &'static str) -> Result<(), CheckoutError> {
-    git::run(
-        path,
-        operation,
-        git::arguments(["checkout", "--detach", "--quiet", "FETCH_HEAD"]),
+        "check out fetched revision",
+        ["checkout", "--detach", "--quiet", "FETCH_HEAD"],
     )
 }
 
@@ -186,7 +125,7 @@ fn ensure_clean(path: &Path) -> Result<(), CheckoutError> {
     let status = git::output(
         path,
         "inspect checkout cleanliness",
-        git::arguments(["status", "--porcelain"]),
+        ["status", "--porcelain"],
     )?;
     if status.is_empty() {
         Ok(())

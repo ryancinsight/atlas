@@ -18,7 +18,7 @@ The baseline inventory implementation in [Atlas #885](https://github.com/ryancin
 - [ ] **v0.1.4** Review the [registered product paths and evidence assignments](critical-features.md) with member owners and independent reviewers.
 - [ ] **v0.1.5** Close the four WP-001 reference inventories against frozen public references. Review the [frozen reference receipt](../../parity/execution.md#wp-001-frozen-reference-receipt) and resolve the remaining public-surface gaps.
 - [ ] **v0.1.6** Run WP-002 and resolve duplicate identities, missing definitions and denominator discrepancies.
-- [ ] **v0.1.7** Compare current package and feature baselines with the runtime and board records.
+- [ ] **v0.1.7** Compare current package and feature baselines with the runtime and board records. The [initial lock and feature replay](README.md#v017-lock-and-feature-reconciliation) covers F05, F15 and F20.
 - [ ] **v0.1.8** Open evidence slots for hardware, independent oracles, registry visibility and reviewer capacity.
 - [ ] **v0.1.9** Review the scope, known gaps and next patch/minor entries across the 30 repos.
 
