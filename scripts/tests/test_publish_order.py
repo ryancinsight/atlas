@@ -66,10 +66,11 @@ class PublishOrderTestCase(unittest.TestCase):
             _git(root, "config", "user.email", "test@example.invalid")
             _git(root, "config", "user.name", "Atlas Test")
             (root / ".gitmodules").write_text(
-                '[submodule "demo"]\n\tpath = repos/demo\n\turl = https://example.invalid/demo.git\n',
+                '[submodule "demo"]\n\tpath = "repos/demo"\n\turl = https://example.invalid/demo.git\n',
                 encoding="utf-8",
             )
-            _git(root, "add", ".gitmodules")
+            (root / "Cargo.toml").write_text("[workspace]\nmembers = []\n", encoding="utf-8")
+            _git(root, "add", ".gitmodules", "Cargo.toml")
             _git(
                 root,
                 "update-index",
@@ -78,8 +79,9 @@ class PublishOrderTestCase(unittest.TestCase):
                 f"160000,{committed},repos/demo",
             )
             _git(root, "commit", "-q", "-m", "record")
+            atlas_commit = _git(root, "rev-parse", "HEAD").strip()
             (root / ".gitmodules").write_text(
-                '[submodule "demo"]\n\tpath = repos/demo\n\turl = https://example.invalid/demo.git\n'
+                '[submodule "demo"]\n\tpath = "repos/demo"\n\turl = https://example.invalid/demo.git\n'
                 '[submodule "dirty"]\n\tpath = repos/dirty\n\turl = https://example.invalid/dirty.git\n',
                 encoding="utf-8",
             )
@@ -126,6 +128,40 @@ class PublishOrderTestCase(unittest.TestCase):
             self.assertIn("parse error", skipped["repos/demo/malformed/Cargo.toml"])
 
 
+            result = self.run_exact(root, "--atlas-revision", atlas_commit)
+            self.assertEqual(result.returncode, 0, result.stderr)
+            graph = json.loads(result.stdout)
+            self.assertEqual(
+                {key: value for key, value in graph["snapshot"].items() if key != "manifest_objects"},
+                {
+                    "atlas_revision": atlas_commit,
+                    "gitlinks": {"demo": committed},
+                },
+            )
+            objects = graph["snapshot"]["manifest_objects"]
+            self.assertEqual(objects["Cargo.toml"], _git(root, "rev-parse", f"{atlas_commit}:Cargo.toml").strip())
+            self.assertEqual(objects["repos/demo/Cargo.toml"], _git(provider, "rev-parse", f"{committed}:Cargo.toml").strip())
+            self.assertEqual(set(graph["packages"]), {"committed-demo", "unicode-path", "similar-directory"})
+
+            # A pinned source missing from the object store must also fail closed.
+            provider.rename(root.parent / "missing-provider")
+            result = self.run_exact(root, "--atlas-revision", atlas_commit)
+            self.assertEqual(result.returncode, 2, result.stderr)
+            graph = json.loads(result.stdout)
+            self.assertEqual(graph["snapshot"]["gitlinks"], {"demo": committed})
+            self.assertEqual(graph["packages"], {})
+            self.assertEqual(graph["skipped"][0][0], "repos/demo")
+
+    @staticmethod
+    def run_exact(root: Path, *arguments: str) -> subprocess.CompletedProcess:
+        return subprocess.run(
+            [sys.executable, str(SCRIPT), "--root", str(root), "--json",
+             "--exact-gitlinks", *arguments],
+            capture_output=True,
+            text=True,
+            env=publish_order.clean_process_env(),
+        )
+
 class TopoLayersTests(unittest.TestCase):
     def test_waves_keep_cycle_dependents_unresolved_and_ignore_unselected_edges(self) -> None:
         edges = {
@@ -163,6 +199,37 @@ class InheritedRenameTests(unittest.TestCase):
             }
         }
     }
+
+    def test_nested_workspaces_keep_aliases_and_publication_settings_local(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            (root / ".gitmodules").write_text('[submodule "demo"]\npath = repos/demo\n', encoding="utf-8")
+            repo = root / "repos" / "demo"
+            workspace = ('[workspace]\n[workspace.dependencies]\n'
+                         'alias = {{ package = "{}", version = "0.1" }}\n[workspace.package]\n')
+            package = ('[package]\nname = "{}"\nversion = "0.1.0"\n'
+                       'publish.workspace = true\n')
+            paths = {
+                "Cargo.toml": workspace.format("outer-provider") + "publish = false\n",
+                "nested/Cargo.toml": workspace.format("inner-provider") + "publish = true\n",
+                "outer/Cargo.toml": package.format("outer") + '[dependencies]\nalias.workspace = true\n',
+                "nested/inner/Cargo.toml": package.format("inner") + '[dependencies]\nalias.workspace = true\n',
+                "nested/explicit/Cargo.toml": (package.format("explicit") + 'workspace = "../.."\n'
+                                                '[dependencies]\nalias.workspace = true\n'),
+                "outer-provider/Cargo.toml": '[package]\nname = "outer-provider"\nversion = "0.1.0"\n',
+                "inner-provider/Cargo.toml": '[package]\nname = "inner-provider"\nversion = "0.1.0"\n',
+            }
+            for path, contents in paths.items():
+                manifest = repo / path
+                manifest.parent.mkdir(parents=True, exist_ok=True)
+                manifest.write_text(contents, encoding="utf-8")
+            packages, _, required, *_ = publish_order.load_graph(root)
+            self.assertEqual(required["outer"], {"outer-provider"})
+            self.assertEqual(required["inner"], {"inner-provider"})
+            self.assertEqual(required["explicit"], {"outer-provider"})
+            self.assertFalse(packages["outer"]["publishable"])
+            self.assertTrue(packages["inner"]["publishable"])
+            self.assertFalse(packages["explicit"]["publishable"])
 
     def test_inherited_rename_resolves_to_the_registry_name(self) -> None:
         member = {"dependencies": {"proteus": {"workspace": True}}}

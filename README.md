@@ -1351,29 +1351,24 @@ it by hand:
 python3 scripts/publish-order.py           # wave-partitioned publish order
 python3 scripts/publish-order.py --json    # machine-readable
 python3 scripts/publish-order.py --exact-gitlinks --json  # committed Atlas state
+python3 scripts/publish-order.py --exact-gitlinks --atlas-revision <commit> --json
 ```
 
-The default publish scan reads current provider worktrees for development
-inspection. `--exact-gitlinks` reads manifests from the provider commits
-recorded by the current Atlas `HEAD`, so dirty nested worktrees cannot change a
-release-graph claim.
+The default scan reads current provider worktrees for development inspection.
+Exact mode resolves an Atlas commit once, defaults to `HEAD`, and reads each
+member's recorded commit from its local Git object store. Its JSON snapshot
+records the Atlas commit, the registered member gitlinks and the Git blob IDs
+of Atlas and member Cargo manifests. The publish waves cover member packages.
+An incomplete exact scan exits with status 2 and reports skipped inputs when
+it can produce a partial report. Use the snapshot to reproduce the inventory
+before qualifying registry archives and consumer feature combinations.
 
-The script builds the first-party graph over normal and build dependencies,
-separates dev-dependency edges (which do not constrain order and legally form
-cycles), and fails when one registry name is claimed by more than one manifest.
-At this revision it reports 185 publishable crates across 14 waves, and **no
-total order**: 61 packages sit in a cycle.
-
-That cycle appeared when the script stopped dropping edges rather than when the
-manifests changed. It previously resolved a `package = "x"` rename written at
-a use site but not one inherited through `[workspace.dependencies]`, so any
-member writing `dep.workspace = true` against a renamed root entry lost that
-edge silently — `ares-solid` was placed a wave ahead of `proteus-mat`, which it
-depends on. Restoring those edges revealed a cycle that closes **entirely
-through optional dependencies**; the required-only graph is acyclic, which is
-why cargo builds fine. Whether an optional dependency constrains publish order
-is an open decision, tracked at `#publish-order-optional-edges`, and it gates
-any first publication of the stack.
+Required normal and build edges constrain publication order. The planner reports
+dev edges separately and identifies optional cycles under [ADR 0060](docs/adr/0060-publish-order-optional-dependencies.md).
+Required cycles and contested registry names exit with status 1. The
+`blocked_by_unpublishable` report identifies provider crates with publication
+disabled that require a distribution decision. Validate enabled feature paths
+and package availability when selecting a release cohort.
 
 For crates.io, under the crate's **Settings → Trusted Publishing**:
 

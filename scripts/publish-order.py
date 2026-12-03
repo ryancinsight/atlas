@@ -30,7 +30,6 @@ from __future__ import annotations
 import argparse
 import json
 import os
-import re
 import sys
 import tomllib
 from collections import defaultdict
@@ -38,6 +37,7 @@ from collections.abc import Iterator
 from itertools import groupby
 from operator import itemgetter
 from pathlib import Path
+from typing import NamedTuple
 
 from atlas_git_process import clean_process_env
 from lockfile import GitUnavailable, read_blobs, run_git
@@ -47,11 +47,21 @@ from lockfile import GitUnavailable, read_blobs, run_git
 # consumer is additionally never named in stack artifacts.
 DEP_SECTIONS_ORDERING = ("dependencies", "build-dependencies")
 DEP_SECTIONS_REPORTED = ("dev-dependencies",)
+EXCLUDED_DIRECTORIES = {"target", "worktrees"}
 
 
-def _packages_from_gitmodules(text: str) -> set[str]:
-    """Return recorded member directory names from gitmodules text."""
-    return {Path(m).name for m in re.findall(r"^\s*path\s*=\s*(.+?)\s*$", text, re.M)}
+def _packages_from_gitmodules(root: Path, contents: bytes) -> set[str]:
+    """Read direct Atlas member paths using Git's config grammar."""
+    entries = run_git(["config", "--no-includes", "--null", "--file", "-", "--list"],
+                      root, stdin=contents, env=clean_process_env())
+    packages = set()
+    for entry in entries.split(b"\0"):
+        key, _, path = entry.partition(b"\n")
+        if key.startswith(b"submodule.") and key.endswith(b".path") and path.startswith(b"repos/"):
+            name = path.removeprefix(b"repos/")
+            if b"/" not in name and name not in {b"", b".", b".."}:
+                packages.add(name.decode("utf-8"))
+    return packages
 
 
 def recorded_packages(root: Path) -> set[str]:
@@ -59,7 +69,7 @@ def recorded_packages(root: Path) -> set[str]:
     gitmodules = root / ".gitmodules"
     if not gitmodules.is_file():
         raise SystemExit(f"{gitmodules} not found; run from the Atlas root")
-    return _packages_from_gitmodules(gitmodules.read_text(encoding="utf-8"))
+    return _packages_from_gitmodules(root, gitmodules.read_bytes())
 
 
 def iter_manifests(root: Path, packages: set[str]):
@@ -75,55 +85,78 @@ def iter_manifests(root: Path, packages: set[str]):
             yield repo, manifest
 
 
-def exact_manifest_entries(
-    root: Path, skipped: list[tuple[str, str]]
-) -> Iterator[tuple[str, Path, bytes]]:
-    """Read manifests from the provider commits recorded by Atlas.
-
-    The normal worktree scan is useful during development but can attribute
-    uncommitted provider edits to a release graph. This source reads each
-    provider's committed gitlink object instead, so dirty nested worktrees are
-    excluded from the result.
-    """
-    env = clean_process_env()
-    head = run_git(("rev-parse", "--verify", "HEAD"), root, env=env).strip().decode("ascii")
-    gitmodules = run_git(("show", f"{head}:.gitmodules"), root, env=env)
-    packages = _packages_from_gitmodules(gitmodules.decode("utf-8"))
-    gitlinks = {}
-    listing = run_git(("ls-tree", "-z", head, "--", "repos/"), root, env=env)
+def committed_tree(root: Path, revision: str, *paths: str) -> Iterator[tuple[str, str, bytes]]:
+    """Yield the mode, object ID and path for each entry in a committed tree."""
+    listing = run_git(["ls-tree", "--full-tree", "-r", "-z", revision, "--", *paths], root, env=clean_process_env())
     for record in listing.split(b"\0"):
         if record:
             header, path = record.split(b"\t", 1)
-            mode, _, oid = header.split()
-            if mode == b"160000":
-                gitlinks[os.fsdecode(path.removeprefix(b"repos/"))] = oid.decode("ascii")
+            mode, _, object_id = header.decode("ascii").split()
+            yield mode, object_id, path
 
-    for repo in sorted(packages):
-        provider = root / "repos" / repo
-        revision = gitlinks.get(repo)
-        if revision is None:
-            skipped.append((f"repos/{repo}", "no committed gitlink"))
+
+def manifest_objects(root: Path, revision: str, skipped: list[tuple[str, str]],
+                     prefix: str = "") -> dict[str, str]:
+    """Read the manifest identities in a commit, reporting non-regular inputs."""
+    manifests = {}
+    for mode, object_id, raw_path in committed_tree(root, revision):
+        if raw_path.rsplit(b"/", 1)[-1] != b"Cargo.toml":
+            continue
+        path = raw_path.decode("utf-8")
+        if EXCLUDED_DIRECTORIES.intersection(path.split("/")[:-1]):
+            continue
+        if mode not in {"100644", "100755"}:
+            skipped.append((prefix + path, "manifest is not a regular file"))
+            continue
+        manifests[path] = object_id
+    return manifests
+
+
+class ExactSnapshot(NamedTuple):
+    """Pinned Git revisions and the manifest object IDs observed in them."""
+
+    atlas_revision: str
+    gitlinks: dict[str, str | None]
+    manifest_objects: dict[str, str]
+
+
+def exact_snapshot(root: Path, ref: str = "HEAD") -> ExactSnapshot:
+    revision = run_git(
+        ["rev-parse", "--verify", "--end-of-options", f"{ref}^{{commit}}"], root
+    ).decode("ascii").strip()
+    packages = _packages_from_gitmodules(root, run_git(["show", f"{revision}:.gitmodules"], root))
+    if not packages:
+        raise GitUnavailable(f"{revision}:.gitmodules has no registered Atlas members")
+    gitlinks = {
+        path.decode("utf-8"): object_id
+        for mode, object_id, path in committed_tree(root, revision, "repos")
+        if mode == "160000"
+    }
+    return ExactSnapshot(
+        revision, {repo: gitlinks.get(f"repos/{repo}") for repo in sorted(packages)}, {}
+    )
+
+
+def exact_manifest_entries(
+    root: Path, snapshot: ExactSnapshot, skipped: list[tuple[str, str]],
+) -> Iterator[tuple[str, Path, bytes]]:
+    """Read only the pinned member manifests and record their blob identities."""
+    snapshot.manifest_objects.update(manifest_objects(root, snapshot.atlas_revision, skipped))
+    for repo, pin in snapshot.gitlinks.items():
+        member_path = f"repos/{repo}"
+        provider = root / member_path
+        if pin is None:
+            skipped.append((member_path, "no committed gitlink"))
             continue
         try:
-            listing = run_git(("ls-tree", "-r", "-z", revision), provider, env=env)
-            manifests = {}
-            for record in listing.split(b"\0"):
-                header, _, path = record.partition(b"\t")
-                parts = path.split(b"/")
-                if parts[-1] != b"Cargo.toml" or b"target" in parts or b"worktrees" in parts:
-                    continue
-                mode, kind, oid = header.split()
-                if kind != b"blob" or mode == b"120000":
-                    raise GitUnavailable(f"{os.fsdecode(path)}: expected a regular manifest")
-                manifests[os.fsdecode(path)] = oid.decode("ascii")
-            del listing
-            blobs = read_blobs(provider, list(dict.fromkeys(manifests.values())), env=env)
-        except GitUnavailable as exc:
-            skipped.append((f"repos/{repo}", f"{revision}: {exc}"))
+            manifests = manifest_objects(provider, pin, skipped, f"{member_path}/")
+            blobs = read_blobs(provider, sorted(set(manifests.values())), env=clean_process_env())
+        except (GitUnavailable, UnicodeError) as exc:
+            skipped.append((member_path, f"{pin}: {exc}"))
             continue
-        for path, oid in manifests.items():
-            yield repo, provider / path, blobs[oid]
-        del blobs
+        for path, object_id in manifests.items():
+            snapshot.manifest_objects[f"{member_path}/{path}"] = object_id
+            yield repo, provider / path, blobs[object_id]
 
 
 def workspace_dependency_table(table: dict) -> dict:
@@ -188,7 +221,7 @@ def rel(path: Path, root: Path) -> str:
     return str(path.relative_to(root)).replace("\\", "/")
 
 
-def load_graph(root: Path, *, exact_gitlinks: bool = False):
+def load_graph(root: Path, *, exact_gitlinks: bool = False, snapshot: ExactSnapshot | None = None):
     """Return package metadata, dependency graphs, and manifest diagnostics."""
     packages: dict[str, dict] = {}
     order_edges: dict[str, set[str]] = {}
@@ -197,8 +230,8 @@ def load_graph(root: Path, *, exact_gitlinks: bool = False):
     skipped: list[tuple[str, str]] = []
     collisions: dict[str, list[dict]] = defaultdict(list)
 
-    if exact_gitlinks:
-        source = exact_manifest_entries(root, skipped)
+    if exact_gitlinks or snapshot is not None:
+        source = exact_manifest_entries(root, snapshot or exact_snapshot(root), skipped)
     else:
         recorded = recorded_packages(root)
         source = (
@@ -206,24 +239,34 @@ def load_graph(root: Path, *, exact_gitlinks: bool = False):
             for repo, manifest in iter_manifests(root, recorded)
         )
 
-    # Both sources yield one repository at a time. Resolve workspace aliases
-    # within that group so earlier providers' TOML trees can be released.
+    # Resolve each crate against its workspace while retaining one member at a time.
     for repo, entries in groupby(source, key=itemgetter(0)):
-        workspace: dict = {}
-        manifests: dict[str, dict] = {}
+        workspaces = {}
+        manifests = []
         for _, manifest, contents in entries:
             try:
                 table = tomllib.loads(contents.decode("utf-8"))
             except (tomllib.TOMLDecodeError, UnicodeDecodeError) as exc:
                 skipped.append((rel(manifest, root), f"parse error: {exc}"))
                 continue
-            workspace.update(workspace_dependency_table(table))
-
+            if "workspace" in table:
+                workspaces[manifest.parent] = table
             pkg = table.get("package")
-            if not pkg or "name" not in pkg:
-                continue  # virtual workspace root
+            if pkg and "name" in pkg:
+                manifests.append((manifest, table, pkg))
+
+        for manifest, table, pkg in manifests:
+            if "workspace" in pkg:
+                workspace_path = Path(os.path.normpath(manifest.parent / pkg["workspace"]))
+                workspace = workspaces.get(workspace_path, {})
+            else:
+                workspace = next((workspaces[p] for p in manifest.parents if p in workspaces), {})
+            inherited = workspace_dependency_table(workspace)
+            publish = pkg.get("publish", True)
+            if isinstance(publish, dict) and publish.get("workspace") is True:
+                publish = workspace.get("workspace", {}).get("package", {}).get("publish", True)
             name = pkg["name"]
-            publishable = pkg.get("publish", True) is not False
+            publishable = publish is not False
             path = rel(manifest, root)
             # Record every claimant. Private copies of names such as xtask
             # can co-exist, while a publishable copy makes the name contested.
@@ -231,14 +274,11 @@ def load_graph(root: Path, *, exact_gitlinks: bool = False):
             if name in packages:
                 continue
             packages[name] = {"repo": repo, "manifest": path, "publishable": publishable}
-            manifests[name] = table
-
-        for name, table in manifests.items():
-            order_edges[name] = dependency_names(table, DEP_SECTIONS_ORDERING, workspace)
+            order_edges[name] = dependency_names(table, DEP_SECTIONS_ORDERING, inherited)
             required_edges[name] = dependency_names(
-                table, DEP_SECTIONS_ORDERING, workspace, skip_optional=True
+                table, DEP_SECTIONS_ORDERING, inherited, skip_optional=True
             )
-            dev_edges[name] = dependency_names(table, DEP_SECTIONS_REPORTED, workspace)
+            dev_edges[name] = dependency_names(table, DEP_SECTIONS_REPORTED, inherited)
 
     first_party = set(packages)
     for name in packages:
@@ -297,15 +337,21 @@ def main() -> int:
         action="store_true",
         help="read manifests from the provider commits recorded by Atlas, ignoring dirty worktrees",
     )
+    parser.add_argument(
+        "--atlas-revision", help="Atlas commit for --exact-gitlinks (default: HEAD)",
+    )
     args = parser.parse_args()
+    if args.atlas_revision is not None and not args.exact_gitlinks:
+        parser.error("--atlas-revision requires --exact-gitlinks")
 
     # Windows consoles default to a legacy codepage that mangles non-ASCII output.
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
 
     root = args.root
+    snapshot = exact_snapshot(root, args.atlas_revision or "HEAD") if args.exact_gitlinks else None
     packages, order_edges, required_edges, dev_edges, skipped, contested, benign = load_graph(
-        root, exact_gitlinks=args.exact_gitlinks
+        root, snapshot=snapshot
     )
 
     selected = {
@@ -348,6 +394,7 @@ def main() -> int:
                 "benign_duplicate_names": sorted(benign),
                 "dev_only_edges": {k: sorted(v) for k, v in dev_edges.items() if v},
                 "source": "committed_gitlinks" if args.exact_gitlinks else "worktrees",
+                **({"snapshot": snapshot._asdict()} if snapshot is not None else {}),
             },
             sys.stdout,
             indent=2,
@@ -365,7 +412,7 @@ def main() -> int:
     pub = sum(1 for m in packages.values() if m["publishable"])
     print(f"Atlas publish order — {total} packages, {pub} publishable, {total - pub} publish = false")
     if args.exact_gitlinks:
-        print("Source: provider commits recorded by the Atlas gitlinks")
+        print(f"Source: provider commits recorded by Atlas {snapshot.atlas_revision}")
     else:
         print("Source: current provider worktrees (may include uncommitted edits)")
     print()
