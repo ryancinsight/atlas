@@ -18,8 +18,8 @@ from __future__ import annotations
 
 import contextlib
 import importlib.util
-import inspect
 import io
+import json
 import os
 import subprocess
 import sys
@@ -88,11 +88,13 @@ class PinDriftTestCase(unittest.TestCase):
         self.git(repo, "commit", "--quiet", "-m", f"commit {index}")
         return self.git(repo, "rev-parse", "HEAD")
 
-    def clone_member(self) -> Path:
+    def clone_member(self, *, shallow: bool = False) -> Path:
         clone = self.meta / "repos" / MEMBER
         clone.parent.mkdir(parents=True, exist_ok=True)
+        source = self.published.as_uri() if shallow else self.published.as_posix()
+        depth = ["--depth", "1"] if shallow else []
         proc = subprocess.run(
-            ["git", "clone", "--quiet", self.published.as_posix(), str(clone)],
+            ["git", "clone", "--quiet", *depth, source, str(clone)],
             capture_output=True,
             encoding="utf-8",
             errors="replace",
@@ -155,6 +157,93 @@ class PinDriftTestCase(unittest.TestCase):
         # for every member and would have hidden a wrong tip behind a right count.
         self.assertIn(f"ok: {MEMBER} -- 0 behind main @ {tip[:10]}", output)
         self.assertIn("atlas-pin-drift: OK - 1 member(s) within 1", output)
+
+    def test_registered_member_without_a_pin_or_url_is_unavailable(self) -> None:
+        self.publish()
+        self.build_meta()
+        status, output = self.run_guard()
+        self.assertEqual(status, 2, output)
+        self.assertIn("no committed gitlink for repos/demo", output)
+
+        self.pin(self.git(self.published, "rev-parse", "HEAD"))
+        (self.meta / ".gitmodules").write_text(
+            '[submodule "demo"]\n\tpath = repos/demo\n', encoding="utf-8"
+        )
+        self.git(self.meta, "add", ".gitmodules")
+        self.git(self.meta, "commit", "-m", "remove remote URL")
+        status, output = self.run_guard()
+        self.assertEqual(status, 2, output)
+        self.assertIn("no registered URL for repos/demo", output)
+        status, output = self.run_guard("--member", "unknown", "--json")
+        self.assertEqual(status, 2, output)
+        self.assertIn("unknown registered members: unknown", json.loads(output)["diagnostics"][0])
+
+    def test_shallow_history_reports_only_equal_pins_as_measured(self) -> None:
+        self.publish()
+        tip = self.git(self.published, "rev-parse", "HEAD")
+        self.build_meta()
+        self.clone_member(shallow=True)
+        self.pin(tip)
+        status, output = self.run_guard()
+        self.assertEqual(status, 0, output)
+        self.pin(self.git(self.published, "rev-parse", "HEAD^"))
+        status, output = self.run_guard()
+        self.assertEqual(status, 2, output)
+        self.assertIn("with shallow history", output)
+
+    def test_branch_moving_during_fetch_keeps_the_advertised_commit(self) -> None:
+        self.publish()
+        pinned = self.git(self.published, "rev-parse", "HEAD")
+        self.build_meta()
+        clone = self.clone_member()
+        self.pin(pinned)
+        advertised = self.commit_to(self.published, 2)
+        tree = self.git(self.published, "rev-parse", f"{advertised}^{{tree}}")
+        publish_default = guard.published_default
+
+        def move_after_observation(*args):
+            observed = publish_default(*args)
+            self.commit_to(self.published, 3)
+            return observed
+
+        with mock.patch.object(guard, "published_default", side_effect=move_after_observation):
+            status, output = self.run_guard("--json")
+        self.assertEqual(status, 0, output)
+        data = json.loads(output)
+        self.assertEqual(data["atlas_revision"], self.git(self.meta, "rev-parse", "HEAD"))
+        (reading,) = data["readings"]
+        self.assertEqual((reading["tip"], reading["tip_tree"], reading["behind"]),
+                         (advertised, tree, 1))
+        self.assertEqual(self.git(clone, "rev-parse", "origin/main"), pinned)
+        self.assertFalse((clone / ".git" / "FETCH_HEAD").exists())
+
+        with mock.patch.object(guard, "_git", wraps=guard._git) as probes:
+            status, output = self.run_guard("--max-behind", "2")
+        self.assertEqual(status, 0, output)
+        self.assertFalse(any(call.args[1] == "fetch" for call in probes.call_args_list))
+
+    def test_rewritten_remote_tip_is_unavailable_after_fetch(self) -> None:
+        self.publish()
+        pinned = self.git(self.published, "rev-parse", "HEAD")
+        self.build_meta()
+        self.clone_member()
+        self.pin(pinned)
+        advertised = self.commit_to(self.published, 2)
+        publish_default = guard.published_default
+
+        def rewrite_after_observation(*args):
+            observed = publish_default(*args)
+            self.git(self.published, "reset", "--hard", pinned)
+            self.commit_to(self.published, 3)
+            return observed
+
+        with mock.patch.object(guard, "published_default", side_effect=rewrite_after_observation):
+            status, output = self.run_guard("--json")
+        self.assertEqual(status, 2, output)
+        (reading,) = json.loads(output)["readings"]
+        self.assertEqual(reading["tip"], advertised)
+        self.assertIn("unavailable after fetch", reading["unavailable"])
+        self.assertIsNone(reading["behind"])
 
     def test_one_commit_behind_is_within_the_sweep_allowance(self) -> None:
         self.publish(commits=2)
@@ -452,6 +541,17 @@ class PinDriftWaiverFileTestCase(unittest.TestCase):
             for field in guard.WAIVER_FIELDS:
                 self.assertTrue(entry.get(field, "").strip(), f"{member} lacks {field}")
 
+    def test_bounded_waiver_requires_a_string_tip_tree(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            path = Path(temp) / "waivers.json"
+            path.write_text(json.dumps({"waivers": [{
+                "member": "demo", "reason": "held", "reopen": "on release",
+                "gitlink": "a" * 40, "tip_tree": None, "max_commits": 2,
+            }]}), encoding="utf-8")
+            waivers, problems = guard.load_waivers(path)
+            self.assertEqual(waivers, {})
+            self.assertEqual(len(problems), 1)
+
 
 class FetchRefspecTestCase(unittest.TestCase):
     """The refspec `distance` passes to `git fetch` never targets a
@@ -484,16 +584,6 @@ class FetchRefspecTestCase(unittest.TestCase):
                 dest.startswith("refs/remotes/"),
                 f"fetch_refspec({branch!r}) = {spec!r} targets a remote-tracking ref",
             )
-
-    def test_distance_reads_the_scratch_ref_not_fetch_head(self) -> None:
-        """`distance()` must query `SCRATCH_HEAD_REF`, not `FETCH_HEAD` --
-        `FETCH_HEAD` is itself a shared, ambient ref this process does not
-        own exclusively, which is the same class of scratch-space misuse
-        this item closes."""
-        source = inspect.getsource(guard.distance)
-        self.assertIn("SCRATCH_HEAD_REF", source)
-        self.assertNotIn("FETCH_HEAD", source)
-
 
 if __name__ == "__main__":
     unittest.main()
