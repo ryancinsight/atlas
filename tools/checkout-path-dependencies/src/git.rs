@@ -16,18 +16,6 @@ where
     stdout(directory, operation, arguments).map(|_| ())
 }
 
-pub(super) fn output<I, S>(
-    directory: &Path,
-    operation: &'static str,
-    arguments: I,
-) -> Result<String, CheckoutError>
-where
-    I: IntoIterator<Item = S>,
-    S: AsRef<OsStr>,
-{
-    text(stdout(directory, operation, arguments)?, operation)
-}
-
 pub(super) fn text(bytes: Vec<u8>, operation: &'static str) -> Result<String, CheckoutError> {
     String::from_utf8(bytes)
         .map(|text| text.trim().to_owned())
