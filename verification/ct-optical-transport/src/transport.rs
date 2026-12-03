@@ -2,7 +2,7 @@ use aequitas::systems::si::quantities::{Dimensionless, Length};
 use aequitas::systems::si::units::Millimeter;
 use hyperion_photon_mc::{
     photon::Photon,
-    transport::{trace, Boundary, Cell, End, Estimator, Grid, Material, Medium, Observer},
+    transport::{Boundary, Cell, End, Estimator, Grid, Material, Medium, Observer},
 };
 use rand::{rngs::SmallRng, SeedableRng};
 pub const GRID: [usize; 3] = [512, 512, 208];
@@ -90,6 +90,12 @@ impl Observer for Passage<'_> {
 }
 impl Model<'_> {
     pub fn run(&self, sources: &[Launch], per_source: usize, seed: u64, record_map: bool) -> Tally {
+        let grid = Grid {
+            shape: GRID,
+            spacing: [0.5, 0.5, 1.].map(Length::from_unit::<Millimeter>),
+        }
+        .prepare()
+        .expect("valid optical grid");
         let mut rng = SmallRng::seed_from_u64(seed);
         let mut out = Tally {
             count: [0; 10],
@@ -109,22 +115,20 @@ impl Model<'_> {
                     first: [false; 2],
                     depth: 0,
                 };
-                let end = trace(
-                    Grid {
-                        shape: GRID,
-                        spacing: [0.5, 0.5, 1.].map(Length::from_unit::<Millimeter>),
-                    },
-                    Photon {
-                        position: position.map(Length::from_unit::<Millimeter>),
-                        direction: direction.map(Dimensionless::from_base),
-                        weight: Dimensionless::from_base(1.),
-                    },
-                    self,
-                    &mut passage,
-                    Estimator::Analog,
-                    [usize::MAX; 2],
-                    &mut rng,
-                );
+                let end = grid
+                    .try_trace(
+                        Photon {
+                            position: position.map(Length::from_unit::<Millimeter>),
+                            direction: direction.map(Dimensionless::from_base),
+                            weight: Dimensionless::from_base(1.),
+                        },
+                        self,
+                        &mut passage,
+                        Estimator::Analog,
+                        [usize::MAX; 2],
+                        &mut rng,
+                    )
+                    .expect("valid optical transport");
                 let Passage { first, depth, .. } = passage;
                 match end {
                     End::Escaped { .. } => out.count[0] += 1,
