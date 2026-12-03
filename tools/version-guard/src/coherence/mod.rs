@@ -11,6 +11,7 @@
 //! reports that movement without substituting remote manifests. The explicit
 //! remote view answers what the member default branches publish.
 
+mod audit;
 mod manifest;
 mod member;
 mod remote;
@@ -27,6 +28,7 @@ mod toml;
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
+use std::fs;
 use std::path::{Path, PathBuf};
 use std::process::Command;
 
@@ -35,13 +37,15 @@ use serde::Serialize;
 use crate::error::Error;
 use crate::report::Format;
 
+use audit::check_requirements;
 use manifest::{
-    ParsedManifest, dependency_specs, package_index, parse_manifest, parse_manifest_content,
-    workspace_dependency_index,
+    ParsedManifest, package_index, parse_manifest, parse_manifest_content, workspace_index,
 };
-use member::{UnreadableDir, collect_manifests, registered_members, remote_manifest_paths};
-use requirement::matches_requirement;
-use source::dependency_provider;
+use member::{
+    UnreadableDir, collect_manifests, normalize_lexically, registered_members,
+    remote_manifest_paths,
+};
+use source::ProviderCatalog;
 pub use staleness::StaleMember;
 use staleness::stale_members;
 
@@ -278,50 +282,23 @@ pub fn scan_atlas(atlas_root: &Path, view: View) -> Result<CoherenceReport, Erro
         .iter()
         .map(|path| read_manifest(path, atlas_root, &revision_of))
         .collect::<Result<Vec<_>, _>>()?;
-    let packages = package_index(&parsed, &members)?;
-    let workspace_deps = workspace_dependency_index(&parsed);
-    let mut findings = Vec::new();
-    let mut requirement_count = 0;
-
-    for manifest in &parsed {
-        for dependency in dependency_specs(manifest, &workspace_deps) {
-            let package_name = dependency
-                .package
-                .clone()
-                .unwrap_or_else(|| dependency.key.clone());
-            let Some(provider) = dependency_provider(manifest, &dependency, &members, view)? else {
-                continue;
-            };
-            let Some(package) = packages.get(&(provider, package_name.clone())) else {
-                continue;
-            };
-            let Some(required) = dependency.version.as_deref() else {
-                continue;
-            };
-            requirement_count += 1;
-            let satisfies = matches_requirement(required, &package.version).map_err(|source| {
-                Error::Manifest {
-                    path: manifest.display_path.clone(),
-                    message: source.to_string(),
-                }
-            })?;
-            if !satisfies {
-                findings.push(CoherenceFinding {
-                    consumer: manifest.consumer.clone(),
-                    manifest: manifest.display_path.clone(),
-                    dependency: dependency.key,
-                    package: package_name.clone(),
-                    required: required.to_string(),
-                    actual: package.version.clone(),
-                    reason: String::from("requirement does not accept current package version"),
-                });
-            }
+    let catalog = ProviderCatalog::new(&members);
+    // Package declarations belong to their registered paths in either view.
+    // Worktree dependency paths additionally follow filesystem aliases.
+    let lexical = catalog.roots(|path| Some(normalize_lexically(path)));
+    let workspaces = workspace_index(&parsed);
+    let packages = package_index(&parsed, &workspaces, &lexical)?;
+    let (requirement_count, findings) = match view {
+        View::Worktree => {
+            let canonical = catalog.roots(|path| fs::canonicalize(path).ok());
+            check_requirements(&parsed, &packages, &workspaces, &catalog, &canonical)?
         }
-    }
+        View::Remotes => check_requirements(&parsed, &packages, &workspaces, &catalog, &lexical)?,
+    };
 
     Ok(CoherenceReport {
         manifest_count: parsed.len(),
-        package_count: packages.len(),
+        package_count: packages.values().map(BTreeMap::len).sum(),
         requirement_count,
         findings,
         stale,
