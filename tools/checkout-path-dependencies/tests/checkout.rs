@@ -265,12 +265,63 @@ fn rejects_dirty_existing_provider() {
     let graph = fixture.graph();
     let (workspace, config) = fixture.consumer(&graph, "../leto");
     let initial = checkout(&config).unwrap();
+    git(
+        &workspace.join("leto"),
+        &["config", "status.showUntrackedFiles", "no"],
+    );
     write(&workspace.join("leto/untracked.txt"), "dirty");
 
     let error = checkout(&config).unwrap_err();
 
     assert_eq!(initial.providers, vec!["leto"]);
     assert!(matches!(error, CheckoutError::DirtyCheckout(_)));
+}
+
+#[test]
+fn rejects_a_plain_directory_inside_an_exact_parent_repository() {
+    let fixture = Fixture::new();
+    let graph = fixture.graph();
+    let (workspace, config) = fixture.consumer(&graph, "../leto");
+    init_repository(&workspace);
+    let provider = graph.provider.to_string_lossy().replace('\\', "/");
+    git(
+        &workspace,
+        &["fetch", "--quiet", &provider, &graph.provider_revision],
+    );
+    git(
+        &workspace,
+        &["checkout", "--detach", "--quiet", "FETCH_HEAD"],
+    );
+    write(&workspace.join(".git/info/exclude"), "/consumer/\n/leto/\n");
+    write(&workspace.join("leto/Cargo.toml"), "[workspace]\n");
+    assert!(git_output(&workspace, &["status", "--porcelain"]).is_empty());
+
+    assert!(matches!(checkout(&config), Err(CheckoutError::Git { .. })));
+}
+
+#[test]
+fn accepts_a_clean_linked_git_worktree_at_the_exact_revision() {
+    let fixture = Fixture::new();
+    let graph = fixture.graph();
+    let (workspace, config) = fixture.consumer(&graph, "../leto/crates/leto");
+    let checkout_root = workspace.join("leto");
+    let path = checkout_root.to_string_lossy().replace('\\', "/");
+    git(
+        &graph.provider,
+        &[
+            "worktree",
+            "add",
+            "--quiet",
+            "--detach",
+            &path,
+            &graph.provider_revision,
+        ],
+    );
+    assert!(checkout_root.join(".git").is_file());
+
+    let result = checkout(&config).unwrap();
+    assert_eq!(result.providers, ["leto"]);
+    assert_eq!(result.dependency_manifests, 1);
 }
 
 #[cfg(unix)]

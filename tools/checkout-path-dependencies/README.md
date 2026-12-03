@@ -8,7 +8,8 @@ with only internal paths completes without fetching Atlas.
 Existing provider directories are reused only when they are real, clean
 checkout directories already at the required revision; symlinked provider
 paths are rejected so an alternate checkout cannot impersonate the canonical
-destination.
+destination. Reuse checks the revision and cleanliness in one Git status
+query rooted at the provider's own repository or linked worktree.
 
 Consumers call the composite action at an exact Atlas SHA:
 
