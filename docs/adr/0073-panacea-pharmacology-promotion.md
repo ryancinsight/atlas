@@ -10,7 +10,7 @@
 ## Decision
 
 Register Panacea as a scientific-domain provider at its CI-qualified
-0.4.1 source revision. The first Atlas consumer is the
+0.4.2 source revision. The first Atlas consumer is the
 [Atlas pharmacology reference analysis](../../verification/panacea-reference/README.md).
 It imports and replays an attributed ChEMBL binding observation to verify
 source attribution and units, then evaluates an independent analytical tracer
