@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [arch] Propose the Panacea provider pin and an Atlas reference analysis for pharmacology evidence and one-compartment PK. [ADR 0073](docs/adr/0073-panacea-pharmacology-promotion.md)
+
 - [minor] Registered CT/MR verification runner 0.2.0 supports direct 684-emitter Pro transport and six tissue refractive indices. First-entry and depth tallies require a positive path or local deposition.
 
 - [patch] Verify the nine Kwavers registry packages used in the Physics 6 release and retire the Kwavers pin-age waiver. A clean consumer of the published optical adapter reproduces the analytical vacuum track length. [Release record](backlog/atlas-modality-003.md)
