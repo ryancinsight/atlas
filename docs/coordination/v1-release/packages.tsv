@@ -2,31 +2,31 @@ repository	package	manifest	manifest_version	manifest_publication_setting	exact_
 CFDrs	cfd-1d	crates/cfd-1d/Cargo.toml	0.3.0	publish permitted by manifest	14ac2715dd8c7afcc87488d41fc2853f58b02521	cfd-core,cfd-math,cfd-schematics
 CFDrs	cfd-2d	crates/cfd-2d/Cargo.toml	0.3.0	publish permitted by manifest	14ac2715dd8c7afcc87488d41fc2853f58b02521	cfd-1d,cfd-core,cfd-io,cfd-math,cfd-schematics
 CFDrs	cfd-3d	crates/cfd-3d/Cargo.toml	0.3.0	publish permitted by manifest	14ac2715dd8c7afcc87488d41fc2853f58b02521	cfd-1d,cfd-2d,cfd-core,cfd-io,cfd-math,cfd-schematic-mesh,cfd-schematics
-CFDrs	cfd-core	crates/cfd-core/Cargo.toml	0.3.0	publish permitted by manifest	14ac2715dd8c7afcc87488d41fc2853f58b02521	
-CFDrs	cfd-io	crates/cfd-io/Cargo.toml	0.3.0	publish permitted by manifest	14ac2715dd8c7afcc87488d41fc2853f58b02521	
+CFDrs	cfd-core	crates/cfd-core/Cargo.toml	0.3.0	publish permitted by manifest	14ac2715dd8c7afcc87488d41fc2853f58b02521	""
+CFDrs	cfd-io	crates/cfd-io/Cargo.toml	0.3.0	publish permitted by manifest	14ac2715dd8c7afcc87488d41fc2853f58b02521	""
 CFDrs	cfd-math	crates/cfd-math/Cargo.toml	0.3.0	publish permitted by manifest	14ac2715dd8c7afcc87488d41fc2853f58b02521	cfd-core
 CFDrs	cfd-optim	crates/cfd-optim/Cargo.toml	0.3.0	publish permitted by manifest	14ac2715dd8c7afcc87488d41fc2853f58b02521	cfd-1d,cfd-2d,cfd-3d,cfd-core,cfd-math,cfd-schematics,cfd-validation
 CFDrs	cfd-python	crates/cfd-python/Cargo.toml	0.3.0	publish permitted by manifest	14ac2715dd8c7afcc87488d41fc2853f58b02521	cfd-1d,cfd-2d,cfd-3d,cfd-core,cfd-validation
 CFDrs	cfd-schematic-mesh	crates/cfd-schematic-mesh/Cargo.toml	0.3.0	publish permitted by manifest	14ac2715dd8c7afcc87488d41fc2853f58b02521	cfd-schematics
 CFDrs	cfd-schematics	crates/cfd-schematics/Cargo.toml	0.3.0	publish permitted by manifest	14ac2715dd8c7afcc87488d41fc2853f58b02521	cfd-core
 CFDrs	cfd-validation	crates/cfd-validation/Cargo.toml	0.3.0	publish permitted by manifest	14ac2715dd8c7afcc87488d41fc2853f58b02521	cfd-1d,cfd-2d,cfd-3d,cfd-core,cfd-io,cfd-math,cfd-schematic-mesh,cfd-schematics
-CFDrs	xtask	xtask/Cargo.toml	0.1.0	publish=false	14ac2715dd8c7afcc87488d41fc2853f58b02521	
-aequitas	aequitas	Cargo.toml	0.5.0	publish permitted by manifest	5615ccfd9f3df95f34df4e4058e295f58ba24aa6	
+CFDrs	xtask	xtask/Cargo.toml	0.1.0	publish=false	14ac2715dd8c7afcc87488d41fc2853f58b02521	""
+aequitas	aequitas	Cargo.toml	0.5.0	publish permitted by manifest	5615ccfd9f3df95f34df4e4058e295f58ba24aa6	""
 aequitas	aequitas-python	crates/aequitas-python/Cargo.toml	0.1.0	registries=crates-io	5615ccfd9f3df95f34df4e4058e295f58ba24aa6	aequitas
 aequitas	aequitas-runtime	crates/aequitas-runtime/Cargo.toml	0.1.0	publish permitted by manifest	5615ccfd9f3df95f34df4e4058e295f58ba24aa6	aequitas
-apollo	apollo-alloc	crates/apollo-alloc/Cargo.toml	0.17.1	publish=false	34ce5cd674de5efa35f302985f735a08b75c1edd	
+apollo	apollo-alloc	crates/apollo-alloc/Cargo.toml	0.17.1	publish=false	34ce5cd674de5efa35f302985f735a08b75c1edd	""
 apollo	apollo-bench	crates/apollo-bench/Cargo.toml	0.17.2	publish=false	34ce5cd674de5efa35f302985f735a08b75c1edd	apollo-alloc
 apollo	apollo-czt	crates/apollo-czt/Cargo.toml	0.14.0	publish permitted by manifest	34ce5cd674de5efa35f302985f735a08b75c1edd	apollo-fft,apollo-leto-interop
-apollo	apollo-dctdst-core	crates/apollo-dctdst-core/Cargo.toml	0.17.2	publish permitted by manifest	34ce5cd674de5efa35f302985f735a08b75c1edd	
+apollo	apollo-dctdst-core	crates/apollo-dctdst-core/Cargo.toml	0.17.2	publish permitted by manifest	34ce5cd674de5efa35f302985f735a08b75c1edd	""
 apollo	apollo-dctdst	crates/apollo-dctdst/Cargo.toml	0.14.0	publish permitted by manifest	34ce5cd674de5efa35f302985f735a08b75c1edd	apollo-dctdst-core,apollo-fft,apollo-leto-interop
 apollo	apollo-dht	crates/apollo-dht/Cargo.toml	0.14.0	publish permitted by manifest	34ce5cd674de5efa35f302985f735a08b75c1edd	apollo-fft,apollo-leto-interop
-apollo	apollo-fft-macros	crates/apollo-fft-macros/Cargo.toml	0.3.1	publish permitted by manifest	34ce5cd674de5efa35f302985f735a08b75c1edd	
+apollo	apollo-fft-macros	crates/apollo-fft-macros/Cargo.toml	0.3.1	publish permitted by manifest	34ce5cd674de5efa35f302985f735a08b75c1edd	""
 apollo	apollo-fft	crates/apollo-fft/Cargo.toml	0.31.0	publish permitted by manifest	34ce5cd674de5efa35f302985f735a08b75c1edd	apollo-fft-macros,apollo-leto-interop
 apollo	apollo-frft	crates/apollo-frft/Cargo.toml	0.13.0	publish permitted by manifest	34ce5cd674de5efa35f302985f735a08b75c1edd	apollo-fft,apollo-leto-interop
 apollo	apollo-fwht	crates/apollo-fwht/Cargo.toml	0.13.0	publish permitted by manifest	34ce5cd674de5efa35f302985f735a08b75c1edd	apollo-fft,apollo-leto-interop
 apollo	apollo-gft	crates/apollo-gft/Cargo.toml	0.14.0	publish permitted by manifest	34ce5cd674de5efa35f302985f735a08b75c1edd	apollo-fft,apollo-leto-interop
 apollo	apollo-hilbert	crates/apollo-hilbert/Cargo.toml	0.16.0	publish permitted by manifest	34ce5cd674de5efa35f302985f735a08b75c1edd	apollo-fft,apollo-leto-interop
-apollo	apollo-leto-interop	crates/apollo-leto-interop/Cargo.toml	0.22.0	publish permitted by manifest	34ce5cd674de5efa35f302985f735a08b75c1edd	
+apollo	apollo-leto-interop	crates/apollo-leto-interop/Cargo.toml	0.22.0	publish permitted by manifest	34ce5cd674de5efa35f302985f735a08b75c1edd	""
 apollo	apollo-mellin	crates/apollo-mellin/Cargo.toml	0.15.0	publish permitted by manifest	34ce5cd674de5efa35f302985f735a08b75c1edd	apollo-fft,apollo-leto-interop
 apollo	apollo-ntt	crates/apollo-ntt/Cargo.toml	0.13.0	publish permitted by manifest	34ce5cd674de5efa35f302985f735a08b75c1edd	apollo-leto-interop
 apollo	apollo-nufft	crates/apollo-nufft/Cargo.toml	0.12.0	publish permitted by manifest	34ce5cd674de5efa35f302985f735a08b75c1edd	apollo-fft,apollo-leto-interop
@@ -39,25 +39,25 @@ apollo	apollo-sht	crates/apollo-sht/Cargo.toml	0.11.0	publish permitted by manif
 apollo	apollo-stft	crates/apollo-stft/Cargo.toml	0.13.0	publish permitted by manifest	34ce5cd674de5efa35f302985f735a08b75c1edd	apollo-fft,apollo-leto-interop
 apollo	apollo-validation	crates/apollo-validation/Cargo.toml	0.7.0	publish permitted by manifest	34ce5cd674de5efa35f302985f735a08b75c1edd	apollo-czt,apollo-dctdst,apollo-dht,apollo-fft,apollo-frft,apollo-fwht,apollo-gft,apollo-hilbert,apollo-mellin,apollo-ntt,apollo-nufft,apollo-qft,apollo-radon,apollo-sdft,apollo-sft,apollo-sht,apollo-stft,apollo-wavelet
 apollo	apollo-wavelet	crates/apollo-wavelet/Cargo.toml	0.14.0	publish permitted by manifest	34ce5cd674de5efa35f302985f735a08b75c1edd	apollo-fft,apollo-leto-interop
-apollo	xtask	xtask/Cargo.toml	0.1.1	publish=false	34ce5cd674de5efa35f302985f735a08b75c1edd	
+apollo	xtask	xtask/Cargo.toml	0.1.1	publish=false	34ce5cd674de5efa35f302985f735a08b75c1edd	""
 ares	ares-coupling	crates/ares-coupling/Cargo.toml	0.3.1	publish permitted by manifest	16970dc4bf846fe7e867bb4a1e4bcacc2fe83984	ares-operator,ares-solid
 ares	ares-operator	crates/ares-operator/Cargo.toml	0.3.1	publish permitted by manifest	16970dc4bf846fe7e867bb4a1e4bcacc2fe83984	ares-solid
-ares	ares-solid	crates/ares/Cargo.toml	0.3.1	publish permitted by manifest	16970dc4bf846fe7e867bb4a1e4bcacc2fe83984	
+ares	ares-solid	crates/ares/Cargo.toml	0.3.1	publish permitted by manifest	16970dc4bf846fe7e867bb4a1e4bcacc2fe83984	""
 asclepius	asclepius-coeus	crates/asclepius-coeus/Cargo.toml	0.5.0	publish permitted by manifest	135f625afd652f0ddc4dcf8915629f4242f24d19	asclepius
-asclepius	asclepius	crates/asclepius/Cargo.toml	0.5.0	publish permitted by manifest	135f625afd652f0ddc4dcf8915629f4242f24d19	
-athena	athena-core	crates/athena-core/Cargo.toml	0.4.0	publish permitted by manifest	f0cea866f3816cc18a401e42dff5c2ff7a82ace7	
+asclepius	asclepius	crates/asclepius/Cargo.toml	0.5.0	publish permitted by manifest	135f625afd652f0ddc4dcf8915629f4242f24d19	""
+athena	athena-core	crates/athena-core/Cargo.toml	0.4.0	publish permitted by manifest	f0cea866f3816cc18a401e42dff5c2ff7a82ace7	""
 athena	athena-hephaestus	crates/athena-hephaestus/Cargo.toml	0.5.0	publish permitted by manifest	f0cea866f3816cc18a401e42dff5c2ff7a82ace7	athena-core
 athena	athena-leto	crates/athena-leto/Cargo.toml	0.5.0	publish permitted by manifest	f0cea866f3816cc18a401e42dff5c2ff7a82ace7	athena-core
 athena	athena-krylov	crates/athena/Cargo.toml	0.5.0	publish permitted by manifest	f0cea866f3816cc18a401e42dff5c2ff7a82ace7	athena-core
-atlas	atlas-provider-checkout	tools/checkout-path-dependencies/Cargo.toml	0.1.0	publish=false	e9b0cca63b8d2a8de92bb7a4e413c389eb1192dc	
-atlas	atlas-criterion-gate	tools/criterion-regression/Cargo.toml	0.1.0	publish=false	e9b0cca63b8d2a8de92bb7a4e413c389eb1192dc	
-atlas	atlas-gitlink-coherence-gate	tools/gitlink-coherence/Cargo.toml	0.1.0	publish=false	e9b0cca63b8d2a8de92bb7a4e413c389eb1192dc	
-atlas	atlas-version-guard	tools/version-guard/Cargo.toml	0.1.0	publish=false	e9b0cca63b8d2a8de92bb7a4e413c389eb1192dc	
-atlas	weberbrain-transport	verification/ct-optical-transport/Cargo.toml	0.2.0	publish=false	e9b0cca63b8d2a8de92bb7a4e413c389eb1192dc	
-atlas	photomedicine-verification	verification/photomedicine/Cargo.toml	0.1.0	publish=false	e9b0cca63b8d2a8de92bb7a4e413c389eb1192dc	
+atlas	atlas-provider-checkout	tools/checkout-path-dependencies/Cargo.toml	0.1.0	publish=false	e9b0cca63b8d2a8de92bb7a4e413c389eb1192dc	""
+atlas	atlas-criterion-gate	tools/criterion-regression/Cargo.toml	0.1.0	publish=false	e9b0cca63b8d2a8de92bb7a4e413c389eb1192dc	""
+atlas	atlas-gitlink-coherence-gate	tools/gitlink-coherence/Cargo.toml	0.1.0	publish=false	e9b0cca63b8d2a8de92bb7a4e413c389eb1192dc	""
+atlas	atlas-version-guard	tools/version-guard/Cargo.toml	0.1.0	publish=false	e9b0cca63b8d2a8de92bb7a4e413c389eb1192dc	""
+atlas	weberbrain-transport	verification/ct-optical-transport/Cargo.toml	0.2.0	publish=false	e9b0cca63b8d2a8de92bb7a4e413c389eb1192dc	""
+atlas	photomedicine-verification	verification/photomedicine/Cargo.toml	0.1.0	publish=false	e9b0cca63b8d2a8de92bb7a4e413c389eb1192dc	""
 coeus	coeus-accelerator	crates/coeus-accelerator/Cargo.toml	0.15.0	publish permitted by manifest	4fb6400f584610180c4b914feed3f7aaf1239f8a	coeus-core,coeus-ops,coeus-tensor
 coeus	coeus-autograd	crates/coeus-autograd/Cargo.toml	0.15.0	publish permitted by manifest	4fb6400f584610180c4b914feed3f7aaf1239f8a	coeus-core,coeus-ops,coeus-sparse,coeus-tensor
-coeus	coeus-core	crates/coeus-core/Cargo.toml	0.15.0	publish permitted by manifest	4fb6400f584610180c4b914feed3f7aaf1239f8a	
+coeus	coeus-core	crates/coeus-core/Cargo.toml	0.15.0	publish permitted by manifest	4fb6400f584610180c4b914feed3f7aaf1239f8a	""
 coeus	coeus-cpu	crates/coeus-cpu/Cargo.toml	0.15.0	publish permitted by manifest	4fb6400f584610180c4b914feed3f7aaf1239f8a	coeus-core
 coeus	coeus-cuda	crates/coeus-cuda/Cargo.toml	0.15.0	publish permitted by manifest	4fb6400f584610180c4b914feed3f7aaf1239f8a	coeus-accelerator,coeus-core,coeus-ops,coeus-tensor
 coeus	coeus-dist	crates/coeus-dist/Cargo.toml	0.15.0	publish permitted by manifest	4fb6400f584610180c4b914feed3f7aaf1239f8a	coeus-autograd,coeus-core,coeus-ops,coeus-tensor
@@ -73,7 +73,7 @@ coeus	coeus-tensor	crates/coeus-tensor/Cargo.toml	0.15.0	publish permitted by ma
 coeus	coeus-wgpu	crates/coeus-wgpu/Cargo.toml	0.15.0	publish permitted by manifest	4fb6400f584610180c4b914feed3f7aaf1239f8a	coeus-accelerator,coeus-core,coeus-ops,coeus-tensor
 consus	consus-arrow	crates/consus-arrow/Cargo.toml	0.5.0	publish permitted by manifest	a16d8b9759a95398d9cb1283c6250d392e4f1fb3	consus-core,consus-parquet
 consus	consus-compression	crates/consus-compression/Cargo.toml	0.5.0	publish permitted by manifest	a16d8b9759a95398d9cb1283c6250d392e4f1fb3	consus-core
-consus	consus-core	crates/consus-core/Cargo.toml	0.5.0	publish permitted by manifest	a16d8b9759a95398d9cb1283c6250d392e4f1fb3	
+consus	consus-core	crates/consus-core/Cargo.toml	0.5.0	publish permitted by manifest	a16d8b9759a95398d9cb1283c6250d392e4f1fb3	""
 consus	consus-fits	crates/consus-fits/Cargo.toml	0.5.0	publish permitted by manifest	a16d8b9759a95398d9cb1283c6250d392e4f1fb3	consus-compression,consus-core,consus-io
 consus	consus-hdf5	crates/consus-hdf5/Cargo.toml	0.6.1	publish permitted by manifest	a16d8b9759a95398d9cb1283c6250d392e4f1fb3	consus-compression,consus-core,consus-io
 consus	consus-hdmf	crates/consus-hdmf/Cargo.toml	0.5.0	publish permitted by manifest	a16d8b9759a95398d9cb1283c6250d392e4f1fb3	consus-core,consus-hdf5,consus-io
@@ -82,10 +82,10 @@ consus	consus-mat	crates/consus-mat/Cargo.toml	0.5.0	publish permitted by manife
 consus	consus-netcdf	crates/consus-netcdf/Cargo.toml	0.5.0	publish permitted by manifest	a16d8b9759a95398d9cb1283c6250d392e4f1fb3	consus-core,consus-hdf5,consus-io
 consus	consus-npy	crates/consus-npy/Cargo.toml	0.5.0	publish permitted by manifest	a16d8b9759a95398d9cb1283c6250d392e4f1fb3	consus-io,consus-zip
 consus	consus-nwb	crates/consus-nwb/Cargo.toml	0.5.0	publish permitted by manifest	a16d8b9759a95398d9cb1283c6250d392e4f1fb3	consus-core,consus-hdf5,consus-io
-consus	consus-onnx	crates/consus-onnx/Cargo.toml	0.5.0	publish permitted by manifest	a16d8b9759a95398d9cb1283c6250d392e4f1fb3	
+consus	consus-onnx	crates/consus-onnx/Cargo.toml	0.5.0	publish permitted by manifest	a16d8b9759a95398d9cb1283c6250d392e4f1fb3	""
 consus	consus-parquet	crates/consus-parquet/Cargo.toml	0.5.0	publish permitted by manifest	a16d8b9759a95398d9cb1283c6250d392e4f1fb3	consus-core
 consus	consus-python	crates/consus-python/Cargo.toml	0.5.0	publish=false	a16d8b9759a95398d9cb1283c6250d392e4f1fb3	consus-core,consus-hdf5,consus-hdmf,consus-io,consus-mat,consus-netcdf,consus-parquet,consus-zarr
-consus	consus-raster	crates/consus-raster/Cargo.toml	0.5.1	publish permitted by manifest	a16d8b9759a95398d9cb1283c6250d392e4f1fb3	
+consus	consus-raster	crates/consus-raster/Cargo.toml	0.5.1	publish permitted by manifest	a16d8b9759a95398d9cb1283c6250d392e4f1fb3	""
 consus	consus-zarr	crates/consus-zarr/Cargo.toml	0.6.0	publish permitted by manifest	a16d8b9759a95398d9cb1283c6250d392e4f1fb3	consus-compression,consus-core,consus-io
 consus	consus-zip	crates/consus-zip/Cargo.toml	0.5.0	publish permitted by manifest	a16d8b9759a95398d9cb1283c6250d392e4f1fb3	consus-compression,consus-core
 consus	consus	crates/consus/Cargo.toml	0.6.0	publish permitted by manifest	a16d8b9759a95398d9cb1283c6250d392e4f1fb3	consus-compression,consus-core,consus-io
@@ -93,20 +93,20 @@ consus	consus-fuzz	fuzz/Cargo.toml	0.0.0	publish=false	a16d8b9759a95398d9cb1283c
 consus	consus-integration-tests	tests/Cargo.toml	0.5.0	publish=false	a16d8b9759a95398d9cb1283c6250d392e4f1fb3	consus-compression,consus-core,consus-io
 electra	electra-ac	crates/electra-ac/Cargo.toml	0.9.4	publish permitted by manifest	b17666d830a6e36337ff692e75d5f791e130ac29	electra-network
 electra	electra-board-field	crates/electra-board-field/Cargo.toml	0.9.4	publish permitted by manifest	b17666d830a6e36337ff692e75d5f791e130ac29	electra-ac,electra-board
-electra	electra-board	crates/electra-board/Cargo.toml	0.9.4	publish permitted by manifest	b17666d830a6e36337ff692e75d5f791e130ac29	
+electra	electra-board	crates/electra-board/Cargo.toml	0.9.4	publish permitted by manifest	b17666d830a6e36337ff692e75d5f791e130ac29	""
 electra	electra-circuit	crates/electra-circuit/Cargo.toml	0.9.4	publish permitted by manifest	b17666d830a6e36337ff692e75d5f791e130ac29	electra-ac,electra-network
-electra	electra-network	crates/electra-network/Cargo.toml	0.9.4	publish permitted by manifest	b17666d830a6e36337ff692e75d5f791e130ac29	
-electra	electra-schematic	crates/electra-schematic/Cargo.toml	0.9.4	publish permitted by manifest	b17666d830a6e36337ff692e75d5f791e130ac29	
+electra	electra-network	crates/electra-network/Cargo.toml	0.9.4	publish permitted by manifest	b17666d830a6e36337ff692e75d5f791e130ac29	""
+electra	electra-schematic	crates/electra-schematic/Cargo.toml	0.9.4	publish permitted by manifest	b17666d830a6e36337ff692e75d5f791e130ac29	""
 electra	electra-iris-ac	integrations/iris-ac/Cargo.toml	0.9.0	publish=false	b17666d830a6e36337ff692e75d5f791e130ac29	electra-ac,electra-schematic
 electra	electra-leto-direct	integrations/leto-direct/Cargo.toml	0.9.0	publish=false	b17666d830a6e36337ff692e75d5f791e130ac29	electra-ac,electra-circuit
 electra	electra-metis-probe	integrations/metis-probe/Cargo.toml	0.9.0	publish=false	b17666d830a6e36337ff692e75d5f791e130ac29	electra-ac,electra-board,electra-board-field,electra-circuit,electra-iris-ac,electra-schematic
-electra	electra-place-study	integrations/place-study/Cargo.toml	0.9.0	publish=false	b17666d830a6e36337ff692e75d5f791e130ac29	
-eunomia	eunomia-derive	crates/eunomia-derive/Cargo.toml	0.12.1	publish permitted by manifest	eb44a5014ad84e386ba045b4020bffa0e90d4710	
+electra	electra-place-study	integrations/place-study/Cargo.toml	0.9.0	publish=false	b17666d830a6e36337ff692e75d5f791e130ac29	""
+eunomia	eunomia-derive	crates/eunomia-derive/Cargo.toml	0.12.1	publish permitted by manifest	eb44a5014ad84e386ba045b4020bffa0e90d4710	""
 eunomia	eunomia	crates/eunomia/Cargo.toml	0.12.1	publish permitted by manifest	eb44a5014ad84e386ba045b4020bffa0e90d4710	eunomia-derive
-gaia	gaia-mesh	Cargo.toml	0.8.0	publish permitted by manifest	fd521dd4f3d40ea01516dd796caf769705c5a33e	
+gaia	gaia-mesh	Cargo.toml	0.8.0	publish permitted by manifest	fd521dd4f3d40ea01516dd796caf769705c5a33e	""
 gaia	gaia-fuzz	fuzz/Cargo.toml	0.0.0	publish=false	fd521dd4f3d40ea01516dd796caf769705c5a33e	gaia-mesh
-harmonia	harmonia-coupling	Cargo.toml	0.1.4	publish=false	373e19dc8bbd90ba37b1dd4a0e7ebedd7c0e2ca6	
-helios	helios-allocator	crates/helios-allocator/Cargo.toml	0.1.0	publish permitted by manifest	b56370532290d3074cf3ed884b5c08a4cbb80b6a	
+harmonia	harmonia-coupling	Cargo.toml	0.1.4	publish=false	373e19dc8bbd90ba37b1dd4a0e7ebedd7c0e2ca6	""
+helios	helios-allocator	crates/helios-allocator/Cargo.toml	0.1.0	publish permitted by manifest	b56370532290d3074cf3ed884b5c08a4cbb80b6a	""
 helios	helios-analysis	crates/helios-analysis/Cargo.toml	0.2.0	publish permitted by manifest	b56370532290d3074cf3ed884b5c08a4cbb80b6a	helios-domain,helios-math,helios-quantities
 helios	helios-domain	crates/helios-domain/Cargo.toml	0.2.1	publish permitted by manifest	b56370532290d3074cf3ed884b5c08a4cbb80b6a	helios-math,helios-quantities
 helios	helios-gpu	crates/helios-gpu/Cargo.toml	0.2.0	publish permitted by manifest	b56370532290d3074cf3ed884b5c08a4cbb80b6a	helios-domain,helios-math,helios-quantities
@@ -115,12 +115,12 @@ helios	helios-math	crates/helios-math/Cargo.toml	0.2.0	publish permitted by mani
 helios	helios-physics	crates/helios-physics/Cargo.toml	0.2.0	publish permitted by manifest	b56370532290d3074cf3ed884b5c08a4cbb80b6a	helios-math,helios-quantities
 helios	helios-planning	crates/helios-planning/Cargo.toml	0.2.0	publish permitted by manifest	b56370532290d3074cf3ed884b5c08a4cbb80b6a	helios-math,helios-quantities
 helios	helios-python	crates/helios-python/Cargo.toml	0.2.0	publish permitted by manifest	b56370532290d3074cf3ed884b5c08a4cbb80b6a	helios-physics,helios-planning
-helios	helios-quantities	crates/helios-quantities/Cargo.toml	0.2.0	publish permitted by manifest	b56370532290d3074cf3ed884b5c08a4cbb80b6a	
+helios	helios-quantities	crates/helios-quantities/Cargo.toml	0.2.0	publish permitted by manifest	b56370532290d3074cf3ed884b5c08a4cbb80b6a	""
 helios	helios-simulation	crates/helios-simulation/Cargo.toml	0.2.0	publish permitted by manifest	b56370532290d3074cf3ed884b5c08a4cbb80b6a	helios-domain,helios-math,helios-physics,helios-quantities,helios-solver
 helios	helios-solver	crates/helios-solver/Cargo.toml	0.2.1	publish permitted by manifest	b56370532290d3074cf3ed884b5c08a4cbb80b6a	helios-domain,helios-math,helios-physics,helios-quantities
 helios	xtask	xtask/Cargo.toml	0.1.0	publish=false	b56370532290d3074cf3ed884b5c08a4cbb80b6a	helios-allocator
 hephaestus	hephaestus-conformance	crates/hephaestus-conformance/Cargo.toml	0.30.0	publish=false	92cc0ad2b62d4fdff690cadbdfb5bd4a403cb0c2	hephaestus-core
-hephaestus	hephaestus-core	crates/hephaestus-core/Cargo.toml	0.32.0	publish permitted by manifest	92cc0ad2b62d4fdff690cadbdfb5bd4a403cb0c2	
+hephaestus	hephaestus-core	crates/hephaestus-core/Cargo.toml	0.32.0	publish permitted by manifest	92cc0ad2b62d4fdff690cadbdfb5bd4a403cb0c2	""
 hephaestus	hephaestus-cuda	crates/hephaestus-cuda/Cargo.toml	0.32.0	publish permitted by manifest	92cc0ad2b62d4fdff690cadbdfb5bd4a403cb0c2	hephaestus-core
 hephaestus	hephaestus-host	crates/hephaestus-host/Cargo.toml	0.30.0	publish permitted by manifest	92cc0ad2b62d4fdff690cadbdfb5bd4a403cb0c2	hephaestus-core
 hephaestus	hephaestus-metal	crates/hephaestus-metal/Cargo.toml	0.32.0	publish permitted by manifest	92cc0ad2b62d4fdff690cadbdfb5bd4a403cb0c2	hephaestus-core,hephaestus-wgpu
@@ -129,22 +129,22 @@ hephaestus	hephaestus-rocm	crates/hephaestus-rocm/Cargo.toml	0.32.0	publish perm
 hephaestus	hephaestus-wgpu	crates/hephaestus-wgpu/Cargo.toml	0.32.0	publish permitted by manifest	92cc0ad2b62d4fdff690cadbdfb5bd4a403cb0c2	hephaestus-core
 hephaestus	hephaestus-compute	crates/hephaestus/Cargo.toml	0.30.0	publish=false	92cc0ad2b62d4fdff690cadbdfb5bd4a403cb0c2	hephaestus-core
 hermes	hermes-simd-benches	crates/hermes-simd-benches/Cargo.toml	0.10.0	publish=false	5f4f3cd3c6c29eef8b0777c4da12dfece09661e3	hermes-simd,hermes-simd-core
-hermes	hermes-simd-core	crates/hermes-simd-core/Cargo.toml	0.10.0	publish permitted by manifest	5f4f3cd3c6c29eef8b0777c4da12dfece09661e3	
+hermes	hermes-simd-core	crates/hermes-simd-core/Cargo.toml	0.10.0	publish permitted by manifest	5f4f3cd3c6c29eef8b0777c4da12dfece09661e3	""
 hermes	hermes-simd-examples	crates/hermes-simd-examples/Cargo.toml	0.10.0	publish=false	5f4f3cd3c6c29eef8b0777c4da12dfece09661e3	hermes-simd
 hermes	hermes-simd-intrinsics	crates/hermes-simd-intrinsics/Cargo.toml	0.10.0	publish permitted by manifest	5f4f3cd3c6c29eef8b0777c4da12dfece09661e3	hermes-simd-core,hermes-simd-macros
-hermes	hermes-simd-macros	crates/hermes-simd-macros/Cargo.toml	0.9.0	publish permitted by manifest	5f4f3cd3c6c29eef8b0777c4da12dfece09661e3	
+hermes	hermes-simd-macros	crates/hermes-simd-macros/Cargo.toml	0.9.0	publish permitted by manifest	5f4f3cd3c6c29eef8b0777c4da12dfece09661e3	""
 hermes	hermes-simd-types	crates/hermes-simd-types/Cargo.toml	0.10.0	publish permitted by manifest	5f4f3cd3c6c29eef8b0777c4da12dfece09661e3	hermes-simd-core,hermes-simd-intrinsics
 hermes	hermes-simd	crates/hermes-simd/Cargo.toml	0.10.0	publish permitted by manifest	5f4f3cd3c6c29eef8b0777c4da12dfece09661e3	hermes-simd-core,hermes-simd-intrinsics,hermes-simd-macros,hermes-simd-types
-horae	horae-time	Cargo.toml	0.4.0	publish permitted by manifest	4679ae3a46ecdedf415666b9b4a39f23f5b9afbf	
-horae	horae-civil-time	crates/horae-civil-time/Cargo.toml	0.1.0	publish permitted by manifest	4679ae3a46ecdedf415666b9b4a39f23f5b9afbf	
-hyperion	hyperion	Cargo.toml	0.1.1	publish=false	584de5084193ab0901ad5d943b4bb54b2e3be711	
-hyperion	hyperion-photon-mc	crates/hyperion-photon-mc/Cargo.toml	0.2.0	publish permitted by manifest	584de5084193ab0901ad5d943b4bb54b2e3be711	
-iris	iris-viz	Cargo.toml	0.1.4	publish permitted by manifest	972854f110ff2e2260f4f7d7bf465a851327a652	
+horae	horae-time	Cargo.toml	0.4.0	publish permitted by manifest	4679ae3a46ecdedf415666b9b4a39f23f5b9afbf	""
+horae	horae-civil-time	crates/horae-civil-time/Cargo.toml	0.1.0	publish permitted by manifest	4679ae3a46ecdedf415666b9b4a39f23f5b9afbf	""
+hyperion	hyperion	Cargo.toml	0.1.1	publish=false	584de5084193ab0901ad5d943b4bb54b2e3be711	""
+hyperion	hyperion-photon-mc	crates/hyperion-photon-mc/Cargo.toml	0.2.0	publish permitted by manifest	584de5084193ab0901ad5d943b4bb54b2e3be711	""
+iris	iris-viz	Cargo.toml	0.1.4	publish permitted by manifest	972854f110ff2e2260f4f7d7bf465a851327a652	""
 kwavers	kwavers-analysis	crates/kwavers-analysis/Cargo.toml	7.0.0	publish permitted by manifest	6e126dc57a7d6fb41ff42d6b5ea7ca7e1ecb79f4	kwavers-core,kwavers-field,kwavers-grid,kwavers-math,kwavers-medium,kwavers-receiver,kwavers-signal,kwavers-solver,kwavers-transducer
 kwavers	kwavers-boundary	crates/kwavers-boundary/Cargo.toml	5.0.0	publish permitted by manifest	6e126dc57a7d6fb41ff42d6b5ea7ca7e1ecb79f4	kwavers-core,kwavers-grid,kwavers-math,kwavers-medium
-kwavers	kwavers-core	crates/kwavers-core/Cargo.toml	5.0.0	publish permitted by manifest	6e126dc57a7d6fb41ff42d6b5ea7ca7e1ecb79f4	
+kwavers	kwavers-core	crates/kwavers-core/Cargo.toml	5.0.0	publish permitted by manifest	6e126dc57a7d6fb41ff42d6b5ea7ca7e1ecb79f4	""
 kwavers	kwavers-diagnostics	crates/kwavers-diagnostics/Cargo.toml	7.0.0	publish permitted by manifest	6e126dc57a7d6fb41ff42d6b5ea7ca7e1ecb79f4	kwavers-analysis,kwavers-boundary,kwavers-core,kwavers-grid,kwavers-imaging,kwavers-math,kwavers-medium,kwavers-physics,kwavers-receiver,kwavers-solver,kwavers-source,kwavers-transducer
-kwavers	kwavers-driver	crates/kwavers-driver/Cargo.toml	0.5.1	publish permitted by manifest	6e126dc57a7d6fb41ff42d6b5ea7ca7e1ecb79f4	
+kwavers	kwavers-driver	crates/kwavers-driver/Cargo.toml	0.5.1	publish permitted by manifest	6e126dc57a7d6fb41ff42d6b5ea7ca7e1ecb79f4	""
 kwavers	kwavers-field	crates/kwavers-field/Cargo.toml	5.0.0	publish permitted by manifest	6e126dc57a7d6fb41ff42d6b5ea7ca7e1ecb79f4	kwavers-core,kwavers-grid,kwavers-math
 kwavers	kwavers-gpu	crates/kwavers-gpu/Cargo.toml	8.0.0	publish permitted by manifest	6e126dc57a7d6fb41ff42d6b5ea7ca7e1ecb79f4	kwavers-boundary,kwavers-core,kwavers-field,kwavers-grid,kwavers-math,kwavers-medium,kwavers-physics,kwavers-signal,kwavers-solver,kwavers-source
 kwavers	kwavers-grid	crates/kwavers-grid/Cargo.toml	5.1.0	publish permitted by manifest	6e126dc57a7d6fb41ff42d6b5ea7ca7e1ecb79f4	kwavers-core,kwavers-math
@@ -164,33 +164,33 @@ kwavers	kwavers-therapy	crates/kwavers-therapy/Cargo.toml	6.0.0	publish permitte
 kwavers	kwavers-transducer	crates/kwavers-transducer/Cargo.toml	6.0.0	publish permitted by manifest	6e126dc57a7d6fb41ff42d6b5ea7ca7e1ecb79f4	kwavers-core,kwavers-field,kwavers-grid,kwavers-math,kwavers-medium,kwavers-receiver,kwavers-signal,kwavers-source
 kwavers	kwavers	crates/kwavers/Cargo.toml	6.0.0	publish permitted by manifest	6e126dc57a7d6fb41ff42d6b5ea7ca7e1ecb79f4	kwavers-analysis,kwavers-boundary,kwavers-core,kwavers-diagnostics,kwavers-field,kwavers-gpu,kwavers-grid,kwavers-imaging,kwavers-math,kwavers-medium,kwavers-phantom,kwavers-physics,kwavers-receiver,kwavers-signal,kwavers-simulation,kwavers-solver,kwavers-source,kwavers-therapy,kwavers-transducer
 kwavers	driver-qualification	scripts/tests/driver_consumer/Cargo.toml	0.1.0	publish=false	6e126dc57a7d6fb41ff42d6b5ea7ca7e1ecb79f4	kwavers-driver
-kwavers	xtask	xtask/Cargo.toml	0.1.0	publish=false	6e126dc57a7d6fb41ff42d6b5ea7ca7e1ecb79f4	
+kwavers	xtask	xtask/Cargo.toml	0.1.0	publish=false	6e126dc57a7d6fb41ff42d6b5ea7ca7e1ecb79f4	""
 leto	leto-ops	crates/leto-ops/Cargo.toml	0.52.1	publish permitted by manifest	488e1ce650c24e4adaa7021bb2c9ff6e85703d92	leto
 leto	leto-python	crates/leto-python/Cargo.toml	0.46.2	publish=false	488e1ce650c24e4adaa7021bb2c9ff6e85703d92	leto,leto-ops
-leto	leto	crates/leto/Cargo.toml	0.52.0	publish permitted by manifest	488e1ce650c24e4adaa7021bb2c9ff6e85703d92	
-melinoe	melinoe	Cargo.toml	0.10.2	publish permitted by manifest	bbe4ac33c5cdba9e3fb2f40940eaa1c9bae21830	
+leto	leto	crates/leto/Cargo.toml	0.52.0	publish permitted by manifest	488e1ce650c24e4adaa7021bb2c9ff6e85703d92	""
+melinoe	melinoe	Cargo.toml	0.10.2	publish permitted by manifest	bbe4ac33c5cdba9e3fb2f40940eaa1c9bae21830	""
 melinoe	melinoe-atlas-device-contract	contracts/atlas-device/Cargo.toml	0.1.0	publish=false	bbe4ac33c5cdba9e3fb2f40940eaa1c9bae21830	melinoe
-metis	metis-ui	Cargo.toml	0.5.0	publish permitted by manifest	6e67f4c261a16be045ac667b277b8ea667a4c567	
+metis	metis-ui	Cargo.toml	0.5.0	publish permitted by manifest	6e67f4c261a16be045ac667b277b8ea667a4c567	""
 metis	metis-app	crates/metis-app/Cargo.toml	0.5.0	publish permitted by manifest	6e67f4c261a16be045ac667b277b8ea667a4c567	metis-backend,metis-core,metis-frontend,metis-ipc,metis-platform,metis-ui-lang
 metis	metis-backend	crates/metis-backend/Cargo.toml	0.5.0	publish permitted by manifest	6e67f4c261a16be045ac667b277b8ea667a4c567	metis-core,metis-ipc,metis-platform
 metis	metis-cli	crates/metis-cli/Cargo.toml	0.5.0	publish=false	6e67f4c261a16be045ac667b277b8ea667a4c567	metis-core,metis-platform
-metis	metis-core	crates/metis-core/Cargo.toml	0.5.0	publish permitted by manifest	6e67f4c261a16be045ac667b277b8ea667a4c567	
+metis	metis-core	crates/metis-core/Cargo.toml	0.5.0	publish permitted by manifest	6e67f4c261a16be045ac667b277b8ea667a4c567	""
 metis	metis-frontend	crates/metis-frontend/Cargo.toml	0.5.0	publish permitted by manifest	6e67f4c261a16be045ac667b277b8ea667a4c567	metis-core,metis-ipc,metis-platform,metis-ui-lang
-metis	metis-host	crates/metis-host/Cargo.toml	0.5.0	publish=false	6e67f4c261a16be045ac667b277b8ea667a4c567	
+metis	metis-host	crates/metis-host/Cargo.toml	0.5.0	publish=false	6e67f4c261a16be045ac667b277b8ea667a4c567	""
 metis	metis-ipc	crates/metis-ipc/Cargo.toml	0.5.0	publish permitted by manifest	6e67f4c261a16be045ac667b277b8ea667a4c567	metis-core
 metis	metis-platform	crates/metis-platform/Cargo.toml	0.5.0	publish permitted by manifest	6e67f4c261a16be045ac667b277b8ea667a4c567	metis-core
 metis	metis-python	crates/metis-python/Cargo.toml	0.5.0	publish permitted by manifest	6e67f4c261a16be045ac667b277b8ea667a4c567	metis-backend,metis-core,metis-platform,metis-ui-lang
-metis	metis-starter	crates/metis-starter/Cargo.toml	0.5.0	publish permitted by manifest	6e67f4c261a16be045ac667b277b8ea667a4c567	
+metis	metis-starter	crates/metis-starter/Cargo.toml	0.5.0	publish permitted by manifest	6e67f4c261a16be045ac667b277b8ea667a4c567	""
 metis	metis-ui-lang	crates/metis-ui-lang/Cargo.toml	0.5.0	publish permitted by manifest	6e67f4c261a16be045ac667b277b8ea667a4c567	metis-core,metis-platform
 metis	metis-web	crates/metis-web/Cargo.toml	0.5.0	publish permitted by manifest	6e67f4c261a16be045ac667b277b8ea667a4c567	metis-core,metis-frontend,metis-ipc
-metis	metis-webview-page	crates/metis-webview-page/Cargo.toml	0.5.0	publish permitted by manifest	6e67f4c261a16be045ac667b277b8ea667a4c567	
+metis	metis-webview-page	crates/metis-webview-page/Cargo.toml	0.5.0	publish permitted by manifest	6e67f4c261a16be045ac667b277b8ea667a4c567	""
 metis	metis-fuzz	fuzz/Cargo.toml	0.0.0	publish=false	6e67f4c261a16be045ac667b277b8ea667a4c567	metis-core,metis-ipc,metis-platform,metis-ui-lang
 mnemosyne	mnemosyne-arena	crates/mnemosyne-arena/Cargo.toml	0.7.2	publish permitted by manifest	789168ace016a03adce4003e0360488f003918ce	mnemosyne-backend,mnemosyne-memory-core
 mnemosyne	mnemosyne-backend	crates/mnemosyne-backend/Cargo.toml	0.6.0	publish permitted by manifest	789168ace016a03adce4003e0360488f003918ce	mnemosyne-memory-core
 mnemosyne	mnemosyne-benchmarks	crates/mnemosyne-benchmarks/Cargo.toml	0.2.0	publish=false	789168ace016a03adce4003e0360488f003918ce	mnemosyne-arena,mnemosyne-backend,mnemosyne-build-util,mnemosyne-local,mnemosyne-memory,mnemosyne-memory-core,mnemosyne-prof
-mnemosyne	mnemosyne-build-util	crates/mnemosyne-build-util/Cargo.toml	0.2.1	publish permitted by manifest	789168ace016a03adce4003e0360488f003918ce	
+mnemosyne	mnemosyne-build-util	crates/mnemosyne-build-util/Cargo.toml	0.2.1	publish permitted by manifest	789168ace016a03adce4003e0360488f003918ce	""
 mnemosyne	mnemosyne-c-shim	crates/mnemosyne-c-shim/Cargo.toml	0.3.3	publish permitted by manifest	789168ace016a03adce4003e0360488f003918ce	mnemosyne-backend,mnemosyne-local,mnemosyne-memory-core,mnemosyne-prof
-mnemosyne	mnemosyne-memory-core	crates/mnemosyne-core/Cargo.toml	0.3.0	publish permitted by manifest	789168ace016a03adce4003e0360488f003918ce	
+mnemosyne	mnemosyne-memory-core	crates/mnemosyne-core/Cargo.toml	0.3.0	publish permitted by manifest	789168ace016a03adce4003e0360488f003918ce	""
 mnemosyne	mnemosyne-decay	crates/mnemosyne-decay/Cargo.toml	0.3.3	publish permitted by manifest	789168ace016a03adce4003e0360488f003918ce	mnemosyne-arena,mnemosyne-backend,mnemosyne-memory-core
 mnemosyne	mnemosyne-hardened	crates/mnemosyne-hardened/Cargo.toml	0.2.1	publish permitted by manifest	789168ace016a03adce4003e0360488f003918ce	mnemosyne-memory-core
 mnemosyne	mnemosyne-heap	crates/mnemosyne-heap/Cargo.toml	0.7.0	publish permitted by manifest	789168ace016a03adce4003e0360488f003918ce	mnemosyne-arena,mnemosyne-backend,mnemosyne-local,mnemosyne-memory-core,mnemosyne-prof
@@ -200,12 +200,12 @@ mnemosyne	mnemosyne-memory	crates/mnemosyne/Cargo.toml	0.10.2	publish permitted 
 mnemosyne	mnemosyne-fuzz	fuzz/Cargo.toml	0.0.0	publish=false	789168ace016a03adce4003e0360488f003918ce	mnemosyne-c-shim,mnemosyne-memory-core
 moirai	moirai-benchmarks	benchmarks/Cargo.toml	0.2.0	publish=false	aae9ba6f0e8279a288df04d7958ee53578cb40eb	moirai-async,moirai-core,moirai-executor,moirai-iter,moirai-metrics,moirai-runtime,moirai-scheduler,moirai-sync,moirai-transport,moirai-utils
 moirai	moirai-fuzz	fuzz/Cargo.toml	0.0.0	publish=false	aae9ba6f0e8279a288df04d7958ee53578cb40eb	moirai-async,moirai-core,moirai-executor,moirai-http
-moirai	moirai-async-macros	moirai-async-macros/Cargo.toml	0.12.0	publish permitted by manifest	aae9ba6f0e8279a288df04d7958ee53578cb40eb	
+moirai	moirai-async-macros	moirai-async-macros/Cargo.toml	0.12.0	publish permitted by manifest	aae9ba6f0e8279a288df04d7958ee53578cb40eb	""
 moirai	moirai-async	moirai-async/Cargo.toml	0.12.0	publish permitted by manifest	aae9ba6f0e8279a288df04d7958ee53578cb40eb	moirai-async-macros,moirai-core,moirai-executor,moirai-pal,moirai-transport,moirai-utils
 moirai	moirai-core	moirai-core/Cargo.toml	0.12.0	publish permitted by manifest	aae9ba6f0e8279a288df04d7958ee53578cb40eb	moirai-utils
-moirai	moirai-crypto	moirai-crypto/Cargo.toml	0.12.1	publish permitted by manifest	aae9ba6f0e8279a288df04d7958ee53578cb40eb	
+moirai	moirai-crypto	moirai-crypto/Cargo.toml	0.12.1	publish permitted by manifest	aae9ba6f0e8279a288df04d7958ee53578cb40eb	""
 moirai	moirai-executor	moirai-executor/Cargo.toml	0.12.0	publish permitted by manifest	aae9ba6f0e8279a288df04d7958ee53578cb40eb	moirai-core,moirai-pal,moirai-scheduler,moirai-utils
-moirai	moirai-gpu	moirai-gpu/Cargo.toml	0.12.0	publish permitted by manifest	aae9ba6f0e8279a288df04d7958ee53578cb40eb	
+moirai	moirai-gpu	moirai-gpu/Cargo.toml	0.12.0	publish permitted by manifest	aae9ba6f0e8279a288df04d7958ee53578cb40eb	""
 moirai	moirai-http	moirai-http/Cargo.toml	0.12.0	publish permitted by manifest	aae9ba6f0e8279a288df04d7958ee53578cb40eb	moirai-async,moirai-crypto,moirai-tls
 moirai	moirai-iter	moirai-iter/Cargo.toml	0.12.0	publish permitted by manifest	aae9ba6f0e8279a288df04d7958ee53578cb40eb	moirai-core,moirai-executor,moirai-scheduler,moirai-utils
 moirai	moirai-metrics	moirai-metrics/Cargo.toml	0.12.0	publish permitted by manifest	aae9ba6f0e8279a288df04d7958ee53578cb40eb	moirai-core,moirai-utils
@@ -217,24 +217,24 @@ moirai	moirai-scheduler	moirai-scheduler/Cargo.toml	0.12.0	publish permitted by 
 moirai	moirai-sync	moirai-sync/Cargo.toml	0.12.0	publish permitted by manifest	aae9ba6f0e8279a288df04d7958ee53578cb40eb	moirai-core,moirai-utils
 moirai	moirai-tls	moirai-tls/Cargo.toml	0.12.0	publish permitted by manifest	aae9ba6f0e8279a288df04d7958ee53578cb40eb	moirai-async,moirai-crypto
 moirai	moirai-transport	moirai-transport/Cargo.toml	0.12.0	publish permitted by manifest	aae9ba6f0e8279a288df04d7958ee53578cb40eb	moirai-core,moirai-scheduler,moirai-utils
-moirai	moirai-utils	moirai-utils/Cargo.toml	0.12.0	publish permitted by manifest	aae9ba6f0e8279a288df04d7958ee53578cb40eb	
-moirai	moirai-webview	moirai-webview/Cargo.toml	0.12.0	publish permitted by manifest	aae9ba6f0e8279a288df04d7958ee53578cb40eb	
+moirai	moirai-utils	moirai-utils/Cargo.toml	0.12.0	publish permitted by manifest	aae9ba6f0e8279a288df04d7958ee53578cb40eb	""
+moirai	moirai-webview	moirai-webview/Cargo.toml	0.12.0	publish permitted by manifest	aae9ba6f0e8279a288df04d7958ee53578cb40eb	""
 moirai	moirai-runtime	moirai/Cargo.toml	0.12.0	publish permitted by manifest	aae9ba6f0e8279a288df04d7958ee53578cb40eb	moirai-core,moirai-executor,moirai-quic,moirai-scheduler,moirai-sync,moirai-transport,moirai-utils
 moirai	moirai-tests	tests/Cargo.toml	0.12.0	publish=false	aae9ba6f0e8279a288df04d7958ee53578cb40eb	moirai-runtime,moirai-utils
-prometheus	prometheus-kinetics	Cargo.toml	0.1.0	publish permitted by manifest	0832b48dc33fac83b6d9ef41b1558ff439abc317	
-proteus	proteus-mat	Cargo.toml	0.3.0	publish permitted by manifest	de7623d92bb968fc81a81f396fcbe551d1b2a02c	
+prometheus	prometheus-kinetics	Cargo.toml	0.1.0	publish permitted by manifest	0832b48dc33fac83b6d9ef41b1558ff439abc317	""
+proteus	proteus-mat	Cargo.toml	0.3.0	publish permitted by manifest	de7623d92bb968fc81a81f396fcbe551d1b2a02c	""
 ritk	ritk-analyze	crates/ritk-analyze/Cargo.toml	0.5.1	publish permitted by manifest	fa8bd2e7dc0af31161e5042c83ea55902585f71c	ritk-codecs,ritk-core,ritk-image,ritk-image-io,ritk-spatial
 ritk	ritk-annotation	crates/ritk-annotation/Cargo.toml	0.5.0	publish permitted by manifest	fa8bd2e7dc0af31161e5042c83ea55902585f71c	ritk-spatial
-ritk	ritk-block-matching	crates/ritk-block-matching/Cargo.toml	0.2.0	publish permitted by manifest	fa8bd2e7dc0af31161e5042c83ea55902585f71c	
+ritk	ritk-block-matching	crates/ritk-block-matching/Cargo.toml	0.2.0	publish permitted by manifest	fa8bd2e7dc0af31161e5042c83ea55902585f71c	""
 ritk	ritk-cli	crates/ritk-cli/Cargo.toml	0.3.0	publish=false	fa8bd2e7dc0af31161e5042c83ea55902585f71c	ritk-connectome,ritk-core,ritk-diffusion,ritk-diffusion-scheme,ritk-filter,ritk-image,ritk-interpolation,ritk-io,ritk-mgh,ritk-nifti,ritk-parcellation,ritk-registration,ritk-segmentation,ritk-spatial,ritk-statistics,ritk-tck,ritk-tractography,ritk-transform,ritk-trk,ritk-trx
-ritk	ritk-codecs	crates/ritk-codecs/Cargo.toml	0.8.0	publish permitted by manifest	fa8bd2e7dc0af31161e5042c83ea55902585f71c	
+ritk	ritk-codecs	crates/ritk-codecs/Cargo.toml	0.8.0	publish permitted by manifest	fa8bd2e7dc0af31161e5042c83ea55902585f71c	""
 ritk	ritk-connectome	crates/ritk-connectome/Cargo.toml	0.2.0	publish=false	fa8bd2e7dc0af31161e5042c83ea55902585f71c	ritk-parcellation,ritk-spatial
 ritk	ritk-core	crates/ritk-core/Cargo.toml	0.12.0	publish permitted by manifest	fa8bd2e7dc0af31161e5042c83ea55902585f71c	ritk-annotation,ritk-image,ritk-morphology,ritk-spatial,ritk-statistics,ritk-tensor-ops
 ritk	ritk-dicom	crates/ritk-dicom/Cargo.toml	0.6.0	publish permitted by manifest	fa8bd2e7dc0af31161e5042c83ea55902585f71c	ritk-codecs,ritk-diffusion-scheme,ritk-spatial
 ritk	ritk-diffusion-scheme	crates/ritk-diffusion-scheme/Cargo.toml	0.5.0	publish permitted by manifest	fa8bd2e7dc0af31161e5042c83ea55902585f71c	ritk-spatial
 ritk	ritk-diffusion	crates/ritk-diffusion/Cargo.toml	0.1.0	publish=false	fa8bd2e7dc0af31161e5042c83ea55902585f71c	ritk-diffusion-scheme,ritk-spatial
 ritk	ritk-filter	crates/ritk-filter/Cargo.toml	0.6.1	publish permitted by manifest	fa8bd2e7dc0af31161e5042c83ea55902585f71c	ritk-annotation,ritk-core,ritk-image,ritk-interpolation,ritk-morphology,ritk-spatial,ritk-statistics,ritk-tensor-ops,ritk-transform,ritk-wgpu-compat
-ritk	ritk-gifti	crates/ritk-gifti/Cargo.toml	0.1.0	publish=false	fa8bd2e7dc0af31161e5042c83ea55902585f71c	
+ritk	ritk-gifti	crates/ritk-gifti/Cargo.toml	0.1.0	publish=false	fa8bd2e7dc0af31161e5042c83ea55902585f71c	""
 ritk	ritk-image-io	crates/ritk-image-io/Cargo.toml	0.2.0	publish permitted by manifest	fa8bd2e7dc0af31161e5042c83ea55902585f71c	ritk-codecs,ritk-diffusion-scheme,ritk-image,ritk-spatial
 ritk	ritk-image	crates/ritk-image/Cargo.toml	0.6.0	publish permitted by manifest	fa8bd2e7dc0af31161e5042c83ea55902585f71c	ritk-spatial,ritk-wgpu-compat
 ritk	ritk-interpolation	crates/ritk-interpolation/Cargo.toml	0.7.0	publish permitted by manifest	fa8bd2e7dc0af31161e5042c83ea55902585f71c	ritk-core,ritk-image,ritk-spatial,ritk-tensor-ops,ritk-wgpu-compat
@@ -244,8 +244,8 @@ ritk	ritk-metaimage	crates/ritk-metaimage/Cargo.toml	0.4.1	publish permitted by 
 ritk	ritk-mgh	crates/ritk-mgh/Cargo.toml	0.7.0	publish permitted by manifest	fa8bd2e7dc0af31161e5042c83ea55902585f71c	ritk-image,ritk-spatial
 ritk	ritk-mif	crates/ritk-mif/Cargo.toml	0.4.0	publish permitted by manifest	fa8bd2e7dc0af31161e5042c83ea55902585f71c	ritk-diffusion-scheme,ritk-image,ritk-spatial
 ritk	ritk-minc	crates/ritk-minc/Cargo.toml	0.5.0	publish permitted by manifest	fa8bd2e7dc0af31161e5042c83ea55902585f71c	ritk-core,ritk-image,ritk-spatial
-ritk	ritk-model	crates/ritk-model/Cargo.toml	0.5.0	publish permitted by manifest	fa8bd2e7dc0af31161e5042c83ea55902585f71c	
-ritk	ritk-morphology	crates/ritk-morphology/Cargo.toml	0.2.1	publish permitted by manifest	fa8bd2e7dc0af31161e5042c83ea55902585f71c	
+ritk	ritk-model	crates/ritk-model/Cargo.toml	0.5.0	publish permitted by manifest	fa8bd2e7dc0af31161e5042c83ea55902585f71c	""
+ritk	ritk-morphology	crates/ritk-morphology/Cargo.toml	0.2.1	publish permitted by manifest	fa8bd2e7dc0af31161e5042c83ea55902585f71c	""
 ritk	ritk-nifti	crates/ritk-nifti/Cargo.toml	0.5.1	publish permitted by manifest	fa8bd2e7dc0af31161e5042c83ea55902585f71c	ritk-codecs,ritk-image,ritk-image-io,ritk-spatial
 ritk	ritk-nrrd	crates/ritk-nrrd/Cargo.toml	0.4.0	publish permitted by manifest	fa8bd2e7dc0af31161e5042c83ea55902585f71c	ritk-codecs,ritk-diffusion-scheme,ritk-image,ritk-image-io,ritk-spatial
 ritk	ritk-parcellation	crates/ritk-parcellation/Cargo.toml	0.3.0	publish permitted by manifest	fa8bd2e7dc0af31161e5042c83ea55902585f71c	ritk-annotation,ritk-spatial
@@ -254,20 +254,20 @@ ritk	ritk-python	crates/ritk-python/Cargo.toml	0.13.1	publish=false	fa8bd2e7dc0a
 ritk	ritk-registration	crates/ritk-registration/Cargo.toml	0.57.0	publish permitted by manifest	fa8bd2e7dc0af31161e5042c83ea55902585f71c	ritk-core,ritk-filter,ritk-image,ritk-interpolation,ritk-parcellation,ritk-segmentation,ritk-spatial,ritk-tensor-ops,ritk-transform
 ritk	ritk-segmentation	crates/ritk-segmentation/Cargo.toml	0.6.0	publish permitted by manifest	fa8bd2e7dc0af31161e5042c83ea55902585f71c	ritk-core,ritk-filter,ritk-image,ritk-tensor-ops
 ritk	ritk-snap	crates/ritk-snap/Cargo.toml	0.4.0	publish=false	fa8bd2e7dc0af31161e5042c83ea55902585f71c	ritk-annotation,ritk-core,ritk-filter,ritk-image,ritk-io,ritk-registration,ritk-segmentation,ritk-spatial,ritk-vtk
-ritk	ritk-spatial	crates/ritk-spatial/Cargo.toml	0.6.0	publish permitted by manifest	fa8bd2e7dc0af31161e5042c83ea55902585f71c	
+ritk	ritk-spatial	crates/ritk-spatial/Cargo.toml	0.6.0	publish permitted by manifest	fa8bd2e7dc0af31161e5042c83ea55902585f71c	""
 ritk	ritk-statistics	crates/ritk-statistics/Cargo.toml	0.7.0	publish permitted by manifest	fa8bd2e7dc0af31161e5042c83ea55902585f71c	ritk-image,ritk-spatial,ritk-tensor-ops
-ritk	ritk-tck	crates/ritk-tck/Cargo.toml	0.2.0	publish=false	fa8bd2e7dc0af31161e5042c83ea55902585f71c	
+ritk	ritk-tck	crates/ritk-tck/Cargo.toml	0.2.0	publish=false	fa8bd2e7dc0af31161e5042c83ea55902585f71c	""
 ritk	ritk-tensor-ops	crates/ritk-tensor-ops/Cargo.toml	0.4.0	publish permitted by manifest	fa8bd2e7dc0af31161e5042c83ea55902585f71c	ritk-image,ritk-spatial
 ritk	ritk-tiff	crates/ritk-tiff/Cargo.toml	0.4.0	publish permitted by manifest	fa8bd2e7dc0af31161e5042c83ea55902585f71c	ritk-image,ritk-spatial
 ritk	ritk-tractography	crates/ritk-tractography/Cargo.toml	0.2.0	publish=false	fa8bd2e7dc0af31161e5042c83ea55902585f71c	ritk-diffusion,ritk-spatial,ritk-tck,ritk-trk,ritk-trx
 ritk	ritk-transform	crates/ritk-transform/Cargo.toml	0.4.0	publish permitted by manifest	fa8bd2e7dc0af31161e5042c83ea55902585f71c	ritk-core,ritk-image,ritk-interpolation,ritk-spatial,ritk-tensor-ops,ritk-wgpu-compat
-ritk	ritk-trk	crates/ritk-trk/Cargo.toml	0.2.0	publish=false	fa8bd2e7dc0af31161e5042c83ea55902585f71c	
-ritk	ritk-trx	crates/ritk-trx/Cargo.toml	0.2.0	publish=false	fa8bd2e7dc0af31161e5042c83ea55902585f71c	
+ritk	ritk-trk	crates/ritk-trk/Cargo.toml	0.2.0	publish=false	fa8bd2e7dc0af31161e5042c83ea55902585f71c	""
+ritk	ritk-trx	crates/ritk-trx/Cargo.toml	0.2.0	publish=false	fa8bd2e7dc0af31161e5042c83ea55902585f71c	""
 ritk	ritk-vtk	crates/ritk-vtk/Cargo.toml	0.5.0	publish permitted by manifest	fa8bd2e7dc0af31161e5042c83ea55902585f71c	ritk-image,ritk-spatial
-ritk	ritk-wgpu-compat	crates/ritk-wgpu-compat/Cargo.toml	0.2.1	publish permitted by manifest	fa8bd2e7dc0af31161e5042c83ea55902585f71c	
-ritk	xtask	xtask/Cargo.toml	0.1.0	publish=false	fa8bd2e7dc0af31161e5042c83ea55902585f71c	
-themis	themis-topology	Cargo.toml	0.11.5	publish permitted by manifest	d756f143fe16c48eb66e34850dc893a806eb20b9	
+ritk	ritk-wgpu-compat	crates/ritk-wgpu-compat/Cargo.toml	0.2.1	publish permitted by manifest	fa8bd2e7dc0af31161e5042c83ea55902585f71c	""
+ritk	xtask	xtask/Cargo.toml	0.1.0	publish=false	fa8bd2e7dc0af31161e5042c83ea55902585f71c	""
+themis	themis-topology	Cargo.toml	0.11.5	publish permitted by manifest	d756f143fe16c48eb66e34850dc893a806eb20b9	""
 tyche	tyche-consus	crates/tyche-consus/Cargo.toml	0.4.0	publish=false	bd2354c2bea04b6421b2a4ab734413bacbe6fba7	tyche-core
-tyche	tyche-core	crates/tyche-core/Cargo.toml	0.5.0	publish permitted by manifest	bd2354c2bea04b6421b2a4ab734413bacbe6fba7	
+tyche	tyche-core	crates/tyche-core/Cargo.toml	0.5.0	publish permitted by manifest	bd2354c2bea04b6421b2a4ab734413bacbe6fba7	""
 tyche	tyche-moirai	crates/tyche-moirai/Cargo.toml	0.4.0	publish=false	bd2354c2bea04b6421b2a4ab734413bacbe6fba7	tyche-core
 tyche	tyche-uncertainty	crates/tyche/Cargo.toml	0.4.0	publish=false	bd2354c2bea04b6421b2a4ab734413bacbe6fba7	tyche-core

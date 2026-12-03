@@ -37,7 +37,7 @@ Six comparisons changed only documentation (ares, consus, gaia, metis, ritk, the
 | F19 · hyperion | [`bbfdbbff`](https://github.com/ryancinsight/hyperion/commit/bbfdbbffe9e8050d16cd9237ae2a4b2d0047b9a3) | Reconcile the prepared-grid and transport-estimator changes with Atlas’s CT/optical harness and Kwavers deposition. |
 | F19/F20 · kwavers | [`9a1833cf`](https://github.com/ryancinsight/kwavers/commit/9a1833cf1a1f5eb2da503e7b06ec340e777f5c94) | Review the transport and Electra dependency changes as separate adoption checks. |
 
-Keep these decisions and the exact consumer results open until the selected candidates pass their acceptance paths.
+[Atlas #889](https://github.com/ryancinsight/atlas/pull/889) adds the exact-tip drift report. Keep these decisions and the exact consumer results open until the selected candidates pass their acceptance paths.
 
 ## v0.2.x · Freeze the first provider contracts
 
