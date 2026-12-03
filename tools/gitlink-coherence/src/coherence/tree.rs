@@ -11,15 +11,14 @@ pub(super) fn read<'a>(
     revision: Option<&'a str>,
     paths: impl IntoIterator<Item = &'a str>,
 ) -> Result<String, Error> {
-    let mut args = vec![
+    let args = [
         "--literal-pathspecs",
         "ls-tree",
         "-z",
         revision.unwrap_or("HEAD"),
         "--",
     ];
-    args.extend(paths);
-    run_git(git_dir, &args, "ls-tree")
+    run_git(git_dir, args.into_iter().chain(paths), "ls-tree")
 }
 
 pub(super) fn pins(output: &str) -> Result<HashMap<&str, &str>, Error> {

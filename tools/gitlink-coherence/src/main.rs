@@ -107,7 +107,7 @@ fn run(arguments: impl Iterator<Item = OsString>) -> Result<ExitCode, Error> {
         )?,
     };
 
-    let report = Report::from(&coherence);
+    let report = Report::from(coherence);
     print!("{}", report.render(format));
     if report.defects > 0 {
         Ok(ExitCode::from(1))
