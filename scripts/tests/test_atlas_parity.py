@@ -19,6 +19,7 @@ from atlas_parity_evidence import validate_evidence, validate_mappings
 from atlas_parity_schema import ParityError, api_identity, read_json
 from atlas_parity_repository import ATLAS_GATES, validate_repository_evidence
 from atlas_parity_decisions import validate_decisions
+from atlas_stack import registered_member_names
 
 REV = "a" * 40
 OTHER = "b" * 40
@@ -221,7 +222,9 @@ class ProgramTests(unittest.TestCase):
         self.assertEqual(self.real["mappings"]["numpy-metadata-size"]["status"]["mapping"], "partial")
         self.assertEqual(result["reference_declarations"], result["mapped_declarations"] +
                          result["partially_mapped_declarations"] + result["unmapped_declarations"])
-        self.assertEqual(result["repositories"], 29)
+        expected_repositories = {"atlas"} | registered_member_names()
+        self.assertEqual(set(self.real["repositories"]), expected_repositories)
+        self.assertEqual(result["repositories"], len(expected_repositories))
         self.assertTrue(parity.qualification(self.real, "definition", REV))
         self.assertTrue(parity.qualification(self.real, "release", REV))
 
