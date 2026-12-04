@@ -76,7 +76,7 @@ HEADER = f"""{BEGIN}
 # never commit it. Release and CI resolution is verified with `--locked` from a
 # clean checkout, where this overlay does not apply.
 #
-# Regenerate:  python scripts/atlas-stack-overlay.py generate
+# Regenerate:  python scripts/atlas-stack-overlay.py generate --pinned
 # Check lag:   python scripts/atlas-stack-overlay.py check
 """
 
@@ -117,7 +117,11 @@ def _member_git(member: str) -> list[str]:
     """Address the member explicitly, including bare object stores and submodule gitfiles."""
     root = REPOS / member
     gitdir = root / ".git"
-    return ["git", "--git-dir", str(gitdir if gitdir.exists() else root)]
+    # POSIX separators: Git for Windows resolves a gitfile's relative
+    # `gitdir:` target against the process cwd when `--git-dir` is spelled
+    # with backslashes, so every submodule member would read as "not a git
+    # repository" on the stack host.
+    return ["git", "--git-dir", (gitdir if gitdir.exists() else root).as_posix()]
 
 
 def member_tips() -> dict[str, str]:

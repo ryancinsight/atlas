@@ -162,6 +162,32 @@ class OverlaySnapshotTests(unittest.TestCase):
         self.assertNotIn("PIN DRIFT:", output)
         self.assertNotIn("OVERLAY:", output)
 
+    def test_pinned_requirement_lag_fails_with_a_fresh_overlay(self):
+        remote = self.base / "consumer"
+        path = remote / "Cargo.toml"
+        path.write_text(path.read_text(encoding="utf-8").replace("^1", "^2"), encoding="utf-8")
+        self.commit(remote, "Require a provider the stack does not carry")
+        self.git(self.stack, "submodule", "update", "--depth=1", "--remote", "repos/consumer")
+        self.git(self.stack, "add", "repos/consumer")
+        self.git(self.stack, "commit", "-m", "Record the lagging consumer")
+        self.cli("generate", "--pinned")
+        self.commit(self.stack, "Regenerate the overlay")
+        output = self.cli("check", "--pinned", status=1)
+        self.assertIn("REQUIREMENT LAG:", output)
+        self.assertNotIn("OVERLAY:", output)
+
+    def test_member_git_dir_uses_posix_separators(self):
+        sys.path.insert(0, str(SCRIPTS))
+        self.addCleanup(sys.path.remove, str(SCRIPTS))
+        import importlib.util
+        spec = importlib.util.spec_from_file_location("atlas_stack_overlay", self.script)
+        module = importlib.util.module_from_spec(spec)
+        spec.loader.exec_module(module)
+        command = module._member_git("consumer")
+        self.assertEqual(command[:2], ["git", "--git-dir"])
+        self.assertNotIn("\\", command[2])
+        self.assertTrue(command[2].endswith("repos/consumer/.git"), command[2])
+
     @unittest.skipUnless(sys.platform.startswith("linux"), "the workflow uses an Ubuntu runner")
     def test_hosted_commands_acquire_independent_shallow_snapshots(self):
         import yaml
