@@ -85,6 +85,12 @@ def _provider_source(manifest: Path) -> str | None:
     document = _read_toml(manifest)
     dependencies = document.get("dependencies")
     dependency = dependencies.get(PROVIDER) if isinstance(dependencies, dict) else None
+    if isinstance(dependency, dict) and dependency.get("workspace") is True:
+        # `eunomia.workspace = true` inherits the root `[workspace.dependencies]`
+        # entry, which carries the source; member-level keys only add features.
+        workspace = document.get("workspace")
+        inherited = workspace.get("dependencies") if isinstance(workspace, dict) else None
+        dependency = inherited.get(PROVIDER) if isinstance(inherited, dict) else None
     if isinstance(dependency, str) and dependency.strip():
         return None
     if isinstance(dependency, dict):
