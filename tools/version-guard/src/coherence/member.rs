@@ -134,20 +134,20 @@ pub(crate) fn collect_manifests(
                 path: dir.display().to_string(),
                 message: source.to_string(),
             })?;
-            let path = entry.path();
             let name = entry.file_name();
-            let name = name.to_string_lossy();
-            if path.is_dir() {
-                if is_not_source_tree(name.as_ref()) {
-                    continue;
+            let is_dir = entry.file_type().map_or_else(
+                |_| entry.path().is_dir(),
+                |kind| kind.is_dir() || (kind.is_symlink() && entry.path().is_dir()),
+            );
+            if is_dir {
+                if !is_not_source_tree(&name.to_string_lossy()) {
+                    stack.push(entry.path());
                 }
-                stack.push(path);
             } else if name == "Cargo.toml" {
-                output.push(path);
+                output.push(entry.path());
             }
         }
     }
-    output.sort();
     Ok(())
 }
 
@@ -320,6 +320,33 @@ mod walk_tests {
             unreadable.is_empty(),
             "readable tree reported as unreadable"
         );
+        let _ = fs::remove_dir_all(&root);
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn worktree_walk_follows_manifest_and_directory_links() {
+        let root = scratch("links");
+        let source = root.join(".source");
+        let nested = source.join("crate");
+        fs::create_dir_all(&nested).unwrap();
+        fs::write(nested.join("Cargo.toml"), "[package]\nname = \"real\"\n").unwrap();
+        std::os::unix::fs::symlink(&source, root.join("crates")).unwrap();
+        std::os::unix::fs::symlink(nested.join("Cargo.toml"), root.join("Cargo.toml")).unwrap();
+
+        let mut manifests = Vec::new();
+        let mut unreadable = Vec::new();
+        collect_manifests(&root, &mut manifests, &mut unreadable).unwrap();
+
+        manifests.sort_unstable();
+        assert_eq!(
+            manifests,
+            [
+                root.join("Cargo.toml"),
+                root.join("crates/crate/Cargo.toml")
+            ]
+        );
+        assert!(unreadable.is_empty());
         let _ = fs::remove_dir_all(&root);
     }
 
