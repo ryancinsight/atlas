@@ -79,6 +79,18 @@ The [execution backlog](../../../backlog/atlas-stable-stack-001.md) holds the ha
 | Registry visibility | F15/F19/F20. Artifact publisher and each affected consumer maintainer | Selected public or private channel; exact version, checksum and source identity; clean external resolution on the declared features. Keep Git and registry receipts tied to their own source identities. |
 | Reviewer capacity | F01–F24. Atlas integration and the named provider and consumer owners | Record a reviewer and their availability for the selected candidate. Attach approval of the exact revisions, artifact digests, feature selection and consumer results when review completes. |
 
+## v0.1.9 scope review
+
+The Atlas release register, member plan and frozen package inventory cover the same 30 repositories: Atlas and its 29 registered members. The inventory covers 272 Cargo package manifests and 874 cross-repository dependency declarations. The register assigns 69 critical feature IDs and keeps all 30 repositories open for qualification. The [member plan](members.md) records each starting release line, incoming dependencies and next verifiable outcome. The [sprint checklist](sprints.md#v02x--freeze-the-first-provider-contracts) records the next Atlas increments.
+
+| Work entering the next increments | Evidence still required |
+| --- | --- |
+| v0.2.0 and the first consumer paths | The four frozen framework inventories still have public-surface gaps. WP-001 and WP-002 evidence remains open. Qualify semantic variants, provider ownership and prerequisite versions for the selected WP-003/004 paths. |
+| v0.2.1–v0.2.9 and the foundation-provider patches | Exercise F01–F03 on the selected exact source and locked graph. Carry scalar, dimensional, topology, atomic, allocator and sparse-kernel evidence through the named consumer paths. |
+| Independent runtime and distribution work | Collect the v0.1.8 receipts as the owners run F05/F08/F17 and qualify F15/F19/F20 artifacts and consumers. |
+
+The existing release lines and candidate evidence govern member promotion. Reconcile the register and handoff inventory when a separate member registration lands.
+
 ## Work that can start now
 
 - Run F01–F03 root cases, secure native hardware and collect clean consumer manifests while owner/release decisions proceed.

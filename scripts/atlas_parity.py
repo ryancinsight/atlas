@@ -12,7 +12,7 @@ from pathlib import Path
 from atlas_parity_decisions import validate_decisions
 from atlas_parity_closure import validate_closure
 from atlas_parity_evidence import (PROMOTED, review, states, validate_evidence,
-                                   validate_mappings, validate_source_definition)
+                                   validate_mappings, validate_semantic_sources)
 from atlas_parity_references import reference_inventory, references
 from atlas_parity_scope import validate_scope
 from atlas_parity_workflows import validate_workflows
@@ -24,8 +24,8 @@ from atlas_parity_public_evidence import prepare_public_evidence, validate_publi
 from atlas_parity_tf_conversion import prepare_tf_conversion, validate_tf_conversion
 from atlas_parity_repository import (ATLAS_GATES, RUST_GATES, critical_feature_devices,
                                      validate_repository_evidence)
-from atlas_parity_schema import (ParityError, api_identity, dag, digest, fields, file_sha256, finite_number, https,
-                                 local_path, need, nonempty, read_json, revision, source_entry_at, unique)
+from atlas_parity_schema import (ParityError, api_identity, dag, digest, fields, finite_number, https,
+                                 local_path, need, nonempty, read_json, revision, unique)
 
 FRAMEWORKS = {"numpy", "jax", "pytorch", "tensorflow"}
 DEFAULT = Path(__file__).resolve().parents[1] / "docs" / "parity"
@@ -140,33 +140,7 @@ def load(root: Path = DEFAULT) -> dict:
     mappings, assigned = validate_mappings(objects["mappings"], capabilities, refs, repositories)
     specified = {ref: mapping_id for ref, mapping_id in assigned.items()
                  if mappings[mapping_id]["status"]["mapping"] == "specified"}
-    for row in mappings.values():
-        if "source_contract" not in row:
-            continue
-        contract = row["source_contract"]
-        fields(contract, {"path": str, "sha256": str, "entry": list}, row["id"])
-        source = local_path(root, contract["path"])
-        need(file_sha256(source) == contract["sha256"],
-             f"{row['id']}: semantic source-contract hash drift")
-        document = read_json(source)
-        current = source_entry_at(document, contract["entry"], f"{row['id']}: semantic contract")
-        need(bool(current), f"{row['id']}: empty semantic contract")
-        validate_source_definition(row, current)
-        symbols = set()
-        if isinstance(current, dict):
-            if isinstance(current.get("symbol"), str):
-                symbols.add(current["symbol"])
-            symbols.update(current.get("endpoints", []))
-            if (not symbols and document.get("framework") == "numpy" and contract["entry"] and
-                    isinstance(contract["entry"][-1], str)):
-                name = contract["entry"][-1]
-                signature = next((current[key] for key in ("published_signature", "runtime_python_signature",
-                                 "published_text_signature") if key in current), "")
-                need(signature.startswith(name + "("), f"{row['id']}: signature/entry mismatch")
-                symbols.add("numpy." + name)
-        need(bool(symbols) and all(refs[identity]["symbol"] in symbols for identity in row["reference_ids"]),
-             f"{row['id']}: semantic source entry belongs to another public endpoint")
-        extra_inputs.append(source)
+    extra_inputs.extend(validate_semantic_sources(root, mappings, refs))
     core_tensor, core_inputs = validate_core_tensor(root, program["files"].get("core_tensor_contracts"),
         program, capabilities, repositories, refs, mappings, assigned, packages)
     extra_inputs.extend(core_inputs)

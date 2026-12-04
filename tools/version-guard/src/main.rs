@@ -31,14 +31,12 @@
 
 use std::env;
 use std::ffi::OsString;
-use std::io::Read;
+use std::io::{BufWriter, Read, Write};
 use std::path::PathBuf;
 use std::process::{Command, ExitCode};
 
 use atlas_version_guard::classify::classify_intent;
-use atlas_version_guard::coherence::requirement::{
-    RequirementInput, RequirementOutcome, evaluate_requirements,
-};
+use atlas_version_guard::coherence::requirement::{RequirementOutcome, evaluate_requirements_json};
 use atlas_version_guard::coherence::{View, scan_atlas};
 use atlas_version_guard::error::Error;
 use atlas_version_guard::report::{Format, Report};
@@ -148,20 +146,20 @@ fn run(arguments: impl Iterator<Item = OsString>) -> Result<ExitCode, Error> {
             std::io::stdin()
                 .read_to_string(&mut input)
                 .map_err(|source| requirement_input_error(source.to_string()))?;
-            let rows: Vec<RequirementInput> =
-                serde_json::from_str(&input).map_err(|source| requirement_json_error(&source))?;
-            let results = evaluate_requirements(rows);
+            let results = evaluate_requirements_json(&input)
+                .map_err(|source| requirement_json_error(&source))?;
+            drop(input);
             let malformed = results.iter().any(|row| {
                 matches!(
                     row.outcome,
                     RequirementOutcome::InvalidVersion | RequirementOutcome::InvalidRequirement
                 )
             });
-            println!(
-                "{}",
-                serde_json::to_string(&results)
-                    .map_err(|source| requirement_json_error(&source))?
-            );
+            let mut output = BufWriter::new(std::io::stdout().lock());
+            serde_json::to_writer(&mut output, &results)
+                .map_err(|source| requirement_json_error(&source))?;
+            output.write_all(b"\n")?;
+            output.flush()?;
             Ok(if malformed {
                 ExitCode::from(1)
             } else {

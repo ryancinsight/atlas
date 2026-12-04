@@ -123,7 +123,8 @@ def file_sha256(path: Path) -> str:
         raise ParityError(f"{path}: {error}") from error
 
 
-def read_json(path: Path) -> object:
+def read_json(path: Path, *, sha256: str | None = None, hash_error: str = "JSON content hash drift") -> object:
+    """Read JSON, optionally verifying the same bytes passed to the decoder."""
     def no_duplicates(pairs: list[tuple]) -> dict:
         result = {}
         for key, value in pairs:
@@ -132,7 +133,14 @@ def read_json(path: Path) -> object:
         return result
 
     try:
-        return json.loads(path.read_text(encoding="utf-8"), object_pairs_hook=no_duplicates)
+        if sha256 is None:
+            content = path.read_text(encoding="utf-8")
+        else:
+            raw = path.read_bytes()
+            need(hashlib.sha256(raw).hexdigest() == sha256, hash_error)
+            content = raw.decode("utf-8")
+            del raw
+        return json.loads(content, object_pairs_hook=no_duplicates)
     except (OSError, UnicodeError, json.JSONDecodeError) as error:
         raise ParityError(f"{path}: {error}") from error
 

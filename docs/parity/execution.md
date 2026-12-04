@@ -20,6 +20,14 @@ Program 2026-10-26.6. [Machine-readable packages](work-packages.json).
 4. Implement provider-first WP-005 onward only when the specific slice's
    readiness contract is met. Existing repair owners retain their claims.
 
+### WP-003/004 first consumer slice
+
+Start with the Leto ARR-LAYOUT mappings in the [NumPy metadata contract](reference/closure/numpy/metadata-contracts.json). The register specifies `numpy.ndim` and `numpy.shape` individually. Their acceptance route covers scalar, rank-zero, empty and strided arrays, delegated array protocols and the selected downstream metadata call path. Record the exact Leto and consumer revisions and their executed cases before granting acceptance.
+
+`numpy.size` remains partial. Its selected-axis Python integer product and native total-size `npy_intp` multiplication have separate obligations. Close the descriptor and build-definedness cases before extending the same consumer contract to total size. Carry the open provider decisions and exact candidate evidence through the [definition gate](README.md).
+
+The parity validator verifies a shared semantic source document once and checks each mapping against its own digest, entry and public declaration.
+
 The [workflow contracts](workflows/README.md) add a second dependency DAG and
 finite acceptance programs. The24 workflow nodes and58 unrun scenarios retain
 target-specific export, state/effect and asynchronous-history contracts. They
@@ -124,6 +132,10 @@ Do not inherit earlier initial scope estimates as promised deadlines.
 | M2: program/model semantics | Qualified provider graph | Tensor, all AD/transform/compiler/NN/optimizer/model and precision variants; complete bindings; real export/restore consumer evidence. |
 | M3: distributed/deploy/tooling | M2 and real multi-node/target hardware | Collectives/sharding/training/faults, storage/interop/data pipelines, deployment targets and profiler/debug tooling; no hidden fallback. |
 | M4: release candidate/1.0 | All obligations implemented and qualified | Per-repository exits, exact-head reviews/CI/SemVer, zero skipped required tests, all performance budgets, released upstream receipts, fresh consumers, coherent Atlas gitlinks and post-integration reruns. Only then version/release under normal policy. |
+
+### WP-002 binding conservation
+
+`python3 scripts/atlas-parity.py check` verifies that each frozen declaration has one normalized binding, each selected audit table binds its complete framework inventory, and each binding points to the matching source row and digest. Capture and validation compute the same canonical receipt in bounded batches. The current denominator is 38,096 declarations across 147 reusable contracts. Public visibility remains unresolved for 498 declarations, and 2,587 declarations still lack a planned provider route. Semantic definition and independent scope review remain open.
 
 ## Cross-repository release gates
 
