@@ -2,7 +2,9 @@
 
 from __future__ import annotations
 
-from atlas_parity_schema import digest, fields, https, need, nonempty, revision, unique
+from pathlib import Path
+
+from atlas_parity_schema import digest, fields, https, local_path, need, nonempty, read_json, revision, source_entry_at, unique
 
 STATES = {
     "mapping": {"unmapped", "partial", "specified"},
@@ -105,6 +107,54 @@ def validate_source_definition(mapping: dict, entry: dict) -> None:
         need(isinstance(entry, dict) and isinstance(entry.get("status"), dict) and
              entry["status"].get("source_contract_defined") is True,
              f"{mapping['id']}: bound source contract remains partial or undefined")
+
+
+def validate_semantic_sources(root: Path, mappings: dict, references: dict) -> list[Path]:
+    """Verify each shared source once and bind every mapping to its own entry."""
+    paths = {}
+    grouped = {}
+    inputs = []
+    for row in mappings.values():
+        if "source_contract" not in row:
+            continue
+        contract = row["source_contract"]
+        fields(contract, {"path": str, "sha256": str, "entry": list}, row["id"])
+        relative = contract["path"]
+        if relative not in paths:
+            paths[relative] = local_path(root, relative)
+        source = paths[relative]
+        grouped.setdefault(source, []).append(row)
+        inputs.append(source)
+
+    for source, rows in grouped.items():
+        expected = rows[0]["source_contract"]["sha256"]
+        document = read_json(source, sha256=expected,
+                             hash_error=f"{rows[0]['id']}: semantic source-contract hash drift")
+        for row in rows:
+            contract = row["source_contract"]
+            identity = row["id"]
+            need(contract["sha256"] == expected, f"{identity}: semantic source-contract hash drift")
+            entry = contract["entry"]
+            current = source_entry_at(document, entry, f"{identity}: semantic contract")
+            need(bool(current), f"{identity}: empty semantic contract")
+            validate_source_definition(row, current)
+            symbols = set()
+            if isinstance(current, dict):
+                if isinstance(current.get("symbol"), str):
+                    symbols.add(current["symbol"])
+                symbols.update(current.get("endpoints", []))
+                if (not symbols and isinstance(document, dict) and document.get("framework") == "numpy"
+                        and entry and isinstance(entry[-1], str)):
+                    name = entry[-1]
+                    signature = next((current[key] for key in ("published_signature", "runtime_python_signature",
+                                     "published_text_signature") if key in current), "")
+                    need(signature.startswith(name + "("), f"{identity}: signature/entry mismatch")
+                    symbols.add("numpy." + name)
+            need(bool(symbols) and all(references[ref]["symbol"] in symbols for ref in row["reference_ids"]),
+                 f"{identity}: semantic source entry belongs to another public endpoint")
+        # Keep at most one decoded source document live across groups.
+        del current, document
+    return inputs
 
 
 def validate_evidence(rows: list[dict], mappings: dict, capabilities: dict, references: dict) -> dict:

@@ -58,7 +58,7 @@ snapshot. Broader public-surface reconciliation remains open.
 
 ## v0.2.x · Freeze the first provider contracts
 
-- [ ] **v0.2.0** Complete WP-003/004 semantic mapping and provider decisions for the first consumer paths.
+- [ ] **v0.2.0** Complete WP-003/004 semantic mapping and provider decisions for the [first consumer slice](../../parity/execution.md#wp-003004-first-consumer-slice).
 - [ ] **v0.2.1** Qualify Eunomia subnormal integer powers and scalar layout at the Rust floor (F01).
 - [ ] **v0.2.2** Qualify Aequitas native dimension algebra and affine boundary conversions (F02).
 - [ ] **v0.2.3** Prove Themis topology fallback, affinity and deterministic failure behavior (F03).
