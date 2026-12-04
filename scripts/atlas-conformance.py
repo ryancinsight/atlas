@@ -2872,11 +2872,16 @@ def render_baseline(results: dict[str, dict[str, int]]) -> str:
     return json.dumps(results, indent=2, sort_keys=True) + "\n"
 
 
+# The artifact checker reports per-item overages for guidance only. Keep
+# the raw count in reports without giving it a debt ceiling or a ratchet row.
+ADVISORY_COUNT_CLASSES = frozenset({"items_over_budget"})
+
+
 def baseline_raises(
     previous: dict[str, dict[str, int]],
     current: dict[str, dict[str, int]],
 ) -> list[tuple[str, str, int, int]]:
-    """Every (repo, class, was, now) where `current` exceeds `previous`.
+    """Every gated (repo, class, was, now) with an increased count.
 
     A repo or class absent from `previous` is not a raise: it has no recorded
     value to exceed, so a newly measured repo or a newly added detector class
@@ -2885,6 +2890,8 @@ def baseline_raises(
     raises = []
     for repo, counts in sorted(current.items()):
         for cls, value in sorted(counts.items()):
+            if cls in ADVISORY_COUNT_CLASSES:
+                continue
             was = previous.get(repo, {}).get(cls)
             if was is not None and value > was:
                 raises.append((repo, cls, was, value))
@@ -2963,6 +2970,8 @@ def ratchet_delta(
     regressions, host, tightenings = [], [], []
     for repo, counts in results.items():
         for class_name, value in counts.items():
+            if class_name in ADVISORY_COUNT_CLASSES:
+                continue
             previous = baseline.get(repo, {}).get(class_name, 0)
             if value > previous:
                 row = f"{repo}/{class_name}: {previous} -> {value}"
@@ -3252,6 +3261,10 @@ def main() -> int:
             "incomplete_stores": incomplete,
         }, indent=1, sort_keys=True))
         return 1 if failed else 0
+    for repo, counts in sorted(results.items()):
+        for cls in sorted(ADVISORY_COUNT_CLASSES):
+            if value := counts.get(cls, 0):
+                print(f"INFO: {repo}/{cls}={value} (report only)")
     if ungated:
         print(not_gated_line(ungated, incomplete))
     for t in tightenings:

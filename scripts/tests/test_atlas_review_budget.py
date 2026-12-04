@@ -110,8 +110,10 @@ class ReviewBudgetTestCase(unittest.TestCase):
 
     def test_scratch_lives_under_the_session_scratch_directory(self) -> None:
         with tempfile.TemporaryDirectory() as os_temp, mock.patch.object(tempfile, "tempdir", os_temp), \
-                mock.patch.dict(os.environ, {"CLAUDE_CODE_SESSION_ID": "s-1"}), budget._scratch() as path:
-            self.assertEqual(path.parent, Path(os_temp) / "claude-s-1")
+                mock.patch.dict(os.environ, {"CLAUDE_CODE_SESSION_ID": "s-1"}):
+            with budget._scratch() as path:
+                self.assertEqual(path.parent, Path(os_temp) / "claude-s-1")
+            self.assertEqual(list(Path(os_temp).iterdir()), [])
 
     def test_a_pull_request_from_a_rescue_branch_is_counted(self) -> None:
         base = self.commit({"a.rs": lines(5)})
@@ -134,6 +136,64 @@ class ReviewBudgetTestCase(unittest.TestCase):
         side = self.commit({"s.rs": lines(10, "s")}, base)
         merge = self.commit({"s.rs": lines(10, "s"), "r.rs": lines(450, "r")}, left, side)
         self.assertEqual(self.fails(merge, base=left), [f"{merge[:10]}: 450 changed lines"])
+
+    def test_a_transform_commit_is_exempt_only_where_the_label_source_allows(self) -> None:
+        base = self.commit({"a.rs": lines(5)})
+        transform = self.commit({"b.rs": lines(900)}, base, message="t\n\nTransform: rename\n")
+        trim = self.commit({"b.rs": lines(500)}, transform)
+        got = {labels: self.fails(trim, base=base, labels=labels) for labels in (None, (), ("judge-required",))}
+        self.assertEqual(got, {None: [], (): [f"{transform[:10]}: 900 changed lines"], ("judge-required",): []})
+
+    def test_a_transform_trailer_on_a_merge_does_not_hide_the_side_branch_it_merges(self) -> None:
+        base = self.commit({"a.rs": lines(5)})
+        feature = self.commit({"f.rs": lines(10, "f")}, base)
+        first = self.commit({"s1.rs": lines(300, "s1")}, base)
+        second = self.commit({"s2.rs": lines(300, "s2")}, first)
+        merge = self.commit({"s1.rs": lines(300, "s1"), "s2.rs": lines(300, "s2")}, feature, second,
+                            message="merge\n\nTransform: git merge side\n")
+        label = ("judge-required",)
+        self.assertEqual(self.fails(merge, default=base, scope="pr", labels=label),
+                         ["pull request: 610 changed lines"])
+        self.assertEqual(self.fails(merge, base=base, default=base, labels=label), [])
+
+    def test_a_transform_commit_that_reaches_the_head_through_a_merge_counts(self) -> None:
+        base = self.commit({"a.rs": lines(5)})
+        feature = self.commit({"f.rs": lines(50, "f")}, base)
+        side = self.commit({"t.rs": lines(500, "t")}, base, message="t\n\nTransform: gen\n")
+        merge = self.commit({"t.rs": lines(500, "t")}, feature, side)
+        tip = self.commit({"b.rs": lines(50, "b")}, merge)
+        label = ("judge-required",)
+        got = {labels: (self.fails(tip, default=base, scope="pr", labels=labels),
+                        self.fails(tip, base=base, default=base, labels=labels)) for labels in (label, None)}
+        counted = [f"{side[:10]}: 500 changed lines"]
+        self.assertEqual(got, dict.fromkeys((label, None), (["pull request: 600 changed lines"], counted)))
+
+    def test_a_merge_with_a_transform_parent_counts_by_its_combined_diff(self) -> None:
+        base = self.commit({"a.rs": lines(5)})
+        transform = self.commit({"b.rs": lines(900)}, base, message="t\n\nTransform: rename\n")
+        side = self.commit({"s.rs": lines(10, "s")}, base)
+        merge = self.commit({"s.rs": lines(10, "s"), "r.rs": lines(450, "r")}, transform, side)
+        self.assertEqual(self.fails(merge, base=base, default=base), [f"{merge[:10]}: 450 changed lines"])
+
+    def test_a_labelled_pull_request_counts_the_commits_after_a_transform_as_one_diff(self) -> None:
+        base = self.commit({"a.rs": lines(5)})
+        transform = self.commit({"gen.rs": lines(500, "g")}, base, message="t\n\nTransform: gen\n")
+        added = self.commit({"x.rs": lines(300, "x")}, transform)
+        tip = self.commit({"x.rs": lines(300, "y")}, added)
+        got = [self.fails(tip, default=base, scope="pr", labels=labels, budget=299)
+               for labels in (("judge-required",), (), None)]
+        self.assertEqual(got, [["pull request: 300 changed lines"], ["pull request: 800 changed lines"],
+                               ["pull request: 800 changed lines"]])
+
+    def test_a_labelled_pull_request_still_leaves_out_the_lines_merged_in_from_its_base(self) -> None:
+        base = self.commit({"a.rs": lines(5)})
+        own = self.commit({"own.rs": lines(150, "own")}, base, message="own")
+        main = self.commit({"main.rs": lines(300, "main")}, base)
+        merge = self.commit({"main.rs": lines(300, "main")}, own, main)
+        transform = self.commit({"gen.rs": lines(500, "gen")}, merge, message="t\n\nTransform: gen\n")
+        tip = self.commit({"late.rs": lines(260, "late")}, transform)
+        got = [self.fails(tip, default=main, scope="pr", labels=labels) for labels in ((), ("judge-required",))]
+        self.assertEqual(got, [["pull request: 910 changed lines"], ["pull request: 410 changed lines"]])
 
     def test_moved_lock_snapshot_and_board_changes_do_not_count(self) -> None:
         text = lines(300, "m")
@@ -166,6 +226,17 @@ class ReviewBudgetTestCase(unittest.TestCase):
         return subprocess.run([sys.executable, str(SCRIPT), "--root", str(self.root), *args],
                               capture_output=True, text=True, env=dict(os.environ, **(env or {})))
 
+    def test_a_users_attribute_tree_does_not_mark_files_binary(self) -> None:
+        base = self.commit({"a.rs": lines(5)})
+        marked = self.commit({".gitattributes": b"*.rs binary\n"}, base)
+        tip = self.commit({"b.rs": lines(460)}, base)
+        home = self.root / "home"
+        home.mkdir()
+        (home / ".gitconfig").write_text(f"[attr]\n\ttree = {self.git('rev-parse', marked + '^{tree}')}\n", encoding="utf-8")
+        done = self.run_cli("--rev", tip, "--base", base, env={"HOME": str(home), "USERPROFILE": str(home)})
+        self.assertEqual((done.returncode, done.stdout),
+                         (1, f"review-budget: FAIL {tip[:10]}: 460 changed lines, over the 400-line review budget\n"), done.stderr)
+
     def test_the_environment_a_hook_passes_does_not_steer_the_count(self) -> None:
         default = self.commit({".gitattributes": b"g.rs linguist-generated\n"})
         tip = self.commit({"g.rs": lines(450), "h.rs": lines(5, "h")}, default)
@@ -183,6 +254,15 @@ class ReviewBudgetTestCase(unittest.TestCase):
         self.assertEqual((over.returncode, ok.returncode, bad.returncode), (1, 0, 2))
         self.assertIn(f"{tip[:10]}: 450 changed lines", over.stdout)
         self.assertIn("the default branch's is 300", over.stderr)
+
+    def test_the_command_exempts_on_the_trailer_alone_without_labels_and_says_so(self) -> None:
+        base = self.commit({"a.rs": lines(5)})
+        tip = self.commit({"b.rs": lines(900)}, base, message="t\n\nTransform: rename\n")
+        hook, unlabelled, labelled = (self.run_cli("--rev", tip, "--base", base, *args)
+                                      for args in ((), ("--labels", ""), ("--labels", "x,judge-required")))
+        self.assertEqual((hook.returncode, unlabelled.returncode, labelled.returncode), (0, 1, 0))
+        self.assertIn("exempt on the Transform trailer alone", hook.stderr)
+        self.assertNotIn("trailer alone", unlabelled.stderr + labelled.stderr)
 
 
 if __name__ == "__main__":

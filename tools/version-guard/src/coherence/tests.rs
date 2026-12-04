@@ -1,4 +1,6 @@
 use super::*;
+use std::path::PathBuf;
+use std::process::Command;
 
 #[test]
 fn injected_backward_fixture_is_reported() {
@@ -180,15 +182,12 @@ fn read_manifest_uses_an_explicitly_selected_revision() {
     git(&member, &["fetch", "--quiet", "origin"]);
     let origin_commit = git(&member, &["rev-parse", "origin/main"]).expect("origin tip");
 
-    let manifest_path = member.join("Cargo.toml");
-    let mut revision_map = BTreeMap::new();
-    revision_map.insert(member.clone(), origin_commit);
+    let mut manifests = Vec::new();
+    remote::read_manifests(&member, &origin_commit, &temp, &mut manifests)
+        .expect("remote manifests");
+    assert_eq!(manifests[0].package_version.as_deref(), Some("0.5.0"));
 
-    let parsed = read_manifest(&manifest_path, &temp, &revision_map).expect("read manifest");
-    assert_eq!(parsed.package_version.as_deref(), Some("0.5.0"));
-
-    // Without a selected revision the same manifest reads the worktree.
-    let parsed = read_manifest(&manifest_path, &temp, &BTreeMap::new()).expect("read manifest");
+    let parsed = parse_manifest(&member.join("Cargo.toml"), &temp).expect("worktree manifest");
     assert_eq!(parsed.package_version.as_deref(), Some("0.4.0"));
 
     let _ = std::fs::remove_dir_all(&temp);

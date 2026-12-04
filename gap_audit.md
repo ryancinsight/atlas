@@ -1,5 +1,9 @@
 # atlas — cross-repository integration gap audit
 
+## Current release dependency review — 2026-12-02
+
+The [Atlas v1 release coordination plan](docs/coordination/v1-release/README.md) audits all 29 current member gitlinks, including Electra, and assigns package-level handoffs, [patch sprints through v0.9.9](docs/coordination/v1-release/sprints.md), and final acceptance. The earlier release review below records its original scope and evidence. Use [the active Atlas checklist](backlog/atlas-stable-stack-001.md) for the new coordination work.
+
 ## Incremental releases toward the first stable stack
 
 The 28 member plans below start from default-branch manifests reviewed on 2026-11-23. Each row follows one named package or application. The member checklist owns the other packages, acceptance tests and distribution channel. Versions are planning targets. When a gate closes through verification alone, carry the existing artifact forward. Select a new number only for a change that ships, after checking the registry and the package’s own compatibility baseline.
@@ -931,3 +935,5 @@ Re-open trigger: a push is observed to end at that message with a changed file a
 The CT/MR case supplies an independent optical source and volume tallies. Shared packet transport now lives in Hyperion. The spectral benchmark covers cold-laser deposition and PDT onset under a specified effective yield. Time-dependent response and a Helios ionizing-particle Monte Carlo engine remain distinct capabilities. [Decision and boundaries](docs/adr/0032-modality-transport-and-therapy-boundaries.md)
 
 The original millimetre replay matched the archived outputs byte for byte. Replaying 214,502,400 histories with Aequitas SI lengths changed contour absorption by at most 0.942% across nine cases. The largest relative L1 difference in a baseline map was 0.0483%. [Paired comparison](verification/ct-optical-transport/README.md#replay-against-the-archived-study). The photon-kernel tests cover oblique flight in vacuum and total internal reflection. The standalone slab checks energy partition and wavelength-resolved photon counts. Kwavers’s top-level SDT chemistry entry point still passes zero light and emission arrays; this migration does not verify a complete SDT light-to-chemistry response through that entry point.
+
+The registered head case previously ignored tissue-index inputs, restricted sources to 76 per band, and counted a zero-length boundary contact as penetration. Runner 0.2.0 closes these three gaps. Six archived Home batch tallies reproduce exactly, and the direct Pro check accounts for 1,400,832 packet histories. Coupled beam power and angular distribution at the scalp remain unmeasured in this model. [Verification cases](verification/ct-optical-transport/README.md#source-and-interface-verification-runner-020)

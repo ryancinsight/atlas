@@ -142,6 +142,82 @@ fn materializes_exact_gitlink_and_reuses_clean_checkout() {
 }
 
 #[test]
+fn materializes_multiple_gitlinks_with_their_respective_urls_and_revisions() {
+    let fixture = Fixture::new();
+    let mut graph = fixture.graph();
+    let second_origin = fixture.path("second origin");
+    init_repository(&second_origin);
+    write(
+        &second_origin.join("Cargo.toml"),
+        "[package]\nname = \"leto_extra\"\nversion = \"0.1.0\"\n",
+    );
+    commit_all(&second_origin, "second provider");
+    let second_revision = git_output(&second_origin, &["rev-parse", "HEAD"]);
+    git(
+        &graph.atlas,
+        &[
+            "config",
+            "--file",
+            ".gitmodules",
+            "submodule.repos/leto-extra.url",
+            &second_origin.to_string_lossy().replace('\\', "/"),
+        ],
+    );
+    git(
+        &graph.atlas,
+        &[
+            "update-index",
+            "--add",
+            "--cacheinfo",
+            &format!("160000,{second_revision},repos/leto-extra"),
+        ],
+    );
+    git(&graph.atlas, &["add", ".gitmodules"]);
+    git(
+        &graph.atlas,
+        &["commit", "--quiet", "-m", "add second provider"],
+    );
+    graph.atlas_revision = git_output(&graph.atlas, &["rev-parse", "HEAD"]);
+    let (workspace, config) = fixture.consumer_manifest(
+        &graph,
+        "[dependencies]\na = { path = \"../leto/crates/leto\" }\nb = { path = \"../leto-extra\" }\n",
+    );
+
+    let outcome = checkout(&config).unwrap();
+    assert_eq!(outcome.providers, vec!["leto", "leto-extra"]);
+    assert_eq!(outcome.dependency_manifests, 2);
+    assert_eq!(
+        git_output(&workspace.join("leto"), &["rev-parse", "HEAD"]),
+        graph.provider_revision
+    );
+    assert_eq!(
+        git_output(&workspace.join("leto-extra"), &["rev-parse", "HEAD"]),
+        second_revision
+    );
+}
+
+#[test]
+fn skips_atlas_checkout_for_internal_paths() {
+    let fixture = Fixture::new();
+    let consumer = fixture.path("consumer/Cargo.toml");
+    write(
+        &consumer,
+        "[dependencies]\nlocal = { path = \"crates/local\" }\n",
+    );
+    let config = CheckoutConfig {
+        manifest: consumer,
+        destination: fixture.root.clone(),
+        atlas_revision: "0123456789abcdef0123456789abcdef01234567".to_owned(),
+        atlas_remote: fixture.path("absent-origin").to_string_lossy().into_owned(),
+        scratch: fixture.path("scratch"),
+    };
+    let outcome = checkout(&config).unwrap();
+    assert!(outcome.providers.is_empty());
+    assert_eq!(outcome.dependency_manifests, 0);
+    assert!(!config.scratch.exists());
+}
+
+#[test]
 fn materializes_provider_declared_only_by_patch() {
     let fixture = Fixture::new();
     let graph = fixture.graph();
@@ -189,12 +265,63 @@ fn rejects_dirty_existing_provider() {
     let graph = fixture.graph();
     let (workspace, config) = fixture.consumer(&graph, "../leto");
     let initial = checkout(&config).unwrap();
+    git(
+        &workspace.join("leto"),
+        &["config", "status.showUntrackedFiles", "no"],
+    );
     write(&workspace.join("leto/untracked.txt"), "dirty");
 
     let error = checkout(&config).unwrap_err();
 
     assert_eq!(initial.providers, vec!["leto"]);
     assert!(matches!(error, CheckoutError::DirtyCheckout(_)));
+}
+
+#[test]
+fn rejects_a_plain_directory_inside_an_exact_parent_repository() {
+    let fixture = Fixture::new();
+    let graph = fixture.graph();
+    let (workspace, config) = fixture.consumer(&graph, "../leto");
+    init_repository(&workspace);
+    let provider = graph.provider.to_string_lossy().replace('\\', "/");
+    git(
+        &workspace,
+        &["fetch", "--quiet", &provider, &graph.provider_revision],
+    );
+    git(
+        &workspace,
+        &["checkout", "--detach", "--quiet", "FETCH_HEAD"],
+    );
+    write(&workspace.join(".git/info/exclude"), "/consumer/\n/leto/\n");
+    write(&workspace.join("leto/Cargo.toml"), "[workspace]\n");
+    assert!(git_output(&workspace, &["status", "--porcelain"]).is_empty());
+
+    assert!(matches!(checkout(&config), Err(CheckoutError::Git { .. })));
+}
+
+#[test]
+fn accepts_a_clean_linked_git_worktree_at_the_exact_revision() {
+    let fixture = Fixture::new();
+    let graph = fixture.graph();
+    let (workspace, config) = fixture.consumer(&graph, "../leto/crates/leto");
+    let checkout_root = workspace.join("leto");
+    let path = checkout_root.to_string_lossy().replace('\\', "/");
+    git(
+        &graph.provider,
+        &[
+            "worktree",
+            "add",
+            "--quiet",
+            "--detach",
+            &path,
+            &graph.provider_revision,
+        ],
+    );
+    assert!(checkout_root.join(".git").is_file());
+
+    let result = checkout(&config).unwrap();
+    assert_eq!(result.providers, ["leto"]);
+    assert_eq!(result.dependency_manifests, 1);
 }
 
 #[cfg(unix)]
@@ -211,7 +338,7 @@ fn rejects_symlinked_provider_destination() {
 
     assert!(matches!(
         error,
-        CheckoutError::SymlinkedCheckout(path) if path == workspace.join("leto")
+        CheckoutError::SymlinkedCheckout(path) if path == workspace.canonicalize().unwrap().join("leto")
     ));
 }
 

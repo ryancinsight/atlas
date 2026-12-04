@@ -158,6 +158,25 @@ fn path_aliases_compare_the_selected_provider_and_preserve_mismatches() {
     assert_one_right_mismatch(&fixture.scan().expect("path provider identities"));
 }
 
+#[cfg(unix)]
+#[test]
+fn canonical_path_mapping_rejects_two_provider_ids_for_one_directory() {
+    let mut fixture = two_providers();
+    fixture.member(
+        "consumer",
+        "https://example/consumer",
+        &(package("consumer", "1.0.0")
+            + "[dependencies]\nleft = { package = \"provider\", path = \"../left\", version = \"0.2.0\" }\n"),
+    );
+    let alias = fixture.root.join("repos/right");
+    fs::remove_dir_all(&alias).expect("remove the fixture's right directory");
+    std::os::unix::fs::symlink("left", &alias).expect("alias the left provider");
+    let error = fixture.scan().expect_err("canonical root conflict");
+    assert!(
+        matches!(error, Error::Manifest { message, .. } if message == "path names multiple registered providers")
+    );
+}
+
 #[test]
 fn git_aliases_compare_the_selected_provider_and_preserve_mismatches() {
     let mut fixture = two_providers();

@@ -11,6 +11,8 @@
 //! reports that movement without substituting remote manifests. The explicit
 //! remote view answers what the member default branches publish.
 
+mod audit;
+mod git;
 mod manifest;
 mod member;
 mod remote;
@@ -27,21 +29,18 @@ mod toml;
 
 use std::collections::BTreeMap;
 use std::fmt::Write as _;
-use std::path::{Path, PathBuf};
-use std::process::Command;
+use std::fs;
+use std::path::Path;
 
 use serde::Serialize;
 
 use crate::error::Error;
 use crate::report::Format;
 
-use manifest::{
-    ParsedManifest, dependency_specs, package_index, parse_manifest, parse_manifest_content,
-    workspace_dependency_index,
-};
-use member::{UnreadableDir, collect_manifests, registered_members, remote_manifest_paths};
-use requirement::matches_requirement;
-use source::dependency_provider;
+use audit::check_requirements;
+use manifest::{package_index, parse_manifest, workspace_index};
+use member::{UnreadableDir, collect_manifests, normalize_lexically, registered_members};
+use source::ProviderCatalog;
 pub use staleness::StaleMember;
 use staleness::stale_members;
 
@@ -231,18 +230,16 @@ impl CoherenceReport {
 /// # Errors
 ///
 /// Returns [`Error::Manifest`] when the member index, a member directory, or a
-/// checked-in manifest cannot be read, and [`Error::Git`] when a member's tree
-/// cannot be listed in [`View::Remotes`].
+/// checked-in manifest cannot be read. [`Error::Git`] reports failed Git tree
+/// or blob commands when scanning [`View::Remotes`].
 pub fn scan_atlas(atlas_root: &Path, view: View) -> Result<CoherenceReport, Error> {
     let members = registered_members(atlas_root)?;
     let mut unscanned: Vec<UnreadableDir> = Vec::new();
-    let mut manifests: Vec<PathBuf> = Vec::new();
     let mut unmeasured: Vec<String> = Vec::new();
     let mut stale: Vec<StaleMember> = Vec::new();
-    // Names, per member root, the commit whose tree the manifest reader must use
-    // instead of the working tree. Only the explicit remote view supplies it.
-    let revision_of: BTreeMap<PathBuf, String> = match view {
+    let parsed = match view {
         View::Worktree => {
+            let mut manifests = Vec::new();
             for member in &members {
                 let root_manifest = member.path.join("Cargo.toml");
                 if !root_manifest.is_file() {
@@ -255,73 +252,43 @@ pub fn scan_atlas(atlas_root: &Path, view: View) -> Result<CoherenceReport, Erro
             }
             let paths: Vec<&Path> = members.iter().map(|member| member.path.as_path()).collect();
             stale = stale_members(atlas_root, &paths)?;
-            BTreeMap::new()
+            manifests
+                .iter()
+                .map(|path| parse_manifest(path, atlas_root))
+                .collect::<Result<Vec<_>, _>>()?
         }
         View::Remotes => {
-            let mut refs = BTreeMap::new();
+            let mut manifests = Vec::new();
             for member in &members {
                 match remote::default_tip(&member.path)? {
                     Some(commit) => {
-                        manifests.extend(remote_manifest_paths(member, &commit)?);
-                        refs.insert(member.path.clone(), commit);
+                        remote::read_manifests(&member.path, &commit, atlas_root, &mut manifests)?;
                     }
-                    // A member whose remote cannot be resolved is not evidence
-                    // of coherence. Name it so a clean verdict is qualified.
+                    // An unavailable remote is reported separately from a
+                    // selected commit whose manifests cannot be read.
                     None => unmeasured.push(display_member(atlas_root, &member.path)),
                 }
             }
-            refs
+            manifests
         }
     };
-
-    let parsed = manifests
-        .iter()
-        .map(|path| read_manifest(path, atlas_root, &revision_of))
-        .collect::<Result<Vec<_>, _>>()?;
-    let packages = package_index(&parsed, &members)?;
-    let workspace_deps = workspace_dependency_index(&parsed);
-    let mut findings = Vec::new();
-    let mut requirement_count = 0;
-
-    for manifest in &parsed {
-        for dependency in dependency_specs(manifest, &workspace_deps) {
-            let package_name = dependency
-                .package
-                .clone()
-                .unwrap_or_else(|| dependency.key.clone());
-            let Some(provider) = dependency_provider(manifest, &dependency, &members, view)? else {
-                continue;
-            };
-            let Some(package) = packages.get(&(provider, package_name.clone())) else {
-                continue;
-            };
-            let Some(required) = dependency.version.as_deref() else {
-                continue;
-            };
-            requirement_count += 1;
-            let satisfies = matches_requirement(required, &package.version).map_err(|source| {
-                Error::Manifest {
-                    path: manifest.display_path.clone(),
-                    message: source.to_string(),
-                }
-            })?;
-            if !satisfies {
-                findings.push(CoherenceFinding {
-                    consumer: manifest.consumer.clone(),
-                    manifest: manifest.display_path.clone(),
-                    dependency: dependency.key,
-                    package: package_name.clone(),
-                    required: required.to_string(),
-                    actual: package.version.clone(),
-                    reason: String::from("requirement does not accept current package version"),
-                });
-            }
+    let catalog = ProviderCatalog::new(&members);
+    // Package declarations belong to their registered paths in either view.
+    // Worktree dependency paths additionally follow filesystem aliases.
+    let lexical = catalog.roots(|path| Some(normalize_lexically(path)));
+    let workspaces = workspace_index(&parsed);
+    let packages = package_index(&parsed, &workspaces, &lexical)?;
+    let (requirement_count, findings) = match view {
+        View::Worktree => {
+            let canonical = catalog.roots(|path| fs::canonicalize(path).ok());
+            check_requirements(&parsed, &packages, &workspaces, &catalog, &canonical)?
         }
-    }
+        View::Remotes => check_requirements(&parsed, &packages, &workspaces, &catalog, &lexical)?,
+    };
 
     Ok(CoherenceReport {
         manifest_count: parsed.len(),
-        package_count: packages.len(),
+        package_count: packages.values().map(BTreeMap::len).sum(),
         requirement_count,
         findings,
         stale,
@@ -338,60 +305,6 @@ fn display_member(atlas_root: &Path, path: &Path) -> String {
         .display()
         .to_string()
         .replace('\\', "/")
-}
-
-/// Read and parse one manifest from its selected stack view.
-///
-/// `path` lives under a registered member. When that member has a commit in
-/// `revision_of`, the manifest text is read from that commit's tree (`git show
-/// <commit>:<relative-path>`); otherwise it is read from the working tree.
-fn read_manifest(
-    path: &Path,
-    atlas_root: &Path,
-    revision_of: &BTreeMap<PathBuf, String>,
-) -> Result<ParsedManifest, Error> {
-    // Find the registered member that owns this manifest path (the longest
-    // member-root prefix, so a nested crate stays under its member).
-    let Some((member_path, commit)) = revision_of
-        .iter()
-        .filter(|(member, _)| path.starts_with(member))
-        .max_by_key(|(member, _)| member.components().count())
-        .map(|(member, commit)| (member, commit.as_str()))
-    else {
-        return parse_manifest(path, atlas_root);
-    };
-
-    let relative = path
-        .strip_prefix(member_path)
-        .map_err(|_| Error::Manifest {
-            path: path.display().to_string(),
-            message: String::from("manifest is not under its member root"),
-        })?;
-    let relative = relative.to_string_lossy().replace('\\', "/");
-
-    let text = git_show(member_path, commit, &relative)?;
-    match text {
-        Some(content) => Ok(parse_manifest_content(&content, path, atlas_root)),
-        None => parse_manifest(path, atlas_root),
-    }
-}
-
-/// Read one file at a revision from a member repository.
-///
-/// Returns `Ok(None)` when the path does not exist at that revision, so the
-/// scan falls back to the working tree rather than failing.
-fn git_show(member: &Path, commit: &str, relative: &str) -> Result<Option<String>, Error> {
-    let output = Command::new("git")
-        .arg("--no-pager")
-        .arg("-C")
-        .arg(member)
-        .args(["show", &format!("{commit}:{relative}")])
-        .output()?;
-    if output.status.success() {
-        Ok(Some(String::from_utf8_lossy(&output.stdout).into_owned()))
-    } else {
-        Ok(None)
-    }
 }
 
 #[cfg(test)]

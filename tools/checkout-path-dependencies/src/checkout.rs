@@ -36,7 +36,7 @@ pub struct CheckoutSummary {
 /// provider directories are reused only when they are real, clean directories
 /// already at the exact recorded revision; symlinked provider paths are
 /// rejected so an alternate checkout cannot impersonate the canonical
-/// destination.
+/// destination. Manifests with no external paths need no Atlas checkout.
 ///
 /// # Errors
 ///
@@ -63,16 +63,26 @@ pub struct CheckoutSummary {
 pub fn checkout(config: &CheckoutConfig) -> Result<CheckoutSummary, CheckoutError> {
     validate_revision(&config.atlas_revision)?;
     let requirements = manifest::discover(&config.manifest, &config.destination)?;
+    if requirements.providers.is_empty() {
+        return Ok(CheckoutSummary {
+            providers: Vec::new(),
+            dependency_manifests: 0,
+        });
+    }
     let atlas_root = config
         .scratch
         .join(format!("atlas-{}", config.atlas_revision));
-    graph::materialize_atlas(&atlas_root, &config.atlas_remote, &config.atlas_revision)?;
-    let graph = graph::load(&atlas_root, requirements.providers.keys().cloned())?;
+    graph::materialize(&atlas_root, &config.atlas_remote, &config.atlas_revision)?;
+    let graph = graph::load(
+        &atlas_root,
+        &config.atlas_revision,
+        requirements.providers.keys().map(String::as_str),
+    )?;
 
     let mut dependency_manifests = 0;
     for (name, paths) in &requirements.providers {
         let provider = graph
-            .get(name)
+            .get(name.as_str())
             .ok_or_else(|| CheckoutError::UnknownProvider(name.clone()))?;
         graph::materialize_provider(&requirements.destination.join(name), provider)?;
         for path in paths {
