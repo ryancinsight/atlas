@@ -10,6 +10,7 @@ import sys
 from pathlib import Path
 
 from atlas_parity_decisions import validate_decisions
+from atlas_parity_census import validate_census
 from atlas_parity_closure import validate_closure
 from atlas_parity_evidence import (PROMOTED, review, states, validate_evidence,
                                    validate_mappings, validate_semantic_sources)
@@ -131,6 +132,8 @@ def load(root: Path = DEFAULT) -> dict:
     tf_conversion_prepared = prepare_tf_conversion(root, program["files"].get("tensorflow_conversion_boundary"), program)
     refs, summaries = references(root, program["reference_snapshots"])
     closure, extra_inputs = validate_closure(root, program["files"].get("reference_closure"), program)
+    census, census_inputs = validate_census(root, program["files"].get("runtime_census"), program, refs)
+    extra_inputs.extend(census_inputs)
     scope, scope_inputs = validate_scope(root, program["files"].get("public_scope"), refs,
                                         capabilities, repositories, program["reference_snapshots"])
     extra_inputs.extend(scope_inputs)
@@ -177,7 +180,7 @@ def load(root: Path = DEFAULT) -> dict:
               "mappings": mappings, "assigned": assigned, "evidence": evidence,
               "specified": specified,
               "decisions": decisions,
-              "reference_closure": closure, "extra_inputs": extra_inputs,
+              "reference_closure": closure, "runtime_census": census, "extra_inputs": extra_inputs,
               "public_scope": scope,
               "workflows": workflows,
               "core_tensor": core_tensor,
@@ -253,6 +256,7 @@ def report(bundle: dict) -> dict:
             "open_policy_decisions": len(bundle["program"]["open_decisions"]),
             "implementation_blockers": bundle["program"]["implementation_blockers"],
             "reference_closure": bundle["reference_closure"],
+            "runtime_census": bundle["runtime_census"],
             "public_scope": bundle["public_scope"]["summary"],
             "workflow_designs": bundle["workflows"],
             "core_tensor_designs": bundle["core_tensor"],
