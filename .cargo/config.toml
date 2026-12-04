@@ -210,6 +210,12 @@ horae-civil-time = { path = "repos/horae/crates/horae-civil-time" }
 [patch."https://github.com/ryancinsight/horae.git"]
 horae-civil-time = { path = "repos/horae/crates/horae-civil-time" }
 
+[patch."https://github.com/ryancinsight/hyperion"]
+hyperion-photon-mc = { path = "repos/hyperion/crates/hyperion-photon-mc" }
+
+[patch."https://github.com/ryancinsight/hyperion.git"]
+hyperion-photon-mc = { path = "repos/hyperion/crates/hyperion-photon-mc" }
+
 [patch."https://github.com/ryancinsight/leto"]
 leto = { path = "repos/leto/crates/leto" }
 
