@@ -14,9 +14,10 @@ import sys
 import tempfile
 import unittest
 from pathlib import Path
+from unittest.mock import patch
 
 import atlas_parity as parity
-from atlas_parity_evidence import validate_evidence, validate_mappings
+from atlas_parity_evidence import validate_evidence, validate_mappings, validate_semantic_sources
 from atlas_parity_schema import ParityError, api_identity, read_json
 from atlas_parity_repository import ATLAS_GATES, validate_repository_evidence
 from atlas_parity_decisions import validate_decisions
@@ -25,6 +26,32 @@ from atlas_stack import registered_member_names
 REV = "a" * 40
 OTHER = "b" * 40
 HASH = "c" * 64
+
+
+class SemanticSourceTests(unittest.TestCase):
+    def test_shared_document_keeps_independent_hash_and_entry_checks(self):
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp).resolve()
+            path = root / "contract.json"
+            data = b'{"entries":[{"symbol":"numpy.ndim"},{"symbol":"numpy.shape"}]}\r\n'
+            path.write_bytes(data)
+            digest = hashlib.sha256(data).hexdigest()
+            refs = {"ndim": {"symbol": "numpy.ndim"}, "shape": {"symbol": "numpy.shape"}}
+            mappings = {
+                name: {"id": name, "reference_ids": [name], "status": {"mapping": "partial"},
+                       "source_contract": {"path": relative, "sha256": digest, "entry": ["entries", index]}}
+                for index, (name, relative) in enumerate([("ndim", "contract.json"), ("shape", "./contract.json")])
+            }
+            with patch("atlas_parity_evidence.read_json", wraps=read_json) as reader:
+                self.assertEqual(validate_semantic_sources(root, mappings, refs), [path, path])
+                self.assertEqual(reader.call_count, 1)
+            second = mappings["shape"]["source_contract"]
+            second["sha256"] = HASH
+            with self.assertRaisesRegex(ParityError, "shape: semantic source-contract hash drift"):
+                validate_semantic_sources(root, mappings, refs)
+            second.update(sha256=digest, entry=["entries", 0])
+            with self.assertRaisesRegex(ParityError, "shape: semantic source entry belongs to another public endpoint"):
+                validate_semantic_sources(root, mappings, refs)
 
 
 def mapping_fixture():

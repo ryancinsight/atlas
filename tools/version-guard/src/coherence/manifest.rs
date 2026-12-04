@@ -73,6 +73,7 @@ pub(crate) fn parse_manifest_content(text: &str, path: &Path, atlas_root: &Path)
     let is_root = section
         .keys()
         .any(|name| name == "workspace" || name.starts_with("workspace."));
+    let (dependencies, workspace_dependencies) = dependency_specs_from_sections(&section);
     ParsedManifest {
         consumer,
         display_path: path
@@ -87,8 +88,8 @@ pub(crate) fn parse_manifest_content(text: &str, path: &Path, atlas_root: &Path)
         package_version,
         workspace_version,
         package_version_workspace,
-        dependencies: dependency_specs_from_sections(&section, false),
-        workspace_dependencies: dependency_specs_from_sections(&section, true),
+        dependencies,
+        workspace_dependencies,
     }
 }
 

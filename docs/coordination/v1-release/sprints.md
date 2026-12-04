@@ -22,6 +22,8 @@ The baseline inventory implementation in [Atlas #885](https://github.com/ryancin
 - [x] **v0.1.8** Open [evidence slots](README.md#v018-evidence-slots) for hardware, independent oracles, registry visibility and reviewer capacity.
 - [x] **v0.1.9** Review the [scope, remaining gates and next increments](README.md#v019-scope-review) across Atlas and the 29 registered members.
 
+The [WP-002 binding audit](../../parity/execution.md#wp-002-binding-conservation) records v0.1.6 validation of the current denominator and the remaining definition and ownership gaps.
+
 ### v0.1.2 default-branch evidence
 
 The 2026-12-03 GitHub comparison used all 29 gitlinks at Atlas [`efb7538e`](https://github.com/ryancinsight/atlas/commit/efb7538e6293845e105e41f6ca817abca431d9d0). The published defaults matched four gitlinks (apollo, harmonia, moirai, proteus). The other 25 pins were ancestors of their observed defaults, two to 20 commits behind. No pin was ahead or diverged.
@@ -58,7 +60,7 @@ snapshot. Broader public-surface reconciliation remains open.
 
 ## v0.2.x · Freeze the first provider contracts
 
-- [ ] **v0.2.0** Complete WP-003/004 semantic mapping and provider decisions for the first consumer paths.
+- [ ] **v0.2.0** Complete WP-003/004 semantic mapping and provider decisions for the [first consumer slice](../../parity/execution.md#wp-003004-first-consumer-slice).
 - [ ] **v0.2.1** Qualify Eunomia subnormal integer powers and scalar layout at the Rust floor (F01).
 - [ ] **v0.2.2** Qualify Aequitas native dimension algebra and affine boundary conversions (F02).
 - [ ] **v0.2.3** Prove Themis topology fallback, affinity and deterministic failure behavior (F03).

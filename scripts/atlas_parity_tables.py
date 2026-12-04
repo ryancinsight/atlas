@@ -5,6 +5,8 @@ Each column has an explicit value table. A cell is a nonnegative table index;
 This representation deduplicates storage, not APIs, signatures or semantics.
 """
 
+import hashlib
+from itertools import islice
 import json
 
 from atlas_parity_schema import ParityError, fields, need, unique
@@ -15,6 +17,32 @@ def canonical(value):
         return json.dumps(value, sort_keys=True, separators=(",", ":"), ensure_ascii=False, allow_nan=False)
     except (TypeError, ValueError) as error:
         raise ParityError("record table: value is not finite JSON") from error
+
+
+def canonical_record_sha256(metadata, records):
+    """Hash a canonical JSON object with a record array in bounded batches."""
+    digest = hashlib.sha256(b"{")
+    keys = sorted(metadata.keys() | {"records"})
+    for index, key in enumerate(keys):
+        if index:
+            digest.update(b",")
+        digest.update(canonical(key).encode())
+        digest.update(b":")
+        if key != "records":
+            digest.update(canonical(metadata[key]).encode())
+            continue
+
+        digest.update(b"[")
+        remaining = iter(records)
+        first = True
+        while batch := list(islice(remaining, 256)):
+            if not first:
+                digest.update(b",")
+            digest.update(canonical(batch)[1:-1].encode())
+            first = False
+        digest.update(b"]")
+    digest.update(b"}")
+    return digest.hexdigest()
 
 
 def _value_key(value):

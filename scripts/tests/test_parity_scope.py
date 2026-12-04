@@ -5,7 +5,7 @@ import hashlib
 import unittest
 
 from atlas_parity_schema import ParityError
-from atlas_parity_scope import restore_audit, validate_bindings
+from atlas_parity_scope import restore_audit, validate_bindings, validate_source_bindings
 from atlas_parity_tables import canonical, pack
 from atlas_parity_scope_sources import audit_identity, classify, family_rows, input_parent
 
@@ -120,6 +120,15 @@ class ScopeTests(unittest.TestCase):
         wrong = pack([{"reference_id": "different", "reference_sha256": "c" * 64}], table["metadata"])
         with self.assertRaisesRegex(ParityError, "unknown reference"):
             restore_audit(wrong, self.refs)
+
+    def test_two_complete_tables_cannot_each_bind_only_part_of_the_framework(self):
+        refs = {**self.refs, "numpy-other": {"framework": "numpy"}}
+        records = [
+            {"reference_id": identity, "reference_sha256": hashlib.sha256(canonical(ref).encode()).hexdigest()}
+            for identity, ref in refs.items()
+        ]
+        with self.assertRaisesRegex(ParityError, "unbound duplicate/extra rows"):
+            validate_source_bindings("numpy", records, ["numpy-id"], {"numpy-id": self.row}, refs, len(refs))
 
     def test_torch_wrong_audit_and_row_baseline_rejected(self):
         expected = {"version": "2.14.1", "revision": REV, "inventory_sha256": "c" * 64}
