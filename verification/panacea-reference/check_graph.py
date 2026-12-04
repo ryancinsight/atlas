@@ -32,7 +32,11 @@ direct = runtime(consumer)
 panacea = direct["panacea-core"]
 assert Path(packages[panacea]["manifest_path"]).resolve().is_relative_to(checkout)
 providers = runtime(panacea)
-assert providers.keys() == {"aequitas", "eunomia", "serde", "serde_json"}
+assert providers.keys() == {"aequitas", "eunomia", "libm", "serde", "serde_json"}
+# Panacea 0.4.3 names libm only to enable its `arch` feature for the fused
+# arithmetic Eunomia performs. It must be the very package Eunomia resolves,
+# so the edge adds a feature, never a second math provider.
+assert providers["libm"] == runtime(providers["eunomia"])["libm"]
 
 # Cargo rejects production dependency cycles while resolving this graph.
 # Requiring the same IDs also rejects parallel versions or sources of the
