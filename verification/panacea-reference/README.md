@@ -3,7 +3,7 @@
 The Atlas analysis verifies the pinned Panacea evidence and PK APIs with
 Aequitas quantities and Eunomia scalars. It uses the attributed provider
 fixture in the gitlink and a separate abstract tracer with two half-life
-intervals. See [ADR 0073](../../docs/adr/0073-panacea-pharmacology-promotion.md).
+intervals. See [ADR 0074](../../docs/adr/0074-panacea-pharmacology-promotion.md).
 
 Run from an Atlas checkout with Rust 1.95.0 and Python 3.11 or newer.
 Cargo runs from a fresh temporary directory to exclude Atlas development

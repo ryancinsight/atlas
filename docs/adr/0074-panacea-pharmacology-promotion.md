@@ -1,4 +1,4 @@
-# ADR 0073: Register Panacea for pharmacology evidence and analytical PK
+# ADR 0074: Register Panacea for pharmacology evidence and analytical PK
 
 - Status: Proposed
 - Date: 2026-12-03

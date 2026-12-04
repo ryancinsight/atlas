@@ -814,6 +814,59 @@ def _is_empty_registered_ancestor(config_dir: Path, target: Path, relative: str)
     return False
 
 
+def exported_cargo_config(root: Path) -> dict[str, object] | None:
+    """The root `.cargo/config.toml` Cargo reads from an exported tree.
+
+    Applies the strip of `overlay_stripped_configs` to the parsed file and
+    returns the result. None when the config is absent, a link, unreadable,
+    not TOML, or carries an `include`, since a tree whose Cargo input cannot
+    be reproduced here is not comparable with another.
+    """
+    config = root / '.cargo' / 'config.toml'
+    try:
+        if config.is_symlink():
+            return None
+        raw = config.read_bytes()
+        text = raw[3:] if raw.startswith(b'\xef\xbb\xbf') else raw
+        data = tomllib.loads(text.decode('utf-8'))
+    except (OSError, UnicodeDecodeError, tomllib.TOMLDecodeError):
+        return None
+    if 'include' in data:
+        return None
+    return _without_missing_patch_entries(config, data)[0]
+
+
+def _same_toml(left: object, right: object) -> bool:
+    """Whether two parsed TOML values have the same types and values at every depth.
+
+    Python equality equates `True` with `1` and `4` with `4.0`, but Cargo
+    can read such a pair differently: `debug = true` is `2` (full debuginfo)
+    and `debug = 1` is limited, per the Cargo profiles reference. Tables
+    compare by key set, so key order is free.
+    """
+    if type(left) is not type(right):
+        return False
+    if isinstance(left, dict) and isinstance(right, dict):
+        return left.keys() == right.keys() and all(_same_toml(left[k], right[k]) for k in left)
+    if isinstance(left, list) and isinstance(right, list):
+        return len(left) == len(right) and all(map(_same_toml, left, right))
+    return left == right
+
+
+def cargo_config_unchanged(base_root: Path, tip_root: Path) -> bool:
+    """Whether Cargo reads one root config from both exported trees.
+
+    A change that only adds, drops or edits `[patch]` entries the export
+    strips (path-only entries under empty registered gitlinks), or that only
+    reformats the file, leaves every Cargo invocation's input as it was. Any
+    other difference, a value that changes only its TOML type included, and
+    a side `exported_cargo_config` cannot judge, is a change: Cargo loads
+    every surviving `[patch]` entry for every workspace.
+    """
+    base, tip = exported_cargo_config(base_root), exported_cargo_config(tip_root)
+    return base is not None and tip is not None and _same_toml(base, tip)
+
+
 @contextmanager
 def overlay_stripped_configs(execution_root: Path) -> Iterator[None]:
     """Strip export-empty `[patch]` entries while preserving Cargo inputs.

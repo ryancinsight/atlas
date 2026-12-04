@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- [arch] Propose the Panacea provider pin and an Atlas reference analysis for pharmacology evidence and one-compartment PK. [ADR 0073](docs/adr/0073-panacea-pharmacology-promotion.md)
+- [arch] Propose the Panacea provider pin and an Atlas reference analysis for pharmacology evidence and one-compartment PK. [ADR 0074](docs/adr/0074-panacea-pharmacology-promotion.md)
 
 - [minor] Registered CT/MR verification runner 0.2.0 supports direct 684-emitter Pro transport and six tissue refractive indices. First-entry and depth tallies require a positive path or local deposition.
 
