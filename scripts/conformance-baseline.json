@@ -1042,7 +1042,7 @@
     "ladder_exits_unscoped": 3,
     "ladder_versions_reached": 0,
     "ladder_versions_repeated": 0,
-    "ladder_versions_unbound": 0,
+    "ladder_versions_unbound": 3,
     "lane_kernel_uninlined": 0,
     "manifest_implementation": 0,
     "markers": 0,
