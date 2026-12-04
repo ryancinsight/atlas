@@ -20,7 +20,7 @@ The baseline inventory implementation in [Atlas #885](https://github.com/ryancin
 - [ ] **v0.1.6** Run WP-002 and resolve duplicate identities, missing definitions and denominator discrepancies.
 - [ ] **v0.1.7** Compare current package and feature baselines with the runtime and board records. The [initial lock and feature replay](README.md#v017-lock-and-feature-reconciliation) covers F05, F15 and F20.
 - [x] **v0.1.8** Open [evidence slots](README.md#v018-evidence-slots) for hardware, independent oracles, registry visibility and reviewer capacity.
-- [ ] **v0.1.9** Review the scope, known gaps and next patch/minor entries across the 30 repos.
+- [x] **v0.1.9** Review the [scope, remaining gates and next increments](README.md#v019-scope-review) across Atlas and the 29 registered members.
 
 ### v0.1.2 default-branch evidence
 
