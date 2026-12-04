@@ -3,7 +3,9 @@
 import hashlib
 import importlib.util
 import unittest
+import zlib
 from pathlib import Path
+from types import SimpleNamespace
 
 SPEC = importlib.util.spec_from_file_location(
     "extract_torch_tensorflow", Path(__file__).with_name("extract_torch_tensorflow.py")
@@ -55,6 +57,50 @@ tf_proto {
         EXTRACT.verify_git_blob(value, expected)
         with self.assertRaises(ValueError):
             EXTRACT.verify_git_blob(value + b"modified", expected)
+
+    def test_keras_absolute_exports_preserve_aliases(self):
+        path = EXTRACT.KERAS_PREFIX + "layers/__init__.py"
+        rows = EXTRACT.keras_records(
+            path, b'"""Generated exports."""\nfrom keras.src.layers import Dense as Layer\n', "source"
+        )
+        self.assertEqual([r["symbol"] for r in rows], ["tf.keras.layers", "tf.keras.layers.Layer"])
+        self.assertEqual(rows[1]["alias_target"], "keras.src.layers.Dense")
+
+    def test_keras_ambiguous_exports_fail_the_source_inventory(self):
+        path = EXTRACT.KERAS_PREFIX + "__init__.py"
+        for data in (b"import keras", b"from .layers import Dense", b"from keras import *",
+                     b"from keras import dense as X\nfrom keras import layer as X",
+                     b"__all__ = ['Dense']", b"from __future__ import annotations"):
+            with self.subTest(data=data), self.assertRaisesRegex(ValueError, r"__init__\.py:\d+:"):
+                EXTRACT.keras_records(path, data, "source")
+
+    def test_source_inventory_rejects_empty_truncated_or_duplicate_tree(self):
+        entry = {"path": "source", "type": "blob", "mode": "100644"}
+        for tree in ({"truncated": True, "tree": [entry]}, {"truncated": False, "tree": []},
+                     {"truncated": False, "tree": [entry, entry]},
+                     {"truncated": False, "tree": [dict(entry, mode="120000")]}):
+            with self.subTest(tree=tree), self.assertRaises(ValueError):
+                EXTRACT.source_entries(tree, "test", lambda path: path == "source")
+
+    def test_shared_reader_preserves_source_order_and_rejects_modified_blobs(self):
+        data = b"payload\n"
+        sha = hashlib.sha1(b"blob 8\0" + data).hexdigest()
+        entries = [{"path": path, "sha": sha} for path in ("b.py", "a.py")]
+        args = (SimpleNamespace(read=lambda _: data), 1, "example/project", "rev", entries,
+                lambda path, payload, url: [path])
+        sources, rows = EXTRACT.extract_git_sources(*args)
+        self.assertEqual(rows, ["b.py", "a.py"])
+        self.assertEqual([r["url"].rsplit("/", 1)[1] for r in sources], rows)
+        self.assertTrue(all(r["sha256"] == hashlib.sha256(data).hexdigest() for r in sources))
+        entries[0]["sha"] = "0" * 40
+        with self.assertRaisesRegex(ValueError, "Git source digest mismatch"):
+            EXTRACT.extract_git_sources(*args)
+
+    def test_pytorch_malformed_inventory_fails_at_the_source_line(self):
+        header = b"# Sphinx inventory version 2\n# Project: PyTorch\n# Version: 2.14\n# zlib\n"
+        data = header + zlib.compress(b"torch.one py:function 1 generated.html -\ninvalid")
+        with self.assertRaisesRegex(ValueError, "unparsed inventory entry at line 6"):
+            EXTRACT.pytorch(SimpleNamespace(read=lambda _: data))
 
 
 if __name__ == "__main__":

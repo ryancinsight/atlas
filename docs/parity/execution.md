@@ -36,6 +36,19 @@ for each capability; cooperating owners implement only their existing provider
 boundaries. Source prerequisites and exact consumer graph must be checked in
 addition to this conceptual DAG.
 
+### WP-001 frozen reference receipt
+
+Run `python3 scripts/atlas-parity.py reference-inventory` from the Atlas root. The command validates the frozen manifests and reports each release's declaration and symbol counts, supplement paths, source revisions, and SHA-256 hashes. Use `--require-complete` to emit the same receipt and exit 1 when any public surface is incomplete. Invalid input exits 2.
+
+| Frozen release | Declarations | Unique symbols | Receipt documents |
+| --- | ---: | ---: | ---: |
+| NumPy 2.5.4 | 2,741 | 2,740 | 2 |
+| JAX 0.12.0.1 | 1,700 | 1,700 | 2 |
+| PyTorch 2.14.1 | 9,066 | 9,066 | 1 |
+| TensorFlow 2.21.0 | 24,589 | 23,379 | 1 |
+
+All four frozen inventories still declare incomplete public surfaces. WP-001 remains open for the [public scope](reference/public-scope/README.md) and independent denominator review.
+
 ## DAG and critical path
 
 ```mermaid

@@ -62,6 +62,22 @@ their Git tree identities. Keras's 67 modules contain 1,665 import declarations
 and 67 docstring expressions, with no wildcard imports or unhandled top-level
 export forms.
 
+### December 3 pinned Keras replay
+
+Re-fetched the 67 generated Keras modules listed in the frozen TensorFlow
+snapshot from Keras commit `250b42181ce9f37df68319d8f4753ec89a349a43`.
+Every Git blob ID, SHA-256, and per-file count matched the snapshot. The
+extractor reproduced all 1,732 Keras records, including the 1,665 named
+exports with alias targets preserved. One and eight workers produced
+identical output order.
+
+The TensorFlow and Keras readers now share an ordered, bounded source
+pipeline. Incomplete recursive trees, duplicate source paths, and unexpected
+Keras export forms fail extraction. The PyTorch reader reports malformed
+inventory headers or records even when Python runs with assertions disabled.
+The recorded PyTorch patch-version, TensorFlow generated-doc, and Keras
+runtime and inheritance gaps remain open.
+
 `complete_for_source` means the enumerated input files and their declarations
 were parsed. Both inventories set **`public_surface_complete: false`**. Source
 enumeration does not close the broader reference-scope gate.

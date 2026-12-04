@@ -14,7 +14,8 @@ import re
 import urllib.parse
 import urllib.request
 import zlib
-from collections import Counter
+from collections import Counter, deque
+from itertools import islice
 from pathlib import Path
 
 
@@ -23,7 +24,9 @@ def digest(data):
 
 
 def verify_git_blob(data, expected):
-    actual = hashlib.sha1(b"blob " + str(len(data)).encode() + b"\0" + data).hexdigest()
+    hasher = hashlib.sha1(f"blob {len(data)}\0".encode("ascii"))
+    hasher.update(data)
+    actual = hasher.hexdigest()
     if actual != expected:
         raise ValueError(f"Git source digest mismatch: {actual} != {expected}")
 
@@ -49,25 +52,31 @@ class Inputs:
         return json.loads(self.read(url))
 
 
+DOMAIN_RULES = (
+    ("distributed", (".distributed", ".distribute", ".dtensor", ".device_mesh")),
+    ("randomness", (".random", ".generator", ".distributions")),
+    ("autodiff", (".autograd", ".autodiff", ".gradienttape", ".custom_gradient", ".func.")),
+    ("compiler", (".compiler", ".compile", ".export", ".fx", ".jit", ".autograph", ".function", ".xla", ".mlir")),
+    ("neural_networks", (".nn", ".keras.layers", ".keras.activations", ".keras.models", ".keras.applications", ".keras.losses", ".keras.metrics", ".keras.model")),
+    ("optimizers", (".optim", ".keras.optimizers", ".train")),
+    ("transforms", (".fft", ".signal")),
+    ("linear_algebra", (".linalg",)),
+    ("serialization_deployment", (".saved_model", ".checkpoint", ".serialization", ".save", ".load", ".onnx", ".package", ".lite", ".nativert")),
+    ("interop", (".dlpack", ".numpy", ".from_numpy", ".from_dlpack", ".library", ".cpp_extension")),
+    ("device_execution", (".cuda", ".mps", ".xpu", ".mtia", ".accelerator", ".backends", ".config", ".cpu", ".device")),
+    ("sparse_ragged_quantized", (".sparse", ".ragged", ".quantization", ".quantized", ".nested", ".masked", ".ao.")),
+    ("data_io", (".data", ".io", ".strings", ".lookup", ".image", ".audio", ".keras.datasets", ".keras.preprocessing")),
+    ("tooling", (".profiler", ".testing", ".test", ".debugging", ".summary", ".monitor", ".utils", ".keras.callbacks", ".keras.utils")),
+)
+
+
 def domain(symbol):
     s = symbol.lower()
-    rules = [
-        ("distributed", (".distributed", ".distribute", ".dtensor", ".device_mesh")),
-        ("randomness", (".random", ".generator", ".distributions")),
-        ("autodiff", (".autograd", ".autodiff", ".gradienttape", ".custom_gradient", ".func.")),
-        ("compiler", (".compiler", ".compile", ".export", ".fx", ".jit", ".autograph", ".function", ".xla", ".mlir")),
-        ("neural_networks", (".nn", ".keras.layers", ".keras.activations", ".keras.models", ".keras.applications", ".keras.losses", ".keras.metrics", ".keras.model")),
-        ("optimizers", (".optim", ".keras.optimizers", ".train")),
-        ("transforms", (".fft", ".signal")),
-        ("linear_algebra", (".linalg",)),
-        ("serialization_deployment", (".saved_model", ".checkpoint", ".serialization", ".save", ".load", ".onnx", ".package", ".lite", ".nativert")),
-        ("interop", (".dlpack", ".numpy", ".from_numpy", ".from_dlpack", ".library", ".cpp_extension")),
-        ("device_execution", (".cuda", ".mps", ".xpu", ".mtia", ".accelerator", ".backends", ".config", ".cpu", ".device")),
-        ("sparse_ragged_quantized", (".sparse", ".ragged", ".quantization", ".quantized", ".nested", ".masked", ".ao.")),
-        ("data_io", (".data", ".io", ".strings", ".lookup", ".image", ".audio", ".keras.datasets", ".keras.preprocessing")),
-        ("tooling", (".profiler", ".testing", ".test", ".debugging", ".summary", ".monitor", ".utils", ".keras.callbacks", ".keras.utils")),
-    ]
-    return next((name for name, terms in rules if any(t in s for t in terms)), "arrays_dtypes_numerics")
+    for name, terms in DOMAIN_RULES:
+        for term in terms:
+            if term in s:
+                return name
+    return "arrays_dtypes_numerics"
 
 
 def stability(symbol):
@@ -98,7 +107,8 @@ def release_metadata(inputs, package, version):
     url = f"https://pypi.org/pypi/{package}/{version}/json"
     data = inputs.read(url)
     metadata = json.loads(data)
-    assert metadata["info"]["version"] == version
+    if metadata["info"]["version"] != version:
+        raise ValueError(f"{package}: release metadata does not identify version {version}")
     files = metadata["urls"]
     selection_hashes = {
         "torch": "cad63dc8aa6714ea2133a44b64985d87b3e4ebea217657f1e02e35481fa33b61",
@@ -129,16 +139,17 @@ def pytorch(inputs):
     inv = "https://docs.pytorch.org/docs/2.14/objects.inv?raw=1"
     data = inputs.read(inv)
     header = data.split(b"\n", 4)
-    assert header[0] == b"# Sphinx inventory version 2"
-    assert header[2] == b"# Version: 2.14"
+    if len(header) != 5 or header[0] != b"# Sphinx inventory version 2" or header[2] != b"# Version: 2.14":
+        raise ValueError("PyTorch: expected a Sphinx v2 inventory for 2.14")
     lines = zlib.decompress(header[4]).decode().splitlines()
+    if not lines:
+        raise ValueError("PyTorch: empty Sphinx inventory")
     pattern = re.compile(r"^(.+?)\s+(\S+:\S+)\s+(-?\d+)\s+(\S+)\s+(.*)$")
-    records, documents, invalid = [], [], []
-    for line in lines:
+    records, documents = [], []
+    for number, line in enumerate(lines, start=5):
         m = pattern.match(line)
         if not m:
-            invalid.append(line)
-            continue
+            raise ValueError(f"PyTorch: unparsed inventory entry at line {number}: {line[:120]!r}")
         name, kind, priority, location, display = m.groups()
         location = location[:-1] + name if location.endswith("$") else location
         item = {"symbol": name, "kind": kind, "source": inv,
@@ -148,7 +159,6 @@ def pytorch(inputs):
             records.append(item)
         else:
             documents.append(item)
-    assert not invalid, invalid[:3]
     result.update({
         "release_source": "https://github.com/pytorch/pytorch/releases/tag/v2.14.1",
         "release_metadata": release_metadata(inputs, "torch", "2.14.1"),
@@ -241,29 +251,59 @@ def golden_records(path, data, url):
     return items
 
 
+def source_entries(tree, label, accepts):
+    """Select regular, uniquely named release sources from a complete Git tree."""
+    if tree.get("truncated") is not False:
+        raise ValueError(f"{label}: incomplete recursive Git tree")
+    selected, paths = [], set()
+    for entry in tree["tree"]:
+        path = entry["path"]
+        if not accepts(path):
+            continue
+        if entry["type"] != "blob" or entry["mode"] not in {"100644", "100755"} or path in paths:
+            raise ValueError(f"{label}: duplicate or non-regular source {path}")
+        paths.add(path)
+        selected.append(entry)
+    if not selected:
+        raise ValueError(f"{label}: no matching release sources")
+    return selected
+
+
+def extract_git_sources(inputs, workers, repository, revision, entries, parse):
+    """Verify and parse Git blobs in order with at most one pending source per worker."""
+    base_url = f"https://raw.githubusercontent.com/{repository}/{revision}/"
+
+    def extract(entry):
+        path = entry["path"]
+        url = base_url + path
+        data = inputs.read(url)
+        verify_git_blob(data, entry["sha"])
+        rows = parse(path, data, url)
+        return {"url": url, "sha256": digest(data), "git_blob_sha": entry["sha"],
+                "bytes": len(data), "observed_entries": len(rows)}, rows
+
+    sources, records = [], []
+    entries = iter(entries)
+    with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
+        pending = deque(pool.submit(extract, entry) for entry in islice(entries, workers))
+        while pending:
+            source, rows = pending.popleft().result()
+            for entry in islice(entries, 1):
+                pending.append(pool.submit(extract, entry))
+            sources.append(source)
+            records.extend(rows)
+    return sources, records
+
+
 def tensorflow(inputs, workers):
     result = common("tensorflow", "2.21.0")
     revision = "a481b10260dfdf833a1b16007eead49c1d7febf3"
     tree_url = f"https://api.github.com/repos/tensorflow/tensorflow/git/trees/{revision}?recursive=1"
     tree_data = inputs.read(tree_url)
-    tree = json.loads(tree_data)
-    assert not tree["truncated"]
-    files = [x for x in tree["tree"] if re.match(r"tensorflow/tools/api/golden/v[12]/.*\.pbtxt$", x["path"])]
-
-    def extract(entry):
-        url = f"https://raw.githubusercontent.com/tensorflow/tensorflow/{revision}/{entry['path']}"
-        data = inputs.read(url)
-        verify_git_blob(data, entry["sha"])
-        rows = golden_records(entry["path"], data, url)
-        source = {"url": url, "sha256": digest(data), "git_blob_sha": entry["sha"],
-                  "bytes": len(data), "observed_entries": len(rows)}
-        return source, rows
-
-    sources, records = [], []
-    with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
-        for source, rows in pool.map(extract, files):
-            sources.append(source)
-            records.extend(rows)
+    golden_path = re.compile(r"tensorflow/tools/api/golden/v[12]/.*\.pbtxt\Z")
+    files = source_entries(json.loads(tree_data), "TensorFlow", golden_path.match)
+    sources, records = extract_git_sources(inputs, workers, "tensorflow/tensorflow", revision,
+                                           files, golden_records)
     keras_sources, keras_rows = keras(inputs, workers)
     sources.extend(keras_sources)
     records.extend(keras_rows)
@@ -293,38 +333,38 @@ def tensorflow(inputs, workers):
     return result
 
 
+KERAS_PREFIX = "keras/api/_tf_keras/keras/"
+
+
+def keras_records(path, data, url):
+    suffix = path.removeprefix(KERAS_PREFIX).removesuffix("__init__.py").strip("/").replace("/", ".")
+    namespace = "tf.keras" + ("." + suffix if suffix else "")
+    rows = [{"symbol": namespace, "kind": "module"}]
+    syntax = ast.parse(data, filename=path)
+    nodes = syntax.body[1:] if ast.get_docstring(syntax, clean=False) is not None else syntax.body
+    exported_names = set()
+    for node in nodes:
+        if not isinstance(node, ast.ImportFrom) or node.level or node.module in (None, "__future__"):
+            raise ValueError(f"{path}:{node.lineno}: unsupported Keras export statement")
+        for alias in node.names:
+            exported = alias.asname or alias.name
+            if alias.name == "*" or exported in exported_names:
+                raise ValueError(f"{path}:{node.lineno}: wildcard or duplicate Keras export {exported}")
+            exported_names.add(exported)
+            rows.append({"symbol": namespace + "." + exported, "kind": "export",
+                         "alias_target": node.module + "." + alias.name})
+    for row in rows:
+        row.update({"source": url, "domain": domain(row["symbol"]), "stability": stability(row["symbol"]),
+                    "companion_version": "keras==3.15.1"})
+    return rows
+
+
 def keras(inputs, workers):
     revision = "250b42181ce9f37df68319d8f4753ec89a349a43"
     tree = inputs.json(f"https://api.github.com/repos/keras-team/keras/git/trees/{revision}?recursive=1")
-    assert not tree["truncated"]
-    prefix = "keras/api/_tf_keras/keras/"
-    files = [x for x in tree["tree"] if x["path"].startswith(prefix) and x["path"].endswith("__init__.py")]
-
-    def extract(entry):
-        url = f"https://raw.githubusercontent.com/keras-team/keras/{revision}/{entry['path']}"
-        data = inputs.read(url)
-        verify_git_blob(data, entry["sha"])
-        suffix = entry["path"][len(prefix):].removesuffix("__init__.py").strip("/").replace("/", ".")
-        namespace = "tf.keras" + ("." + suffix if suffix else "")
-        rows = [{"symbol": namespace, "kind": "module"}]
-        for node in ast.parse(data).body:
-            if not isinstance(node, ast.ImportFrom):
-                continue
-            for alias in node.names:
-                exported = alias.asname or alias.name
-                rows.append({"symbol": namespace + "." + exported, "kind": "export",
-                             "alias_target": node.module + "." + alias.name})
-        for row in rows:
-            row.update({"source": url, "domain": domain(row["symbol"]), "stability": stability(row["symbol"]),
-                        "companion_version": "keras==3.15.1"})
-        return {"url": url, "sha256": digest(data), "git_blob_sha": entry["sha"], "bytes": len(data), "observed_entries": len(rows)}, rows
-
-    sources, rows = [], []
-    with concurrent.futures.ThreadPoolExecutor(max_workers=workers) as pool:
-        for source, records in pool.map(extract, files):
-            sources.append(source)
-            rows.extend(records)
-    return sources, rows
+    files = source_entries(tree, "Keras", lambda path: path.startswith(KERAS_PREFIX)
+                           and path.endswith("/__init__.py"))
+    return extract_git_sources(inputs, workers, "keras-team/keras", revision, files, keras_records)
 
 
 def main():

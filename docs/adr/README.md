@@ -40,7 +40,7 @@
 | [0029](0029-iris-visualization-promotion.md) | Promote Iris visualization contracts | Accepted |
 | [0030](0030-hyperion-photon-optical-promotion.md) | Promote Hyperion photon and optical transport | Accepted |
 | [0031](0031-leto-ops-real-sparse-lu.md) | Real sparse LU factorization for `leto-ops::SparseLuSolver` | Accepted |
-| [0032](0032-modality-transport-and-therapy-boundaries.md) | Modality transport and therapy-integrator boundaries | Proposed |
+| [0032](0032-modality-transport-and-therapy-boundaries.md) | Modality transport and therapy-integrator boundaries | Accepted |
 | [0033](0033-krylov-ownership-reaffirmation.md) | Reaffirm Athena as the Krylov owner and unwind the Leto regression | Accepted |
 | [0034](0034-athena-single-accelerator-backend.md) | Athena carries one accelerator backend over Hephaestus, not a per-device crate | Accepted |
 | [0035](0035-shared-publication-pipelines.md) | Atlas owns the release and documentation publication pipelines | Proposed |

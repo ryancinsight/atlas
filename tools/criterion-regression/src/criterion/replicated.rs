@@ -1,4 +1,3 @@
-use std::collections::BTreeMap;
 use std::path::Path;
 
 use super::counterbalanced::audit_counterbalanced;
@@ -6,6 +5,7 @@ use super::error::CheckError;
 use super::model::{
     ReplicatedAudit, ReplicatedRegression, Replication, ReplicationUniverseMismatch,
 };
+use super::ordered::{Alignment, align};
 
 /// Audits two phase-reversed, counterbalanced Criterion replications.
 ///
@@ -59,39 +59,34 @@ pub fn audit_replicated_counterbalanced(
         baseline_name,
     )?;
 
-    let replication_universe_mismatches = first
-        .benchmarks
-        .symmetric_difference(&second.benchmarks)
-        .map(|benchmark| ReplicationUniverseMismatch {
-            benchmark: benchmark.clone(),
-            present_in: if first.benchmarks.contains(benchmark) {
-                Replication::First
-            } else {
-                Replication::Second
-            },
+    let replication_universe_mismatches = align(first.benchmarks, second.benchmarks, Ord::cmp)
+        .filter_map(|entry| {
+            let (benchmark, present_in) = match entry {
+                Alignment::Left(benchmark) => (benchmark, Replication::First),
+                Alignment::Right(benchmark) => (benchmark, Replication::Second),
+                Alignment::Both(_, _) => return None,
+            };
+            Some(ReplicationUniverseMismatch {
+                benchmark,
+                present_in,
+            })
         })
         .collect();
 
-    let second_regressions: BTreeMap<_, _> = second
-        .audit
-        .regressions
-        .iter()
-        .map(|regression| (regression.benchmark.as_path(), regression))
-        .collect();
-    let regressions = first
-        .audit
-        .regressions
-        .iter()
-        .filter_map(|first_regression| {
-            second_regressions
-                .get(first_regression.benchmark.as_path())
-                .map(|second_regression| ReplicatedRegression {
-                    benchmark: first_regression.benchmark.clone(),
-                    first: first_regression.clone(),
-                    second: (*second_regression).clone(),
-                })
-        })
-        .collect();
+    let regressions = align(
+        &first.audit.regressions,
+        &second.audit.regressions,
+        |left, right| left.benchmark.cmp(&right.benchmark),
+    )
+    .filter_map(|entry| match entry {
+        Alignment::Both(first, second) => Some(ReplicatedRegression {
+            benchmark: first.benchmark.clone(),
+            first: first.clone(),
+            second: second.clone(),
+        }),
+        _ => None,
+    })
+    .collect();
 
     Ok(ReplicatedAudit {
         first: first.audit,
