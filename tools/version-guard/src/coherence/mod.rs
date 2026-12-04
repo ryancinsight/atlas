@@ -250,6 +250,7 @@ pub fn scan_atlas(atlas_root: &Path, view: View) -> Result<CoherenceReport, Erro
                 }
                 collect_manifests(&member.path, &mut manifests, &mut unscanned)?;
             }
+            manifests.sort_unstable();
             let paths: Vec<&Path> = members.iter().map(|member| member.path.as_path()).collect();
             stale = stale_members(atlas_root, &paths)?;
             manifests
