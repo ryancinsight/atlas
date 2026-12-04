@@ -18,32 +18,36 @@ pub(super) fn discover(
     criterion_root: &Path,
     baseline_name: &str,
 ) -> Result<Vec<Comparison>, CheckError> {
-    let directories = baseline_dirs(criterion_root, baseline_name)?;
-    let mut buffer = Vec::new();
-    directories
-        .into_iter()
-        .map(|mut directory| {
-            let change = read_change(&mut directory, &mut buffer)?;
-            let benchmark = match directory.strip_prefix(criterion_root) {
-                Ok(relative) => relative.to_path_buf(),
-                Err(_) => directory,
-            };
-            Ok(Comparison { benchmark, change })
-        })
-        .collect()
+    comparisons(criterion_root, baseline_name)?.collect()
 }
 
 pub(super) fn count_baselines(
     criterion_root: &Path,
     baseline_name: &str,
 ) -> Result<usize, CheckError> {
-    let mut directories = baseline_dirs(criterion_root, baseline_name)?;
-    // Validate any retained comparisons in the same order as a full audit.
+    comparisons(criterion_root, baseline_name)?
+        .try_fold(0, |count, comparison| comparison.map(|_| count + 1))
+}
+
+fn comparisons<'root>(
+    criterion_root: &'root Path,
+    baseline_name: &str,
+) -> Result<impl Iterator<Item = Result<Comparison, CheckError>> + use<'root>, CheckError> {
+    let directories = baseline_dirs(criterion_root, baseline_name)?;
+    let mut path = PathBuf::new();
     let mut buffer = Vec::new();
-    for directory in &mut directories {
-        read_change(directory, &mut buffer)?;
-    }
-    Ok(directories.len())
+    Ok(directories.into_iter().map(move |benchmark| {
+        path.clear();
+        path.push(criterion_root);
+        path.push(&benchmark);
+        path.push("change");
+        path.push(ESTIMATES_FILE);
+        let change = path
+            .is_file()
+            .then(|| read_estimate(&path, &mut buffer))
+            .transpose()?;
+        Ok(Comparison { benchmark, change })
+    }))
 }
 
 fn baseline_dirs(criterion_root: &Path, baseline_name: &str) -> Result<Vec<PathBuf>, CheckError> {
@@ -57,10 +61,10 @@ fn baseline_dirs(criterion_root: &Path, baseline_name: &str) -> Result<Vec<PathB
     let mut benchmark_dirs = Vec::new();
     collect_baselines(
         &mut criterion_root.to_path_buf(),
+        &mut PathBuf::new(),
         OsStr::new(baseline_name),
         &mut benchmark_dirs,
     )?;
-    // Removing the same root prefix from every path preserves this order.
     benchmark_dirs.sort_unstable();
 
     if benchmark_dirs.is_empty() {
@@ -71,21 +75,6 @@ fn baseline_dirs(criterion_root: &Path, baseline_name: &str) -> Result<Vec<PathB
     }
 
     Ok(benchmark_dirs)
-}
-
-fn read_change(
-    directory: &mut PathBuf,
-    buffer: &mut Vec<u8>,
-) -> Result<Option<RelativeMedianChange>, CheckError> {
-    directory.push("change");
-    directory.push(ESTIMATES_FILE);
-    let change = directory
-        .is_file()
-        .then(|| read_estimate(directory, buffer))
-        .transpose();
-    directory.pop();
-    directory.pop();
-    change
 }
 
 pub(crate) fn validate_baseline_name(name: &str) -> Result<(), CheckError> {
@@ -102,6 +91,7 @@ pub(crate) fn validate_baseline_name(name: &str) -> Result<(), CheckError> {
 
 fn collect_baselines(
     directory: &mut PathBuf,
+    relative: &mut PathBuf,
     baseline_name: &OsStr,
     benchmark_dirs: &mut Vec<PathBuf>,
 ) -> Result<(), CheckError> {
@@ -132,11 +122,13 @@ fn collect_baselines(
             directory.pop();
             if has_estimates {
                 directory.pop();
-                benchmark_dirs.push(directory.clone());
+                benchmark_dirs.push(relative.clone());
                 continue;
             }
         }
-        let result = collect_baselines(directory, baseline_name, benchmark_dirs);
+        relative.push(name);
+        let result = collect_baselines(directory, relative, baseline_name, benchmark_dirs);
+        relative.pop();
         directory.pop();
         result?;
     }

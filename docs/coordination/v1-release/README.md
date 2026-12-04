@@ -68,6 +68,17 @@ The lock audit replayed 93 Cargo manifests and 13 committed locks across the Atl
 | F15 · Harmonia → Ares and CFDrs | Both consumer locks select `harmonia-coupling` 0.1.4 from Git `0e2f7f05`. Both disable defaults. `cfd-2d` explicitly requests `std`. Atlas carries Harmonia `373e19dc`, whose manifest disables publication. | [CFDrs #612](https://github.com/ryancinsight/CFDrs/pull/612) records a packaging replay that reached the Harmonia registry dependency after resolving the internal paths. Structural transfer and restart replay remain F15 exits. |
 | F20 · Electra → CFDrs and Kwavers | `cfd-1d` and `kwavers-driver` lock `electra-network` 0.9.4 to the same Git source `b17666d8` as the Atlas Electra gitlink. Both use default settings with no additional features declared on that edge. | [CFDrs #612](https://github.com/ryancinsight/CFDrs/pull/612) records the normalized registry archive used during packaging. [Atlas #887](https://github.com/ryancinsight/atlas/pull/887) tracks adoption of the reviewed consumer pins. |
 
+## v0.1.8 evidence slots
+
+The [execution backlog](../../../backlog/atlas-stable-stack-001.md) holds the handoff record. Use the existing [repository evidence ledger](../../parity/repository-evidence.json) for qualifying receipts. These open slots identify what each owner needs to arrange and attach.
+
+| Slot | Handoffs and owners | Evidence to attach |
+| --- | --- | --- |
+| Native hardware | F05/F08/F17. Moirai, Hephaestus, Metis and the affected downstream maintainers | Identified OS, device and driver; exact provider and consumer revisions; enabled backend and feature set; native runtime output. Include installed Windows lifecycle, Apple host and required native accelerator cases where the handoff calls for them. |
+| Independent oracle | F01/F07/F09/F18/F19. Provider maintainers and an independent consumer or reference owner | Pinned reference implementation or analytical solution; fixture digest, units, precision and tolerances; reproducible comparison command and results. For timing, retain the measured inputs and the four paired reports accepted by the [Criterion gate](../../../tools/criterion-regression/README.md). |
+| Registry visibility | F15/F19/F20. Artifact publisher and each affected consumer maintainer | Selected public or private channel; exact version, checksum and source identity; clean external resolution on the declared features. Keep Git and registry receipts tied to their own source identities. |
+| Reviewer capacity | F01–F24. Atlas integration and the named provider and consumer owners | Record a reviewer and their availability for the selected candidate. Attach approval of the exact revisions, artifact digests, feature selection and consumer results when review completes. |
+
 ## Work that can start now
 
 - Run F01–F03 root cases, secure native hardware and collect clean consumer manifests while owner/release decisions proceed.

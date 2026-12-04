@@ -1,10 +1,11 @@
 use std::collections::BTreeMap;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use crate::CheckoutError;
 use crate::git;
 
 mod index;
+mod status;
 
 pub(super) struct Provider {
     pub(super) url: String,
@@ -66,19 +67,7 @@ pub(super) fn materialize_provider(path: &Path, provider: &Provider) -> Result<(
 
 pub(super) fn materialize(path: &Path, remote: &str, revision: &str) -> Result<(), CheckoutError> {
     if path.exists() {
-        let current = git::output(
-            path,
-            "read existing checkout revision",
-            ["rev-parse", "HEAD"],
-        )?;
-        if current != revision {
-            return Err(CheckoutError::RevisionMismatch {
-                path: path.to_path_buf(),
-                expected: revision.to_owned(),
-                actual: current,
-            });
-        }
-        return ensure_clean(path);
+        return status::verify(path, revision);
     }
 
     std::fs::create_dir_all(path).map_err(|source| CheckoutError::Io {
@@ -118,18 +107,5 @@ fn reject_symlink(path: &Path) -> Result<(), CheckoutError> {
         Err(CheckoutError::SymlinkedCheckout(path.to_path_buf()))
     } else {
         Ok(())
-    }
-}
-
-fn ensure_clean(path: &Path) -> Result<(), CheckoutError> {
-    let status = git::output(
-        path,
-        "inspect checkout cleanliness",
-        ["status", "--porcelain"],
-    )?;
-    if status.is_empty() {
-        Ok(())
-    } else {
-        Err(CheckoutError::DirtyCheckout(PathBuf::from(path)))
     }
 }
