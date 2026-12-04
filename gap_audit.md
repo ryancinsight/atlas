@@ -1,5 +1,9 @@
 # atlas — cross-repository integration gap audit
 
+## Current release dependency review — 2026-12-02
+
+The [Atlas v1 release coordination plan](docs/coordination/v1-release/README.md) audits all 29 current member gitlinks, including Electra, and assigns package-level handoffs, [patch sprints through v0.9.9](docs/coordination/v1-release/sprints.md), and final acceptance. The earlier release review below records its original scope and evidence. Use [the active Atlas checklist](backlog/atlas-stable-stack-001.md) for the new coordination work.
+
 ## Incremental releases toward the first stable stack
 
 The 28 member plans below start from default-branch manifests reviewed on 2026-11-23. Each row follows one named package or application. The member checklist owns the other packages, acceptance tests and distribution channel. Versions are planning targets. When a gate closes through verification alone, carry the existing artifact forward. Select a new number only for a change that ships, after checking the registry and the package’s own compatibility baseline.
@@ -488,10 +492,10 @@ and [runtime release](https://github.com/ryancinsight/Moirai/actions/runs/446066
 <a id="board-headroom"></a>
 ## Finding 2026-11-15: the atlas board has no headroom for a new item
 
-Risk: `backlog.md` plus `backlog/*.md` hold 993 of the 1000-line budget after the 2026-11-16b filing sweep (948 at origin/main a74897f8c4b3, 999 on 2026-11-15), so the ratchet admits one more item of the smallest size (3 lines plus 1 index line) and filings must amend existing items.
-Evidence: the sweep dropped seven findings of this file, six promoted to items (ATLAS-HOOK-SAFETY-RATCHET-NAME, ATLAS-CAST-CHECK-MEMBER-CI, ATLAS-HOOK-PROVIDER-BUMP-GATE, ATLAS-CONFORMANCE-LANDED-ROWS, ATLAS-MEMBER-BOARD-SCHEMA, ATLAS-HOOK-COMMIT-MSG) and one folded into ATLAS-STANDALONE-CRATES-BUILD, and filed two more (ATLAS-TEST-MAINTENANCE-RACE, ATLAS-HOOK-RELEASED-GATE-CHANGES), using 45 of the 52 free lines; `atlas-board-compact.py --dry-run` reports 141 items, 0 would delete. Remaining levers (judge /869): the 13 `ATLAS-REGISTRY-SLICE-*` items (about 95 lines, dependent slices of closed PR 587) and the four `ATLAS-SEMVER-*` follow-ups, which share one test module and pin sources.
-Fix direction: consolidate the registry slices and the SemVer follow-ups, or deliver and delete items, so a filing sweep can add items; no budget raise.
-Re-open trigger: a filing refused by the budget, or the slices' consolidation landing.
+Risk: `backlog.md` plus `backlog/*.md` hold 964 of the 1000-line budget with the registry fold (993 at origin/main 3b2c9f52aa54 before it), so the ratchet admits nine more items of the smallest size (3 lines plus 1 index line) and larger filings must amend existing items.
+Evidence: the fold replaced the 13 `ATLAS-REGISTRY-SLICE-*` items (95 lines, dependent slices of closed PR 587) with 6 slice items (001, 002, 004, 005, 006, 008) and two folded items, ATLAS-REGISTRY-TRANSPORT-TAIL and ATLAS-REGISTRY-IDENTITY-TAIL (66 lines including their index lines); `scripts/atlas-artifact-budget.py` `board_lines()` gives the counts. The remaining lever is the five `ATLAS-SEMVER-*` items under `backlog/` (an earlier entry recorded four sharing one test module and pin sources; not re-checked).
+Fix direction: consolidate the SemVer follow-ups, or deliver and delete items, so a filing sweep can add items; no budget raise.
+Re-open trigger: a filing refused by the budget, or the SemVer consolidation landing.
 
 <a id="leaseless-peer-write"></a>
 ## Finding 2026-11-13: a leaseless peer write reaches a gate record
@@ -567,18 +571,7 @@ Risk: the cohort audit now catches untyped trait getters, spanning requirements 
 
 ## Finding 2026-10-21: lanes on worktreeConfig members misresolve into the gitdir
 
-Risk: members with `extensions.worktreeConfig=true` (hermes, coeus, leto) resolve a linked lane's shared relative `core.worktree` against the per-worktree gitdir, so `--show-toplevel` becomes `.git/modules/repos/<m>` and checkout writes land in the gitdir while tracked files read deleted (observed 2026-10-21 on three lanes; commits intact). Re-open/check: lane creation writes a per-lane absolute `core.worktree`, asserted by a conformance row over every `worktrees/*` admin dir. Owner: unfiled; pair with ATLAS-IDENTITY-LEASE-STARVATION.
-
-## Finding 2026-10-20: duplicate Release publication needs full artifact identity [patch]
-
-The shared Release publisher requests OIDC and uploads after validation even
-when another lane already published the version. A private pinned helper now
-requires exact clean HEAD/path, verified committed package source, complete
-archive bytes and consistent API/index/download checks before skipping both.
-Unknown or inconsistent results fail closed. Exact-final-head acceptance remains
-open in PR #547; pending publisher/SemVer owner files are untouched. Comparison
-fixtures fetch origin bytes without mutating shallow/blobless checkouts.
-See [bounded design](docs/pr/crate-release-identity.md).
+Risk: members with `extensions.worktreeConfig=true` (hermes, coeus, leto) resolve a linked lane's shared relative `core.worktree` against the per-worktree gitdir, so `--show-toplevel` becomes `.git/modules/repos/<m>` and checkout writes land in the gitdir while tracked files read deleted (observed 2026-10-21 on three lanes; commits intact). Re-open/check: lane creation writes a per-lane absolute `core.worktree`, asserted by a conformance row over every `worktrees/*` admin dir. Owner: unfiled.
 
 ## Finding 2026-10-16: pending publication has no package scope
 
@@ -671,16 +664,6 @@ per-member `target-dir` (e.g. asclepius) also defeats sharing while reading
 as 0. Re-open trigger: any `repos/<member>/target*` satisfies
 `is_cargo_target_dir` again, or the class is moved out of
 `HOST_OBSERVED_CLASSES`.
-
-## Finding 2026-08-20: Kwavers distributed queue remains externally gated
-
-[Kwavers PR #427](https://github.com/ryancinsight/kwavers/pull/427) has `mergeStateStatus=DIRTY` with no
-required provider verification; the primary checkout is detached at that head
-with nine peer-owned edits, and excess `worktrees/kwavers-*` lanes remain.
-Atlas's Kwavers gitlink already matches hosted-green default `9cf62aa9`.
-Rebasing, switching, or advancing would overwrite peer work. Owner: kwavers
-PR author. Re-open trigger: PR #427 resolves or its branch goes stale under
-the one-hour sweep.
 
 ## Finding 2026-08-19: Apollo PR #107 benchmark remains red
 
@@ -790,24 +773,6 @@ recurrence cause (no incremental-disable on clean CI runners, ~950 leaf
 binary targets per ATLAS-BUILD-STRUCTURE-001) is unfixed. Re-open trigger:
 the next clean Kwavers architecture run, to compare artifact bytes and peak
 memory against the preferred 10 GiB clean-build budget.
-
-## Finding 2026-08-18: three provider-consumer PRs unmergeable
-
-Apollo PR #104/#106 (apollo-fft 0.26→0.27 lock drift; #106 has the fix, local
-evidence green, hosted pending), Kwavers PR #402 (benchmark green, full
-matrix red across architecture/validation/security/coverage/CUDA/wheel), and
-Helios PR #64 (draft; Rust/Python/book green, benchmark in progress). No
-Atlas gitlink advances from any of these until their own hosted gates are
-terminal green. Re-open trigger: each PR's own hosted result.
-
-## Finding 2026-09-24: member pre-push reads the secret scanner from the live stack tree
-
-`scripts/git-hooks/pre-push` runs the scanner checked out in the local stack
-tree, not the one its debt ratchet extracts from the fetched default; a tree
-on a branch older than the scanner lets member pushes skip the scan (CFDrs
-#459, kwavers #850, Moirai #471 all did on 2026-09-24). Re-open trigger: the
-hook extracts the scanner from `$stack_baseline`, as `sync-hooks --check`
-already does.
 
 ## Finding 2026-09-25: cfd-math `ParallelAssembly::from_elements` is dead public surface
 
@@ -964,3 +929,11 @@ Risk: `cargo_input_owners` (`scripts/atlas_cargo_inputs.py`, line 56) walks a ch
 Catching check: in `scripts/tests/test_atlas_cargo_inputs.py`, `shared/extra.rs` selects `("core",)` while `shared/unmounted.rs` and `README.md` still select `()`; selecting every package for any outside path is the wrong fix, since it fails the second. Where the mounted-file set comes from (`compiled_files` in `scripts/atlas_cast_gate.py`, or cargo metadata's target roots) is a judge call.
 
 Re-open trigger: a push is observed to end at that message with a changed file a package mounts.
+
+### Optical transport ownership
+
+The CT/MR case supplies an independent optical source and volume tallies. Shared packet transport now lives in Hyperion. The spectral benchmark covers cold-laser deposition and PDT onset under a specified effective yield. Time-dependent response and a Helios ionizing-particle Monte Carlo engine remain distinct capabilities. [Decision and boundaries](docs/adr/0032-modality-transport-and-therapy-boundaries.md)
+
+The original millimetre replay matched the archived outputs byte for byte. Replaying 214,502,400 histories with Aequitas SI lengths changed contour absorption by at most 0.942% across nine cases. The largest relative L1 difference in a baseline map was 0.0483%. [Paired comparison](verification/ct-optical-transport/README.md#replay-against-the-archived-study). The photon-kernel tests cover oblique flight in vacuum and total internal reflection. The standalone slab checks energy partition and wavelength-resolved photon counts. Kwavers’s top-level SDT chemistry entry point still passes zero light and emission arrays; this migration does not verify a complete SDT light-to-chemistry response through that entry point.
+
+The registered head case previously ignored tissue-index inputs, restricted sources to 76 per band, and counted a zero-length boundary contact as penetration. Runner 0.2.0 closes these three gaps. Six archived Home batch tallies reproduce exactly, and the direct Pro check accounts for 1,400,832 packet histories. Coupled beam power and angular distribution at the scalp remain unmeasured in this model. [Verification cases](verification/ct-optical-transport/README.md#source-and-interface-verification-runner-020)

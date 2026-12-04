@@ -733,7 +733,7 @@ class HookInstallTestCase(unittest.TestCase):
         self.assertIn("installed process-tree bootstrap is unavailable", error.decode())
         self.assertFalse(marker.exists())
 
-    def test_pre_push_source_lookup_runs_inside_one_600_second_owner(self) -> None:
+    def test_pre_push_source_lookup_runs_inside_one_committed_owner(self) -> None:
         self.publish({"pre-push": owned_hook("owned")})
         shims = _lock_form.write_hook_shims(self.atlas)
         runtime = self.runtime_dir(shims)
@@ -781,7 +781,11 @@ class HookInstallTestCase(unittest.TestCase):
         )
 
         self.assertEqual(run.returncode, 0, error.decode())
-        self.assertEqual(deadline.read_text(encoding="utf-8"), "600")
+        from pre_push_gate import DEADLINE_SECONDS
+
+        self.assertEqual(
+            deadline.read_text(encoding="utf-8"), str(DEADLINE_SECONDS)
+        )
         self.assertFalse(marker.exists())
         self.assertIn(b"owned argc=2 [origin] [url]", output)
 

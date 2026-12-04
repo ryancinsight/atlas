@@ -1,102 +1,128 @@
 //! Resolve a dependency to its registered provider before looking up a package.
 
-use std::fs;
+use std::borrow::Cow;
+use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
 use crate::error::Error;
 
-use super::View;
-use super::manifest::{DependencySpec, ParsedManifest};
+use super::manifest::DependencySpec;
 use super::member::{Member, normalize_lexically};
 
-/// Versions are values of this identity plus a package name, never part of the
-/// key: two versions of the same provider's package must still conflict.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
-pub(super) enum ProviderId {
-    Git(String),
-    Local(PathBuf),
-}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
+pub(super) struct ProviderId(usize);
 
-fn git_identity(url: &str) -> String {
-    url.to_ascii_lowercase()
-        .trim_end_matches(".git")
-        .to_string()
-}
-
-fn provider_id(member: &Member) -> ProviderId {
-    if member.url.is_empty() {
-        ProviderId::Local(normalize_lexically(&member.path))
+fn git_identity(mut url: &str) -> Cow<'_, str> {
+    while let Some((prefix, suffix)) = url.split_at_checked(url.len().saturating_sub(4)) {
+        if !suffix.eq_ignore_ascii_case(".git") {
+            break;
+        }
+        url = prefix;
+    }
+    if url.bytes().any(|byte| byte.is_ascii_uppercase()) {
+        Cow::Owned(url.to_ascii_lowercase())
     } else {
-        ProviderId::Git(git_identity(&member.url))
+        Cow::Borrowed(url)
     }
 }
 
-/// Find the most specific registered root. Equal-depth aliases must agree on
-/// the provider; choosing the first one would make comparisons order-dependent.
-pub(super) fn path_provider(
-    path: &Path,
-    members: &[Member],
-    view: View,
-) -> Result<Option<ProviderId>, Error> {
-    let resolve = |path: &Path| match view {
-        View::Worktree => fs::canonicalize(path).ok(),
-        View::Remotes => Some(normalize_lexically(path)),
-    };
-    let Some(resolved) = resolve(path) else {
-        return Ok(None);
-    };
-    let mut selected: Option<(usize, ProviderId, bool)> = None;
-    for member in members {
-        let Some(root) = resolve(&member.path) else {
-            continue;
-        };
-        if !resolved.starts_with(&root) {
-            continue;
-        }
-        let depth = root.components().count();
-        let provider = provider_id(member);
-        match &selected {
-            Some((previous, _, _)) if *previous > depth => {}
-            Some((previous, identity, ambiguous)) if *previous == depth => {
-                selected = Some((depth, provider.clone(), *ambiguous || *identity != provider));
-            }
-            _ => selected = Some((depth, provider, false)),
-        }
-    }
-    if selected
-        .as_ref()
-        .is_some_and(|(_, _, ambiguous)| *ambiguous)
-    {
-        return Err(Error::Manifest {
-            path: path.display().to_string(),
-            message: String::from("path names multiple registered providers"),
-        });
-    }
-    Ok(selected.map(|(_, provider, _)| provider))
+/// Assign each canonical source one identity shared by both path views.
+pub(super) struct ProviderCatalog<'a> {
+    members: Vec<(&'a Member, ProviderId)>,
+    urls: BTreeMap<String, ProviderId>,
 }
 
-pub(super) fn dependency_provider(
-    manifest: &ParsedManifest,
-    dependency: &DependencySpec,
-    members: &[Member],
-    view: View,
-) -> Result<Option<ProviderId>, Error> {
-    if let Some(path) = dependency.path.as_deref() {
-        let base = dependency
-            .declared_at
-            .as_deref()
-            .and_then(Path::parent)
-            .or_else(|| manifest.path.parent());
-        return match base {
-            Some(base) => path_provider(&base.join(path), members, view),
-            None => Ok(None),
-        };
-    }
-    Ok(dependency.git.as_deref().and_then(|git| {
-        let normalized = git_identity(git);
-        members
+impl<'a> ProviderCatalog<'a> {
+    pub(super) fn new(members: &'a [Member]) -> Self {
+        let mut urls = BTreeMap::new();
+        let mut local = BTreeMap::new();
+        let members = members
             .iter()
-            .any(|member| !member.url.is_empty() && git_identity(&member.url) == normalized)
-            .then_some(ProviderId::Git(normalized))
-    }))
+            .enumerate()
+            .map(|(index, member)| {
+                let id = ProviderId(index);
+                let id = if member.url.is_empty() {
+                    *local.entry(normalize_lexically(&member.path)).or_insert(id)
+                } else {
+                    *urls
+                        .entry(git_identity(&member.url).into_owned())
+                        .or_insert(id)
+                };
+                (member, id)
+            })
+            .collect();
+        Self { members, urls }
+    }
+
+    pub(super) fn roots<R>(&self, resolve: R) -> ProviderRoots<R>
+    where
+        R: Fn(&Path) -> Option<PathBuf>,
+    {
+        let mut roots = BTreeMap::new();
+        for &(member, id) in &self.members {
+            if let Some(path) = resolve(&member.path) {
+                roots
+                    .entry(path)
+                    .and_modify(|owner| {
+                        if *owner != Some(id) {
+                            *owner = None;
+                        }
+                    })
+                    .or_insert(Some(id));
+            }
+        }
+        ProviderRoots { roots, resolve }
+    }
+
+    pub(super) fn dependency<R>(
+        &self,
+        dependency: &DependencySpec,
+        declaring_directory: Option<&Path>,
+        roots: &ProviderRoots<R>,
+    ) -> Result<Option<ProviderId>, Error>
+    where
+        R: Fn(&Path) -> Option<PathBuf>,
+    {
+        if let Some(path) = dependency.path.as_deref() {
+            return match declaring_directory {
+                Some(directory) => roots.owner(&directory.join(path)),
+                None => Ok(None),
+            };
+        }
+        Ok(dependency
+            .git
+            .as_deref()
+            .and_then(|url| self.urls.get(git_identity(url).as_ref()).copied()))
+    }
+}
+
+/// Root paths resolved once for a particular view. A present entry with no ID
+/// marks conflicting registrations of the same root.
+pub(super) struct ProviderRoots<R> {
+    roots: BTreeMap<PathBuf, Option<ProviderId>>,
+    resolve: R,
+}
+
+impl<R> ProviderRoots<R>
+where
+    R: Fn(&Path) -> Option<PathBuf>,
+{
+    /// Select the closest root, consulting an ambiguous ancestor only if it
+    /// would actually own the candidate.
+    pub(super) fn owner(&self, path: &Path) -> Result<Option<ProviderId>, Error> {
+        let Some(resolved) = (self.resolve)(path) else {
+            return Ok(None);
+        };
+        match resolved
+            .ancestors()
+            .find_map(|directory| self.roots.get(directory))
+        {
+            Some(Some(id)) => Ok(Some(*id)),
+            Some(None) => Err(Error::Manifest {
+                path: path.display().to_string(),
+                message: String::from("path names multiple registered providers"),
+            }),
+            None => Ok(None),
+        }
+    }
 }

@@ -4,12 +4,10 @@ use std::path::{Path, PathBuf};
 
 use crate::error::Error;
 
-use super::View;
-use super::member::Member;
-use super::source::{ProviderId, path_provider};
+use super::source::{ProviderId, ProviderRoots};
 use super::toml::{dependency_specs_from_sections, section_flag, section_value, sections};
 
-#[derive(Debug, Clone)]
+#[derive(Debug)]
 pub(crate) struct ParsedManifest {
     pub(crate) consumer: String,
     pub(crate) display_path: String,
@@ -23,7 +21,7 @@ pub(crate) struct ParsedManifest {
     pub(crate) workspace_dependencies: Vec<DependencySpec>,
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Debug, PartialEq, Eq)]
 pub(crate) struct DependencySpec {
     pub(crate) key: String,
     pub(crate) package: Option<String>,
@@ -31,14 +29,15 @@ pub(crate) struct DependencySpec {
     pub(crate) path: Option<String>,
     pub(crate) git: Option<String>,
     pub(crate) workspace: bool,
-    pub(crate) first_party_source: bool,
-    /// Retained when a workspace dependency is inherited by a nested crate.
-    pub(crate) declared_at: Option<PathBuf>,
 }
 
-#[derive(Debug, Clone)]
-pub(crate) struct PackageVersion {
-    pub(crate) version: String,
+pub(super) type PackageIndex<'a> = BTreeMap<ProviderId, BTreeMap<&'a str, &'a str>>;
+pub(super) type WorkspaceIndex<'a> = BTreeMap<&'a Path, Workspace<'a>>;
+
+pub(super) struct Workspace<'a> {
+    pub(super) directory: &'a Path,
+    pub(super) version: Option<&'a str>,
+    pub(super) dependencies: BTreeMap<&'a str, &'a DependencySpec>,
 }
 
 pub(crate) fn parse_manifest(path: &Path, atlas_root: &Path) -> Result<ParsedManifest, Error> {
@@ -62,11 +61,6 @@ pub(crate) fn parse_manifest_content(text: &str, path: &Path, atlas_root: &Path)
         || package_version_raw.as_deref() == Some("workspace = true");
     let package_version = package_version_raw.filter(|value| value != "workspace = true");
     let workspace_version = section_value(&section, "workspace.package", "version");
-    let mut dependencies = dependency_specs_from_sections(&section, false);
-    let mut workspace_dependencies = dependency_specs_from_sections(&section, true);
-    for dependency in dependencies.iter_mut().chain(&mut workspace_dependencies) {
-        dependency.declared_at = Some(path.to_path_buf());
-    }
     let consumer = path
         .strip_prefix(atlas_root)
         .ok()
@@ -93,8 +87,8 @@ pub(crate) fn parse_manifest_content(text: &str, path: &Path, atlas_root: &Path)
         package_version,
         workspace_version,
         package_version_workspace,
-        dependencies,
-        workspace_dependencies,
+        dependencies: dependency_specs_from_sections(&section, false),
+        workspace_dependencies: dependency_specs_from_sections(&section, true),
     }
 }
 
@@ -105,28 +99,22 @@ pub(crate) fn parse_manifest_content(text: &str, path: &Path, atlas_root: &Path)
 /// identify a package. The member does, and a dependency names its member
 /// through the source it resolves against. Within one member a name still
 /// identifies one package, so two versions of it there is a real defect.
-pub(crate) fn package_index(
-    manifests: &[ParsedManifest],
-    members: &[Member],
-) -> Result<BTreeMap<(ProviderId, String), PackageVersion>, Error> {
-    let roots: BTreeMap<_, _> = manifests
-        .iter()
-        .filter(|manifest| manifest.is_root)
-        .filter_map(|manifest| {
-            Some((
-                manifest.path.parent()?.to_path_buf(),
-                manifest.workspace_version.clone(),
-            ))
-        })
-        .collect();
-    let mut index: BTreeMap<(ProviderId, String), PackageVersion> = BTreeMap::new();
+pub(super) fn package_index<'a, R>(
+    manifests: &'a [ParsedManifest],
+    workspaces: &WorkspaceIndex<'a>,
+    roots: &ProviderRoots<R>,
+) -> Result<PackageIndex<'a>, Error>
+where
+    R: Fn(&Path) -> Option<PathBuf>,
+{
+    let mut index = PackageIndex::new();
     for manifest in manifests {
         let Some(name) = manifest.package_name.as_deref() else {
             continue;
         };
-        let version = manifest.package_version.clone().or_else(|| {
+        let version = manifest.package_version.as_deref().or_else(|| {
             if manifest.package_version_workspace {
-                workspace_root(manifest, &roots).cloned().flatten()
+                workspace_root(manifest, workspaces).and_then(|workspace| workspace.version)
             } else {
                 None
             }
@@ -134,77 +122,58 @@ pub(crate) fn package_index(
         if let Some(version) = version {
             // Manifest paths identify their registered tree even when their
             // contents came from an explicitly selected commit.
-            let provider =
-                path_provider(&manifest.path, members, View::Remotes)?.ok_or_else(|| {
-                    Error::Manifest {
-                        path: manifest.display_path.clone(),
-                        message: String::from("package is outside registered providers"),
-                    }
+            let provider = roots
+                .owner(&manifest.path)?
+                .ok_or_else(|| Error::Manifest {
+                    path: manifest.display_path.clone(),
+                    message: String::from("package is outside registered providers"),
                 })?;
-            let key = (provider, name.to_string());
-            if let Some(existing) = index.get(&key) {
-                if existing.version != version {
-                    return Err(Error::Manifest {
-                        path: manifest.display_path.clone(),
-                        message: format!(
-                            "member `{}` declares package `{name}` at versions {} and {version}",
-                            manifest.consumer, existing.version
-                        ),
-                    });
-                }
-            } else {
-                index.insert(key, PackageVersion { version });
+            let existing = index
+                .entry(provider)
+                .or_default()
+                .entry(name)
+                .or_insert(version);
+            if *existing != version {
+                return Err(Error::Manifest {
+                    path: manifest.display_path.clone(),
+                    message: format!(
+                        "member `{}` declares package `{name}` at versions {existing} and {version}",
+                        manifest.consumer
+                    ),
+                });
             }
         }
     }
     Ok(index)
 }
 
-pub(crate) fn workspace_dependency_index(
-    manifests: &[ParsedManifest],
-) -> BTreeMap<PathBuf, BTreeMap<String, DependencySpec>> {
-    let mut result = BTreeMap::new();
+pub(super) fn workspace_index(manifests: &[ParsedManifest]) -> WorkspaceIndex<'_> {
+    let mut result = WorkspaceIndex::new();
     for manifest in manifests {
         if manifest.is_root
             && let Some(directory) = manifest.path.parent()
         {
             result.insert(
-                directory.to_path_buf(),
-                manifest
-                    .workspace_dependencies
-                    .iter()
-                    .map(|dep| (dep.key.clone(), dep.clone()))
-                    .collect(),
+                directory,
+                Workspace {
+                    directory,
+                    version: manifest.workspace_version.as_deref(),
+                    dependencies: manifest
+                        .workspace_dependencies
+                        .iter()
+                        .map(|dependency| (dependency.key.as_str(), dependency))
+                        .collect(),
+                },
             );
         }
     }
     result
 }
 
-pub(crate) fn dependency_specs(
+pub(super) fn workspace_root<'a, 'm>(
     manifest: &ParsedManifest,
-    workspace_deps: &BTreeMap<PathBuf, BTreeMap<String, DependencySpec>>,
-) -> Vec<DependencySpec> {
-    manifest
-        .dependencies
-        .iter()
-        .map(|dependency| {
-            if dependency.workspace {
-                workspace_root(manifest, workspace_deps)
-                    .and_then(|dependencies| dependencies.get(&dependency.key))
-                    .cloned()
-                    .unwrap_or_else(|| dependency.clone())
-            } else {
-                dependency.clone()
-            }
-        })
-        .collect()
-}
-
-fn workspace_root<'a, T>(
-    manifest: &ParsedManifest,
-    workspaces: &'a BTreeMap<PathBuf, T>,
-) -> Option<&'a T> {
+    workspaces: &'a WorkspaceIndex<'m>,
+) -> Option<&'a Workspace<'m>> {
     manifest
         .path
         .parent()?

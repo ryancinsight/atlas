@@ -1823,6 +1823,226 @@ class BuildIdentityTestCase(unittest.TestCase):
         self.assertTrue(any(deps.glob("libdep-variant*.rlib")))
         self.assertFalse(self.clean_log.exists())
 
+    def test_shared_records_reuse_the_content_proved_census_digest(self) -> None:
+        self.root.mkdir()
+        recorded = self.artifact.parent / "libdep-0ecdeded.rlib"
+        recorded.write_bytes(b"dependency")
+        metadata = self.artifact.parent / "libdep-0ecdeded.rmeta"
+        metadata.write_bytes(b"metadata")
+        owners = {"dep": frozenset({"dep"})}
+        census_files = {}
+        discovered = artifacts.artifact_identities(
+            self.root,
+            self.target,
+            {"dep": ()},
+            "debug",
+            owners=owners,
+            census_files=census_files,
+        )["dep"]
+        relative = recorded.relative_to(self.target).as_posix()
+        metadata_relative = metadata.relative_to(self.target).as_posix()
+        empty = {"files": {}, "digest": artifacts.artifact_digest({})}
+        settled: list[Path] = []
+        settle = artifacts.settled_digest
+        owner_index = artifacts._artifact_owners_by_stem
+        owner_index_calls = 0
+
+        def record_settlement(path: Path, deadline_ns: int) -> str | None:
+            settled.append(path)
+            return settle(path, deadline_ns)
+
+        def record_owner_index(
+            value: dict[str, frozenset[str]],
+        ) -> dict[str, frozenset[str]]:
+            nonlocal owner_index_calls
+            owner_index_calls += 1
+            return owner_index(value)
+
+        with (
+            patch.object(artifacts, "settled_digest", side_effect=record_settlement),
+            patch.object(
+                artifacts,
+                "_artifact_owners_by_stem",
+                side_effect=record_owner_index,
+            ),
+        ):
+            result = artifacts.shared_artifact_identity(
+                self.target,
+                "dep",
+                "debug",
+                "host",
+                self.root / "Cargo.toml",
+                self.root,
+                (),
+                {"dep"},
+                {
+                    relative: hashlib.sha256(b"dependency").hexdigest(),
+                    metadata_relative: hashlib.sha256(b"metadata").hexdigest(),
+                },
+                owners,
+                {},
+                time.monotonic_ns() + 1_000_000_000,
+                empty,
+                census_files,
+            )
+
+        self.assertNotIn(recorded.resolve(), settled)
+        self.assertNotIn(metadata.resolve(), settled)
+        self.assertEqual(result, discovered)
+        self.assertEqual(owner_index_calls, 1)
+        settled.clear()
+        recorded.write_bytes(b"updated dependency")
+        with (
+            patch.object(artifacts, "settled_digest", side_effect=record_settlement),
+            patch.object(
+                artifacts,
+                "_artifact_owners_by_stem",
+                side_effect=record_owner_index,
+            ),
+        ):
+            result = artifacts.shared_artifact_identity(
+                self.target,
+                "dep",
+                "debug",
+                "host",
+                self.root / "Cargo.toml",
+                self.root,
+                (),
+                {"dep"},
+                {
+                    relative: hashlib.sha256(b"dependency").hexdigest(),
+                    metadata_relative: hashlib.sha256(b"metadata").hexdigest(),
+                },
+                owners,
+                {},
+                time.monotonic_ns() + 1_000_000_000,
+                empty,
+                census_files,
+            )
+
+        self.assertIn(recorded.resolve(), settled)
+        self.assertNotIn(metadata.resolve(), settled)
+        self.assertEqual(owner_index_calls, 2)
+        self.assertEqual(
+            result["files"][relative],
+            hashlib.sha256(b"updated dependency").hexdigest(),
+        )
+
+    def test_one_record_observation_hashes_overlapping_artifacts_once(self) -> None:
+        first = self.artifact.parent / "libdep-0ecdeded.rlib"
+        second = self.artifact.parent / "libdep-0ecdeded.rmeta"
+        missing = self.artifact.parent / "libdep-0ecdeded.pdb"
+        first.write_bytes(b"first")
+        second.write_bytes(b"second")
+        relatives = {
+            path: path.relative_to(self.target).as_posix()
+            for path in (first, second, missing)
+        }
+        observed: dict[str, artifacts.ArtifactObservation] = {}
+        reads: list[Path] = []
+        file_digest = artifacts._file_digest
+
+        def record_read(path: Path, deadline_ns: int | None = None) -> str:
+            reads.append(path.resolve())
+            return file_digest(path, deadline_ns)
+
+        with patch.object(artifacts, "_file_digest", side_effect=record_read):
+            one = artifacts.available_recorded_artifact_identity(
+                self.target,
+                (relatives[first], relatives[second], relatives[missing]),
+                observed,
+            )
+            two = artifacts.available_recorded_artifact_identity(
+                self.target,
+                (relatives[first], relatives[missing]),
+                observed,
+            )
+
+        self.assertCountEqual(
+            reads,
+            [first.resolve(), second.resolve()],
+        )
+        self.assertEqual(two["files"], {relatives[first]: one["files"][relatives[first]]})
+
+        prior_state = artifacts._artifact_state(first)
+        write_time = first.stat().st_mtime_ns
+        first.write_bytes(b"other")
+        os.utime(first, ns=(write_time, write_time))
+        self.assertNotEqual(artifacts._artifact_state(first), prior_state)
+        with patch.object(artifacts, "_file_digest", side_effect=record_read):
+            changed = artifacts.available_recorded_artifact_identity(
+                self.target,
+                (relatives[first],),
+                observed,
+            )
+            fresh = artifacts.available_recorded_artifact_identity(
+                self.target,
+                (relatives[first],),
+                {},
+            )
+        self.assertNotEqual(changed["files"][relatives[first]], one["files"][relatives[first]])
+        self.assertEqual(fresh, changed)
+        self.assertEqual(reads[-2:], [first.resolve(), first.resolve()])
+
+        first.write_bytes(b"before")
+        write_time = first.stat().st_mtime_ns
+
+        def rewrite_after_read(path: Path, deadline_ns: int | None = None) -> str:
+            digest = file_digest(path, deadline_ns)
+            path.write_bytes(b"after!")
+            os.utime(path, ns=(write_time, write_time))
+            return digest
+
+        with (
+            patch.object(artifacts, "_file_digest", side_effect=rewrite_after_read),
+            self.assertRaisesRegex(BuildIdentityError, "artifact changed while hashing"),
+        ):
+            artifacts.available_recorded_artifact_identity(
+                self.target,
+                (relatives[first],),
+                {},
+            )
+
+    def test_record_observation_rechecks_replacements_and_absence(self) -> None:
+        recorded = self.artifact.parent / "libdep-0ecdeded.rlib"
+        missing = self.artifact.parent / "libdep-0ecdeded.pdb"
+        replacement = self.artifact.parent / "replacement"
+        recorded.write_bytes(b"first")
+        recorded_relative = recorded.relative_to(self.target).as_posix()
+        missing_relative = missing.relative_to(self.target).as_posix()
+        observed: dict[str, artifacts.ArtifactObservation] = {}
+
+        before = artifacts.available_recorded_artifact_identity(
+            self.target,
+            (recorded_relative, missing_relative),
+            observed,
+        )
+        replacement.write_bytes(b"other")
+        os.replace(replacement, recorded)
+        missing.write_bytes(b"found")
+        after = artifacts.available_recorded_artifact_identity(
+            self.target,
+            (recorded_relative, missing_relative),
+            observed,
+        )
+
+        self.assertNotEqual(after["files"][recorded_relative], before["files"][recorded_relative])
+        self.assertEqual(
+            after["files"][missing_relative],
+            hashlib.sha256(b"found").hexdigest(),
+        )
+
+        recorded.unlink()
+        recorded.mkdir()
+        with self.assertRaises(BuildIdentityError) as raised:
+            artifacts.available_recorded_artifact_identity(
+                self.target,
+                (recorded_relative,),
+                observed,
+            )
+        expected = PermissionError if os.name == "nt" else IsADirectoryError
+        self.assertIsInstance(raised.exception.__cause__, expected)
+
     @unittest.skipUnless(os.name == "nt", "only Windows refuses reads during a rewrite")
     def rewritten_during_the_rehash(self, script: str, *arguments: str) -> dict[str, str]:
         """Record `dep` while a peer rewrites its named file; return the recorded digests."""
@@ -4710,7 +4930,7 @@ class BuildIdentityTestCase(unittest.TestCase):
             result,
             {"debug/deps/liba-111.rlib": hashlib.sha256(b"after").hexdigest()},
         )
-        self.assertEqual(reads, 3)
+        self.assertEqual(reads, 4)
 
     def test_artifact_census_rejects_observed_product_retirement(self) -> None:
         self.root.mkdir()
@@ -5468,11 +5688,11 @@ class CommandLeaseModeTestCase(unittest.TestCase):
         recorded_artifact = identity._recorded_artifact
         reads = []
 
-        def artifact_read(existing, target_dir, paths):
+        def artifact_read(existing, target_dir, paths, observed=None):
             reads.append(None)
             if torn_first_read and len(reads) == 1:
                 return {"files": {}, "digest": "torn"}
-            return recorded_artifact(existing, target_dir, paths)
+            return recorded_artifact(existing, target_dir, paths, observed)
 
         self.answers.unlink(missing_ok=True)
         with (
@@ -6468,6 +6688,118 @@ class SharedCommandKeyThreeStepTestCase(unittest.TestCase):
             {record for _, _, record in second}, {record for _, _, record in first}
         )
 
+    def test_record_absent_retry_resumes_after_clippy_and_nextest(self) -> None:
+        """A killed first gate retries its real phase sequence without another clean."""
+        gate = self.base / "gate"
+        export = gate / "nested" / "ws"
+        export.parent.mkdir(parents=True)
+        subprocess.run(["git", "clone", "-q", str(self.source), str(export)], check=True)
+        manifest = str(export / "Cargo.toml")
+        fail_once = self.base / "fail-once"
+        fail_once.write_text("fail", encoding="utf-8")
+        stages = self.base / "stages"
+        sequence = self.base / "gate_sequence.py"
+        sequence.write_text(
+            "import pathlib, subprocess, sys\n"
+            "manifest, fail_once, stages = map(pathlib.Path, sys.argv[1:])\n"
+            "commands = [\n"
+            "    ('clippy', ['cargo', 'clippy', '-q', '--manifest-path', str(manifest), "
+            "'-p', 'a', '--all-targets', '--locked', '--offline']),\n"
+            "    ('tests', ['cargo', 'nextest', 'run', '--manifest-path', str(manifest), "
+            "'-p', 'a', '--locked', '--offline', '--no-tests=pass', '--status-level', "
+            "'none', '--final-status-level', 'none']),\n"
+            "]\n"
+            "for name, command in commands:\n"
+            "    with stages.open('a', encoding='utf-8') as stream:\n"
+            "        stream.write(name + '\\n')\n"
+            "    subprocess.run(command, check=True)\n"
+            "if fail_once.exists():\n"
+            "    fail_once.unlink()\n"
+            "    raise SystemExit(97)\n",
+            encoding="utf-8",
+        )
+        command = [sys.executable, str(sequence), manifest, str(fail_once), str(stages)]
+        cleans: list[list[str] | None] = []
+        run_checked = identity._run_checked
+
+        def record_clean(argv, root, environment):
+            if (packages := cleaned_names(list(argv))) is not None:
+                cleans.append(packages)
+            return run_checked(argv, root, environment)
+
+        with (
+            patch.dict(os.environ, self.environment, clear=True),
+            patch.object(identity, "_run_checked", side_effect=record_clean),
+        ):
+            with self.assertRaises(identity.IdentityError):
+                identity.run_build(
+                    export, export / "Cargo.toml", ("a",), self.base / "target", command,
+                    command_cwd=export, command_key="atlas-pre-push:a",
+                )
+            self.assertEqual(
+                list((self.base / "target" / ".atlas" / "source-identity").glob("*.json")),
+                [],
+            )
+            identity.run_build(
+                export, export / "Cargo.toml", ("a",), self.base / "target", command,
+                command_cwd=export, command_key="atlas-pre-push:a",
+            )
+
+        self.assertEqual(len(cleans), 1, cleans)
+        self.assertEqual(stages.read_text(encoding="utf-8").splitlines(),
+                         ["clippy", "tests", "clippy", "tests"])
+
+    def test_a_retired_test_artifact_rebuilds_without_clean(self) -> None:
+        """A gate stage rebuilds files another stage retired without cleaning."""
+        gate = self.base / "gate"
+        (gate / ".cargo").mkdir(parents=True)
+        (gate / ".cargo" / "config.toml").write_text(
+            '[profile.dev]\ndebug = "line-tables-only"\n', encoding="utf-8"
+        )
+        export = gate / "nested" / "ws"
+        export.parent.mkdir(parents=True)
+        subprocess.run(["git", "clone", "-q", str(self.source), str(export)], check=True)
+        manifest = str(export / "Cargo.toml")
+        test_command = [
+            "cargo", "nextest", "run", "--manifest-path", manifest, "-p", "a",
+            "--locked", "--offline", "--no-tests=pass", "--status-level", "none",
+            "--final-status-level", "none",
+        ]
+        clippy_command = [
+            "cargo", "clippy", "-q", "--manifest-path", manifest, "-p", "a",
+            "--all-targets", "--locked", "--offline",
+        ]
+        cleans: list[list[str] | None] = []
+        run_checked = identity._run_checked
+
+        def record_clean(command, root, environment):
+            if (packages := cleaned_names(list(command))) is not None:
+                cleans.append(packages)
+            run_checked(command, root, environment)
+
+        with (
+            patch.dict(os.environ, self.environment, clear=True),
+            patch.object(identity, "_run_checked", side_effect=record_clean),
+        ):
+            warmed = identity.run_build(
+                export, export / "Cargo.toml", ("a",), self.base / "target", test_command,
+                command_cwd=export, command_key="atlas-pre-push:a",
+            )[0]
+            cleans.clear()
+            identity.run_build(
+                export, export / "Cargo.toml", ("a",), self.base / "target", clippy_command,
+                command_cwd=export, command_key="atlas-pre-push:a",
+            )
+            record = json.loads(warmed.record_path.read_text(encoding="utf-8"))
+            retired = next(iter(record["artifact"]["files"]))
+            (self.base / "target" / retired).unlink()
+            identity.run_build(
+                export, export / "Cargo.toml", ("a",), self.base / "target", test_command,
+                command_cwd=export, command_key="atlas-pre-push:a",
+            )
+
+        self.assertEqual(cleans, [])
+
     def test_a_rustflags_change_is_still_detected_under_the_shared_key(self) -> None:
         first = self.push(self.base / "gate1")
         second = self.push(
@@ -6622,6 +6954,48 @@ class MultiPackageRunTestCase(unittest.TestCase):
         self.assertEqual([argv for argv in self.invocations() if argv[1] == "clean"], [])
         for path in deps.glob("libc-*"):
             self.assertNotIn(b"a stand-in for", path.read_bytes(), path.name)
+
+    def test_missing_dependency_stays_exclusive_beside_a_pruned_package(self) -> None:
+        """Missing and changed owners both remain writers through one rebuild."""
+        first = self.push(self.base / "gate1")
+        target = self.base / "target"
+        a_files = json.loads(first[0].record_path.read_text(encoding="utf-8"))["artifact"]["files"]
+        b_artifact = next(
+            target / relative for relative in a_files
+            if re.match(r"(?:lib)?b-[0-9a-f]+", Path(relative).name)
+        )
+        b_artifact.unlink()
+        c_files = json.loads(first[1].record_path.read_text(encoding="utf-8"))["artifact"]["files"]
+        c_artifact = next(
+            target / relative for relative in c_files
+            if re.match(r"(?:lib)?c-[0-9a-f]+", Path(relative).name)
+        )
+        c_artifact.write_bytes(b"changed by a peer")
+        building: list[frozenset[str]] = []
+        downgraded: list[str] = []
+        real_mark = identity.mark
+        real_downgrade = identity.OwnerLease.downgrade
+
+        def observe_mark(directory, packages, state, run_identity, at_ns=None):
+            held = frozenset(packages)
+            if state == writers.BUILDING:
+                building.append(held)
+            return real_mark(directory, held, state, run_identity, at_ns)
+
+        def observe_downgrade(lease):
+            downgraded.append(str(lease.owner["package"]))
+            return real_downgrade(lease)
+
+        with (
+            patch.object(identity, "mark", new=observe_mark),
+            patch.object(identity.OwnerLease, "downgrade", new=observe_downgrade),
+        ):
+            second = self.push(self.base / "gate2")
+
+        self.assertEqual([result.status for result in second], ["rebuilt", "rebuilt"])
+        self.assertTrue(any("b" in packages for packages in building), building)
+        self.assertNotIn("b", downgraded)
+        self.assertEqual([argv for argv in self.invocations() if argv[1] == "clean"], [])
 
     def pruned(self, push) -> list[str]:
         """The unit paths a push removed instead of cleaning, relative to the target."""

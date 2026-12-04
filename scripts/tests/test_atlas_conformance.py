@@ -2095,6 +2095,65 @@ class AtlasConformanceTestCase(unittest.TestCase):
         self.assertEqual(conformance.baseline_raises(previous, current), [])
 
 
+class AdvisoryArtifactRatchetTests(unittest.TestCase):
+    """Per-item guidance must not weaken the two aggregate artifact gates."""
+
+    def test_hard_counts_still_ratchet_in_check_and_generate(self) -> None:
+        before = {"demo": {"items_over_budget": 0, "pm_lines_over_budget": 0,
+                           "oversized_tracked_images": 0}}
+        after = {"demo": dict.fromkeys(before["demo"], 1)}
+        self.assertEqual(conformance.baseline_raises(before, after), [
+            ("demo", "oversized_tracked_images", 0, 1),
+            ("demo", "pm_lines_over_budget", 0, 1),
+        ])
+        self.assertEqual(conformance.ratchet_delta(before, after), ([
+            "demo/pm_lines_over_budget: 0 -> 1",
+            "demo/oversized_tracked_images: 0 -> 1",
+        ], [], []))
+
+    def test_an_advisory_reduction_is_not_a_tightening(self) -> None:
+        self.assertEqual(conformance.ratchet_delta(
+            {"demo": {"items_over_budget": 1}},
+            {"demo": {"items_over_budget": 0}},
+        ), ([], [], []))
+
+    def test_member_check_reports_an_advisory_increase_and_passes(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self._init_member(root)
+            baseline = root / "baseline.json"
+            baseline.write_text('{"demo":{"items_over_budget":0}}', encoding="utf-8")
+            flags = [str(SCRIPT), "check", "--repo", "demo", "--member-path", str(root)]
+            for output_flags in ([], ["--json"]):
+                with self.subTest(output_flags=output_flags):
+                    out = io.StringIO()
+                    with (
+                        patch.object(conformance, "BASELINE", baseline),
+                        patch.object(
+                            conformance, "scan_repo",
+                            side_effect=lambda repo, **_: conformance.artifact_budget.counts(repo),
+                        ),
+                        patch.object(sys, "argv", flags + output_flags),
+                        redirect_stdout(out),
+                    ):
+                        code = conformance.main()
+                    self.assertEqual(code, 0, out.getvalue())
+                    if output_flags:
+                        result = json.loads(out.getvalue())
+                        self.assertEqual(result["results"]["demo"]["items_over_budget"], 1)
+                        self.assertEqual(result["regressions"], [])
+                    else:
+                        self.assertIn("INFO: demo/items_over_budget=1 (report only)", out.getvalue())
+
+    @staticmethod
+    def _init_member(root: Path) -> None:
+        subprocess.run(["git", "init", "-q", str(root)], check=True)
+        _write(root, "backlog.md", "- fixture\n")
+        _write(root, "backlog/item.md", "detail\n" * 16)
+        subprocess.run(["git", "-C", str(root), "add", "backlog.md", "backlog/item.md"],
+                       check=True)
+
+
 class DetectorPrecisionTests(unittest.TestCase):
     """Prose that begins with a keyword is not commented-out code; absence
     is not an existence-only assertion; compound cfg predicates gate test
@@ -2403,6 +2462,37 @@ class DetectorPrecisionTests(unittest.TestCase):
             self.assertIn(kept, production, kept)
             self.assertNotIn(kept, tests, kept)
         self.assertEqual(len(conformance.PRINT_DBG.findall(production)), 1)
+
+
+class ManifestBodyTests(unittest.TestCase):
+    def test_wrapped_and_single_line_imports_have_the_same_body_count(self):
+        imports = [
+            "pub use family::{self, nested::{One as First, Two}, *};",
+            "pub(in crate::scope) use family::{\n self, /* ; */ nested::{\n"
+            " One as First, // ;\n Two,\n }, r#type, *\n};",
+            "use\n    ::family::Type as Alias;",
+            "pub(crate) use ::{family::{self, r#type as Alias, *}, other::Item};",
+        ]
+        for size in (19, 20, 21):
+            implementation = "\n".join(f"fn run_{i}() {{}}" for i in range(size))
+            for item in imports:
+                with self.subTest(item=item, size=size):
+                    self.assertEqual(conformance.manifest_body_lines(item + "\n" + implementation), size)
+
+    def test_comments_and_literals_cannot_start_or_terminate_an_import(self):
+        source = '/* use phantom::{ */\nfn live() {}\nconst R: &str = r#"\nuse fake::{\nToken,\n};\n"#;'
+        self.assertEqual(conformance.manifest_body_lines(source), 6)
+
+    def test_incomplete_import_cannot_consume_a_real_declaration(self):
+        functions = "\n".join(f"fn run_{i}() {{}}" for i in range(20))
+        for opening in ("use family::{", "use family::Item", "use family::{} as"):
+            with self.subTest(opening=opening):
+                source = opening + "\nstruct Hidden {};\n" + functions
+                self.assertGreaterEqual(conformance.manifest_body_lines(source), 21)
+
+    def test_code_on_both_sides_of_a_wrapped_use_keeps_both_lines(self):
+        source = "fn first() {} use family::{\n    Type,\n}; fn second() {}"
+        self.assertEqual(conformance.manifest_body_lines(source), 2)
 
 
 class MaterializedMemberTests(unittest.TestCase):
