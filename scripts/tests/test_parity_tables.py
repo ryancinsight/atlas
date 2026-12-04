@@ -2,11 +2,23 @@
 
 import copy
 import enum
+import hashlib
 import sys
 import unittest
 
 from atlas_parity_schema import ParityError
-from atlas_parity_tables import _value_key, canonical, pack, record_index, unpack
+from atlas_parity_tables import _value_key, canonical, canonical_record_sha256, pack, record_index, unpack
+
+
+class RecordDigestTests(unittest.TestCase):
+    def test_streamed_digest_matches_canonical_json_across_batch_boundaries(self):
+        metadata = {"α": {"z": False, "a": -0.0}, "before": "Δ,", "records": []}
+        rows = [{"text": "μ,[]", "number": index, "data": [False, 1.0, None]} for index in range(513)]
+        for size in (0, 1, 256, 257, len(rows)):
+            with self.subTest(size=size):
+                selected = rows[:size]
+                expected = hashlib.sha256(canonical({**metadata, "records": selected}).encode()).hexdigest()
+                self.assertEqual(canonical_record_sha256(metadata, iter(selected)), expected)
 
 
 class DisplayInt(int):
