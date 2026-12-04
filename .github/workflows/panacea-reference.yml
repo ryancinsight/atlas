@@ -24,6 +24,7 @@ jobs:
   reference:
     name: Verify the Panacea reference and dependency boundary
     runs-on: ubuntu-latest
+    # bound: 25 s (run 47265954719) -> 5 min = 12.000x
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
