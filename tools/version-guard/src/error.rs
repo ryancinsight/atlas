@@ -25,7 +25,7 @@ pub enum Error {
         /// The failure detail.
         message: String,
     },
-    /// A `--commit-msg <path>` argument could not be read.
+    /// A filesystem, subprocess, or standard I/O operation failed.
     Io(io::Error),
     /// The `--format` argument did not name a recognised output format.
     Format {
@@ -48,7 +48,7 @@ impl fmt::Display for Error {
             Self::Manifest { path, message } => {
                 write!(f, "manifest scan failed at `{path}`: {message}")
             }
-            Self::Io(source) => write!(f, "I/O error reading --commit-msg path: {source}"),
+            Self::Io(source) => write!(f, "I/O error: {source}"),
             Self::Format { value } => {
                 write!(
                     f,

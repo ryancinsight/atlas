@@ -2,6 +2,32 @@ use super::*;
 use std::path::PathBuf;
 use std::process::Command;
 
+#[cfg(unix)]
+#[test]
+fn non_unicode_unscanned_path_emits_one_complete_json_error() {
+    use std::ffi::OsStr;
+    use std::os::unix::ffi::OsStrExt;
+
+    let report = CoherenceReport {
+        manifest_count: 1,
+        package_count: 1,
+        requirement_count: 0,
+        findings: Vec::new(),
+        stale: Vec::new(),
+        unscanned: vec![UnreadableDir {
+            path: PathBuf::from(OsStr::from_bytes(b"invalid-\xff")),
+            reason: "permission denied".to_owned(),
+        }],
+        unmeasured: Vec::new(),
+    };
+    let mut output = Vec::new();
+    report
+        .write_to(Format::Json, &mut output)
+        .expect("write one JSON fallback object");
+    assert_eq!(output, br#"{"error":"serialization failed"}"#);
+    assert_eq!(output, report.render(Format::Json).as_bytes());
+}
+
 #[test]
 fn injected_backward_fixture_is_reported() {
     let temp = std::env::temp_dir().join(format!("atlas-version-coherence-{}", std::process::id()));

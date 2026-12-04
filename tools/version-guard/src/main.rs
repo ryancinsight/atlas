@@ -31,7 +31,7 @@
 
 use std::env;
 use std::ffi::OsString;
-use std::io::{Read, Write};
+use std::io::{self, BufWriter, Read, StdoutLock, Write};
 use std::path::PathBuf;
 use std::process::{Command, ExitCode};
 
@@ -116,7 +116,7 @@ fn run(arguments: impl Iterator<Item = OsString>) -> Result<ExitCode, Error> {
             let findings = scan_diff(&diff_text, &commit_msg);
             let intent = classify_intent(&commit_msg);
             let report = Report::new(&findings, intent);
-            print!("{}", report.render(format));
+            write_report(|out| report.write_to(format, out))?;
             if has_defect(&findings, intent) {
                 Ok(ExitCode::from(1))
             } else {
@@ -134,7 +134,7 @@ fn run(arguments: impl Iterator<Item = OsString>) -> Result<ExitCode, Error> {
                 View::Worktree
             };
             let report = scan_atlas(&atlas_root, view)?;
-            print!("{}", report.render(format));
+            write_report(|out| report.write_to(format, out))?;
             if report.has_defect() {
                 Ok(ExitCode::from(1))
             } else {
@@ -158,6 +158,14 @@ fn run(arguments: impl Iterator<Item = OsString>) -> Result<ExitCode, Error> {
             })
         }
     }
+}
+
+fn write_report(
+    write: impl FnOnce(&mut BufWriter<StdoutLock<'_>>) -> io::Result<()>,
+) -> io::Result<()> {
+    let mut out = BufWriter::new(io::stdout().lock());
+    write(&mut out)?;
+    out.flush()
 }
 
 fn requirement_input_error(message: String) -> Error {

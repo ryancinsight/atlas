@@ -10,9 +10,11 @@
 //! findings serialize as a typed object so a future CI consumer can consume
 //! the report programmatically.
 
-use crate::classify::IntentDeclaration;
+use std::io::{self, Write};
+
+use crate::classify::{Direction, IntentDeclaration};
 use crate::scan::{Finding, has_defect};
-use serde::Serialize;
+use serde::{Serialize, Serializer};
 
 /// Output format for the report: human- or machine-readable JSON.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -46,6 +48,22 @@ struct FindingView<'a> {
     message: &'a str,
 }
 
+struct FindingsView<'a>(&'a [Finding]);
+
+impl Serialize for FindingsView<'_> {
+    fn serialize<S: Serializer>(&self, serializer: S) -> Result<S::Ok, S::Error> {
+        serializer.collect_seq(self.0.iter().map(|finding| FindingView {
+            path: &finding.path,
+            line_no: finding.line_no,
+            direction: direction_str(finding.direction),
+            intent: intent_str(finding.intent),
+            message: &finding.message,
+        }))
+    }
+}
+
+const JSON_ERROR: &str = r#"{"error": "serialization failed"}"#;
+
 /// A rendered-ready report.
 #[derive(Debug)]
 pub struct Report<'a> {
@@ -63,60 +81,53 @@ impl<'a> Report<'a> {
     /// Render the report in the given format.
     #[must_use]
     pub fn render(&self, format: Format) -> String {
+        render_to_string(|out| self.write_to(format, out), JSON_ERROR)
+    }
+
+    /// Write the report in the given format without building an output string.
+    ///
+    /// The caller manages buffering and flushing the writer.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if writing the report fails.
+    pub fn write_to<W: Write>(&self, format: Format, out: W) -> io::Result<()> {
         match format {
-            Format::Human => self.render_human(),
-            Format::Json => self.render_json(),
+            Format::Human => self.write_human(out),
+            Format::Json => self.write_json(out),
         }
     }
 
-    fn render_human(&self) -> String {
-        let mut out = String::new();
+    fn write_human(&self, mut out: impl Write) -> io::Result<()> {
         if self.findings.is_empty() {
-            out.push_str("version-guard: no version-bearing lines touched\n");
+            out.write_all(b"version-guard: no version-bearing lines touched\n")?;
         } else {
-            for f in self.findings {
-                out.push_str(&f.message);
-                out.push('\n');
+            for finding in self.findings {
+                out.write_all(finding.message.as_bytes())?;
+                out.write_all(b"\n")?;
             }
         }
         if has_defect(self.findings, self.intent) {
-            out.push_str("version-guard: DEFECT\n");
+            out.write_all(b"version-guard: DEFECT\n")
         } else {
-            out.push_str("version-guard: clean\n");
+            out.write_all(b"version-guard: clean\n")
         }
-        out
     }
 
-    fn render_json(&self) -> String {
-        // Declared before the statements that use it: items are in scope for
-        // the whole block regardless of position, so placing this mid-body
-        // only misleads the reader about when it takes effect.
+    fn write_json(&self, out: impl Write) -> io::Result<()> {
         #[derive(Serialize)]
         struct ReportView<'a> {
             defect_count: usize,
-            findings: Vec<FindingView<'a>>,
+            findings: FindingsView<'a>,
         }
 
-        let views: Vec<FindingView<'_>> = self
-            .findings
-            .iter()
-            .map(|f| FindingView {
-                path: &f.path,
-                line_no: f.line_no,
-                direction: direction_str(f.direction),
-                intent: intent_str(f.intent),
-                message: &f.message,
-            })
-            .collect();
         let finding_defects = self
             .findings
             .iter()
             .filter(|finding| {
-                matches!(
-                    finding.direction,
-                    crate::classify::Direction::Backward | crate::classify::Direction::Forward
-                ) && (finding.direction == crate::classify::Direction::Backward
-                    || self.intent == IntentDeclaration::Undeclared)
+                finding.direction == Direction::Backward
+                    || (finding.direction == Direction::Forward
+                        && self.intent == IntentDeclaration::Undeclared)
             })
             .count();
         let defect_count = if has_defect(self.findings, self.intent) {
@@ -126,11 +137,21 @@ impl<'a> Report<'a> {
         };
         let view = ReportView {
             defect_count,
-            findings: views,
+            findings: FindingsView(self.findings),
         };
-        serde_json::to_string(&view)
-            .unwrap_or_else(|_| String::from("{\"error\": \"serialization failed\"}"))
+        serde_json::to_writer(out, &view).map_err(Into::into)
     }
+}
+
+pub(crate) fn render_to_string(
+    write: impl FnOnce(&mut Vec<u8>) -> io::Result<()>,
+    fallback: &str,
+) -> String {
+    let mut out = Vec::new();
+    write(&mut out)
+        .ok()
+        .and_then(|()| String::from_utf8(out).ok())
+        .unwrap_or_else(|| fallback.to_owned())
 }
 
 /// Render the report in the given format. Library entry point for callers
@@ -140,8 +161,7 @@ pub fn render(findings: &[Finding], intent: IntentDeclaration, format: Format) -
     Report::new(findings, intent).render(format)
 }
 
-fn direction_str(direction: crate::classify::Direction) -> &'static str {
-    use crate::classify::Direction;
+fn direction_str(direction: Direction) -> &'static str {
     match direction {
         Direction::Identical => "identical",
         Direction::Forward => "forward",
@@ -149,8 +169,7 @@ fn direction_str(direction: crate::classify::Direction) -> &'static str {
     }
 }
 
-fn intent_str(intent: crate::classify::IntentDeclaration) -> &'static str {
-    use crate::classify::IntentDeclaration;
+fn intent_str(intent: IntentDeclaration) -> &'static str {
     match intent {
         IntentDeclaration::Declared => "declared",
         IntentDeclaration::Undeclared => "undeclared",
@@ -227,6 +246,36 @@ mod tests {
         let parsed: serde_json::Value = serde_json::from_str(&r).expect("valid JSON");
         assert_eq!(parsed["defect_count"], 1);
         assert!(parsed["findings"].as_array().is_some_and(Vec::is_empty));
+    }
+
+    #[test]
+    fn streaming_reports_preserve_output_and_propagate_write_errors() {
+        struct ClosedWriter;
+        impl Write for ClosedWriter {
+            fn write(&mut self, _: &[u8]) -> io::Result<usize> {
+                Err(io::Error::from(io::ErrorKind::BrokenPipe))
+            }
+
+            fn flush(&mut self) -> io::Result<()> {
+                Ok(())
+            }
+        }
+
+        let findings = [
+            sample_finding(Direction::Backward, IntentDeclaration::Undeclared),
+            sample_finding(Direction::Identical, IntentDeclaration::Undeclared),
+        ];
+        let report = Report::new(&findings, IntentDeclaration::Undeclared);
+        for format in [Format::Human, Format::Json] {
+            let mut output = Vec::new();
+            report.write_to(format, &mut output).expect("report output");
+            assert_eq!(output, report.render(format).as_bytes());
+
+            let error = report
+                .write_to(format, ClosedWriter)
+                .expect_err("writer error");
+            assert_eq!(error.kind(), io::ErrorKind::BrokenPipe);
+        }
     }
 
     #[test]
