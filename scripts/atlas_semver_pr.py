@@ -13,6 +13,9 @@ Limits: on this path cargo-semver-checks reads no `metadata.cargo-semver-checks`
 (`OverrideStack::new()` in 0.51.0), and a lock-only change can register as an API change
 because each side resolves its own lock (a hypothesis, not witnessed).
 
+Strict mode requires both locks and library targets. It checks all features and
+selects the allowed release class from the two committed manifest versions.
+
 Exit status: 0 no update required, 100 an update is required, 101 a comparison failed.
 """
 
@@ -26,7 +29,7 @@ from pathlib import Path
 from typing import NamedTuple
 
 import process_tree
-from atlas_semver_locked import export, invoke as run, text
+from atlas_semver_locked import export, invoke as run, permission, text
 
 # The rustdoc flags and heuristic feature filter cargo-semver-checks 0.51.0 applies itself.
 RUSTDOCFLAGS = ("-Z unstable-options --document-private-items --document-hidden-items "
@@ -84,14 +87,19 @@ def library_name(package: dict) -> str | None:
 
 
 def locked_rustdoc(manifest: Path, package: dict, library: str, target_dir: Path,
-                   env: dict[str, str], toolchain: str) -> Path:
+                   env: dict[str, str], toolchain: str, *, strict: bool = False) -> Path:
     """Build one side's rustdoc JSON from its committed lock when it has one."""
     locked = (Path(package["workspace_root"]) / "Cargo.lock").is_file()
+    if strict and not locked:
+        raise RuntimeError("strict comparison requires a committed Cargo.lock")
     command = ["cargo", "doc", "--manifest-path", str(manifest), "--package", package["name"],
                "--lib", "--no-deps", "--target-dir", str(target_dir)]
     command += ["--locked"] if locked else []
-    features = heuristic_features(package["features"])
-    command += ["--features", ",".join(features)] if features else []
+    if strict:
+        command.append("--all-features")
+    else:
+        features = heuristic_features(package["features"])
+        command += ["--features", ",".join(features)] if features else []
     flags = f"{env.get('RUSTDOCFLAGS', '')} {RUSTDOCFLAGS}".strip()
     # RUSTC/RUSTDOC overrides would defeat the pinned toolchain.
     pinned = {k: v for k, v in env.items() if k not in ("RUSTC", "RUSTDOC")}
@@ -107,25 +115,35 @@ def locked_rustdoc(manifest: Path, package: dict, library: str, target_dir: Path
 
 
 def compare_package(name: str, manifests: tuple[Path, Path], packages: tuple[dict, dict],
-                    scratch: Path, env: dict[str, str], toolchain: str) -> Outcome:
+                    scratch: Path, env: dict[str, str], toolchain: str,
+                    *, strict: bool = False) -> Outcome:
     """Compare one crate (base, head), reporting skipped, failed, or a verdict."""
+    missing = "failed" if strict else "skipped"
     if name not in packages[0] or name not in packages[1]:
-        return Outcome(name, "skipped", "absent from the base or head, so nothing to compare")
+        return Outcome(name, missing, "absent from the base or head, so nothing to compare")
     libraries = [library_name(p[name]) for p in packages]
     if None in libraries:
-        return Outcome(name, "skipped", "no library target on one side")
+        return Outcome(name, missing, "no library target on one side")
+    release_flags = []
+    if strict:
+        try:
+            allowed = permission(packages[0][name]["version"], packages[1][name]["version"])
+        except ValueError as error:
+            return Outcome(name, "failed", str(error))
+        release_flags = ["--release-type", allowed]
     documents = []
     for side, manifest, side_packages, library in zip(("base", "head"), manifests, packages,
                                                       libraries):
         try:
             documents.append(locked_rustdoc(manifest, side_packages[name], library,
-                                            scratch / side, env, toolchain))
+                                            scratch / side, env, toolchain, strict=strict))
         except (RuntimeError, *PROCESS_FAILURES) as error:
             return Outcome(name, "failed", f"{side} rustdoc unavailable: {error}")
     try:
         result = run(["cargo", "semver-checks", "--manifest-path", str(manifests[1]),
                       "--package", name, "--baseline-rustdoc", str(documents[0]),
-                      "--current-rustdoc", str(documents[1])], manifests[1].parent, env)
+                      "--current-rustdoc", str(documents[1]), *release_flags],
+                     manifests[1].parent, env)
     except PROCESS_FAILURES as error:
         return Outcome(name, "failed", f"cargo-semver-checks did not finish: {error}")
     print(f"--- {name}: exit {result.returncode}{chr(10)}{tail(result, 40)}", flush=True)
@@ -166,7 +184,8 @@ def compare_all(args: argparse.Namespace, env: dict[str, str]) -> list[Outcome]:
         manifests = (scratch / "base" / relative, repo / relative)
         packages = tuple(workspace_packages(m, env) for m in manifests)
         return [compare_package(name, manifests, packages, scratch / "target", env,
-                                args.rustdoc_toolchain) for name in args.packages]
+                                args.rustdoc_toolchain, strict=args.strict)
+                for name in args.packages]
 
 
 def main(argv: list[str] | None = None) -> int:
@@ -177,6 +196,8 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--manifest-path", default="Cargo.toml")
     parser.add_argument("--package", required=True)
     parser.add_argument("--rustdoc-toolchain", required=True)
+    parser.add_argument("--strict", action="store_true",
+                        help="require both locks and libraries, check all features, and enforce manifest SemVer")
     parser.add_argument("--summary", type=Path)
     args = parser.parse_args(argv)
     args.packages = [n.strip() for n in args.package.split(",") if n.strip()]

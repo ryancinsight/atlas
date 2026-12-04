@@ -248,6 +248,18 @@ fn fails_closed_on_within_replication_universe_mismatch() {
     let result = fixture.audit().unwrap();
 
     assert_eq!(result.first.universe_mismatches.len(), 2);
+    assert_eq!(
+        result.first.universe_mismatches[0].benchmark,
+        PathBuf::from("group/base-only")
+    );
+    assert_eq!(
+        result.first.universe_mismatches[1].benchmark,
+        PathBuf::from("group/candidate-only")
+    );
+    assert_eq!(
+        result.first.required_confidence_level.to_bits(),
+        0.975_f64.to_bits()
+    );
     assert!(result.has_failures());
 }
 
@@ -327,6 +339,25 @@ fn computes_bonferroni_confidence_from_baseline_count() {
 }
 
 #[test]
+fn discovers_root_level_and_nested_relative_benchmark_names() {
+    let fixture = Fixture::new();
+    let (forward, reverse) = regression_estimates(0.975);
+    for replication in [Replication::First, Replication::Second] {
+        fixture.comparison(replication, "nested/μέτρο", &forward, &reverse);
+        fixture.comparison(replication, "", &forward, &reverse);
+    }
+
+    let audit = fixture.audit().unwrap();
+    assert!(audit.replication_universe_mismatches.is_empty());
+    assert_eq!(audit.regressions.len(), 2);
+    assert_eq!(audit.regressions[0].benchmark, PathBuf::new());
+    assert_eq!(
+        audit.regressions[1].benchmark,
+        PathBuf::from("nested/μέτρο")
+    );
+}
+
+#[test]
 fn criterion_confidence_round_trips_without_false_rejection() {
     let fixture = Fixture::new();
     let confidence = 1.0_f64 - 0.05 / 45.0;
@@ -395,5 +426,11 @@ fn rejects_malformed_change_estimate_in_second_replication() {
 
     let error = fixture.audit().unwrap_err();
 
-    assert!(matches!(error, CheckError::Json { .. }));
+    let root = fixture.criterion_root(Replication::Second, MeasurementOrder::BaselineFirst);
+    let expected = root.join("group/malformed/change/estimates.json");
+    assert!(matches!(error, CheckError::Json { path, .. } if path == expected));
+    assert!(matches!(
+        required_confidence_level(&root, "atlas-base"),
+        Err(CheckError::Json { path, .. }) if path == expected
+    ));
 }

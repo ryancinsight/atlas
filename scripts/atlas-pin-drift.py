@@ -25,9 +25,9 @@ Default resolution uses the network: `git ls-remote --symref <url> HEAD` reads
 the member's published default branch and its tip. The alternative -- a local
 clone's `origin/HEAD` -- is itself cached state that goes stale exactly when
 this check matters most, so trusting it would let the guard agree with a drift
-it exists to find. The cost is one remote round trip per member, which is why
-the CI job runs on a schedule and on gitlink changes rather than on every pull
-request.
+it exists to find. The scan fetches only if the advertised commit is missing
+locally and measures that exact commit even if the branch moves during fetch.
+CI runs the network check on a schedule and on gitlink changes.
 
 An unreachable remote, or a pin whose object the member clone does not carry,
 is reported as `unavailable` and exits 2. That is neither a pass nor drift: the
@@ -47,14 +47,14 @@ import argparse
 import json
 import re
 import sys
+from collections.abc import Callable
 from concurrent.futures import ThreadPoolExecutor
-from dataclasses import dataclass
+from dataclasses import asdict, dataclass
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from atlas_git_process import (  # noqa: E402
     GitProcessError,
-    clean_process_env,
     execute as execute_git,
 )
 from atlas_stack import ROOT  # noqa: E402
@@ -80,14 +80,12 @@ SCRATCH_REF_PREFIX = "refs/scratch/"
 SCRATCH_HEAD_REF = f"{SCRATCH_REF_PREFIX}atlas-pin-drift-head"
 
 
-def fetch_refspec(branch: str) -> str:
-    """The refspec `distance` passes to `git fetch` for `branch`.
-
-    Force-updates `SCRATCH_HEAD_REF` only -- never a `refs/remotes/*`
-    destination -- so this tool's fetch can never overwrite a caller's
-    remote-tracking ref, however `-C`/git-dir resolution lands.
-    """
-    return f"+{branch}:{SCRATCH_HEAD_REF}"
+def fetch_refspec(branch: str, destination: str = SCRATCH_HEAD_REF) -> str:
+    """Build a branch fetch refspec confined to the caller's scratch ref."""
+    source = branch if branch.startswith("refs/heads/") else f"refs/heads/{branch}"
+    if not destination.startswith(SCRATCH_REF_PREFIX):
+        raise ValueError("Atlas fetch destination must be a scratch ref")
+    return f"+{source}:{destination}"
 
 
 # Every refspec this tool ever passes to `git fetch`, in the form a caller
@@ -109,13 +107,13 @@ DEFAULT_TIMEOUT_SECONDS = 120
 DEFAULT_JOBS = 8
 
 
-@dataclass(frozen=True)
+@dataclass(frozen=True, slots=True)
 class Reading:
     """What one member's pin measured against its published default branch."""
 
     member: str
-    url: str
-    gitlink: str
+    url: str | None
+    gitlink: str | None
     branch: str | None = None
     tip: str | None = None
     behind: int | None = None
@@ -129,10 +127,10 @@ def _text(result) -> str:
 
 
 def _git(repo: Path, *args: str, timeout: int):
-    return execute_git(repo, args, env=clean_process_env(), timeout=timeout)
+    return execute_git(repo, ("--no-replace-objects", *args), timeout=timeout)
 
 
-def member_urls(repo: Path, rev: str, timeout: int) -> dict[str, str]:
+def member_urls(repo: Path, rev: str, timeout: int) -> dict[str, str | None]:
     """Registered member name -> remote URL, read from `.gitmodules` at `rev`.
 
     Applies `atlas_stack`'s universe rule -- a `repos/<name>` path registered in
@@ -143,6 +141,7 @@ def member_urls(repo: Path, rev: str, timeout: int) -> dict[str, str]:
     result = _git(
         repo,
         "config",
+        "--null",
         "--blob",
         f"{rev}:.gitmodules",
         "--get-regexp",
@@ -156,18 +155,20 @@ def member_urls(repo: Path, rev: str, timeout: int) -> dict[str, str]:
         )
     paths: dict[str, str] = {}
     urls: dict[str, str] = {}
-    for line in _text(result).splitlines():
-        key, _, value = line.partition(" ")
+    for record in result.stdout.decode("utf-8").split("\0"):
+        key, _, value = record.partition("\n")
         section, _, field = key.rpartition(".")
         if field == "path":
-            paths[section] = value.strip()
+            paths[section] = value
         elif field == "url":
             urls[section] = value.strip()
-    resolved: dict[str, str] = {}
+    resolved = {}
     for section, path in paths.items():
         prefix, _, name = path.rpartition("/")
-        if prefix == "repos" and name and section in urls:
-            resolved[name] = urls[section]
+        if prefix == "repos" and name and name not in {".", ".."}:
+            if name in resolved:
+                raise GitProcessError(f"duplicate registration for repos/{name}")
+            resolved[name] = urls.get(section) or None
     return resolved
 
 
@@ -196,7 +197,7 @@ def published_default(repo: Path, url: str, timeout: int) -> tuple[str, str]:
     Raises `GitProcessError` when the remote cannot be reached, so the caller
     records the member as unmeasured instead of clean.
     """
-    result = _git(repo, "ls-remote", "--symref", url, "HEAD", timeout=timeout)
+    result = _git(repo, "ls-remote", "--symref", "--", url, "HEAD", timeout=timeout)
     if result.returncode != 0:
         raise GitProcessError(
             f"ls-remote failed: "
@@ -218,34 +219,52 @@ def published_default(repo: Path, url: str, timeout: int) -> tuple[str, str]:
     raise GitProcessError("remote published no HEAD tip")
 
 
-def distance(
-    clone: Path, url: str, branch: str, gitlink: str, timeout: int
-) -> tuple[int, int, str]:
-    """Commits the pin is (behind, ahead of) the published default tip.
+def tip_identity(clone: Path, tip: str, timeout: int) -> tuple[bool, str] | None:
+    result = _git(clone, "rev-parse", "--is-shallow-repository", "--verify", "--quiet",
+                  f"{tip}^{{tree}}", timeout=timeout)
+    if result.returncode == 1:
+        return None
+    fields = _text(result).splitlines()
+    if (result.returncode != 0 or len(fields) != 2 or fields[0] not in {"true", "false"}
+            or OBJECT_ID.fullmatch(fields[1]) is None):
+        raise GitProcessError(f"unreadable git tree or shallow status for advertised tip {tip}")
+    return fields[0] == "true", fields[1]
 
-    Force-fetches the branch into `SCRATCH_HEAD_REF` -- a private
-    `refs/scratch/` ref, never a remote-tracking one -- and no working tree
-    of the member clone is touched. A bare `git fetch <url> <branch>` (what
-    this used to do) opportunistically updates the matching
-    `refs/remotes/*` ref whenever `<url>` equals a configured remote's URL;
-    routing the destination through `fetch_refspec` instead means this
-    tool's fetch can never land in a `refs/remotes/` ref, the caller's
-    included (ATLAS-ORIGIN-REF-CLOBBER-2026-09-21).
-    """
+
+def fetch_default_branch(
+    repo: Path, url: str, branch: str, timeout: int, *, destination: str = SCRATCH_HEAD_REF,
+) -> None:
+    """Load branch objects into the caller's scratch ref for an exact-tip check."""
     fetched = _git(
-        clone, "fetch", "--no-tags", "--quiet", url, fetch_refspec(branch), timeout=timeout
+        repo, "fetch", "--no-tags", "--no-write-fetch-head", "--refmap=", "--quiet",
+        "--", url, fetch_refspec(branch, destination), timeout=timeout,
     )
     if fetched.returncode != 0:
-        raise GitProcessError(
-            f"fetch failed: "
-            f"{fetched.stderr.decode('utf-8', errors='replace').strip() or 'no output'}"
-        )
+        detail = fetched.stderr.decode("utf-8", errors="replace").strip() or "no output"
+        raise GitProcessError(f"fetch failed for {repo} branch {branch}: {detail}")
+
+
+def distance(
+    clone: Path, url: str, branch: str, gitlink: str, tip: str, timeout: int
+) -> tuple[int, int, str]:
+    """Measure against the advertised commit and fetch only when its tree is absent."""
+    identity = tip_identity(clone, tip, timeout)
+    if identity is None:
+        fetch_default_branch(clone, url, branch, timeout)
+        identity = tip_identity(clone, tip, timeout)
+        if identity is None:
+            raise GitProcessError(f"advertised default {branch} at {tip} is unavailable after fetch")
+    shallow, tip_tree = identity
+    if gitlink == tip:
+        return 0, 0, tip_tree
+    if shallow:
+        raise GitProcessError("cannot count an exact default-branch distance with shallow history")
     counted = _git(
         clone,
         "rev-list",
         "--left-right",
         "--count",
-        f"{gitlink}...{SCRATCH_HEAD_REF}",
+        f"{gitlink}...{tip}",
         timeout=timeout,
     )
     if counted.returncode != 0:
@@ -257,19 +276,13 @@ def distance(
     if len(fields) != 2 or not all(field.isdigit() for field in fields):
         raise GitProcessError(f"unreadable rev-list output: {_text(counted)!r}")
     ahead, behind = (int(field) for field in fields)
-    tree = _git(clone, "rev-parse", f"{SCRATCH_HEAD_REF}^{{tree}}", timeout=timeout)
-    if tree.returncode != 0:
-        raise GitProcessError(
-            "cannot resolve the default tip tree: "
-            f"{tree.stderr.decode('utf-8', errors='replace').strip() or 'no output'}"
-        )
-    tip_tree = _text(tree).strip()
-    if re.fullmatch(r"[0-9a-f]{40}", tip_tree) is None:
-        raise GitProcessError(f"unreadable default tip tree: {tip_tree!r}")
     return behind, ahead, tip_tree
 
 
-def measure(repo: Path, member: str, url: str, gitlink: str, timeout: int) -> Reading:
+def measure(repo: Path, member: str, url: str | None, gitlink: str | None, timeout: int) -> Reading:
+    if gitlink is None or url is None:
+        missing = "committed gitlink" if gitlink is None else "registered URL"
+        return Reading(member, url, gitlink, unavailable=f"no {missing} for repos/{member}")
     try:
         branch, tip = published_default(repo, url, timeout)
     except GitProcessError as exc:
@@ -281,7 +294,7 @@ def measure(repo: Path, member: str, url: str, gitlink: str, timeout: int) -> Re
             unavailable=f"no member clone at repos/{member}",
         )
     try:
-        behind, ahead, tip_tree = distance(clone, url, branch, gitlink, timeout)
+        behind, ahead, tip_tree = distance(clone, url, branch, gitlink, tip, timeout)
     except GitProcessError as exc:
         return Reading(member, url, gitlink, branch, tip, unavailable=str(exc))
     return Reading(member, url, gitlink, branch, tip, behind, ahead, tip_tree)
@@ -310,68 +323,77 @@ def load_waivers(path: Path) -> tuple[dict[str, dict], list[str]]:
         bounded = any(field in entry for field in BOUNDED_WAIVER_FIELDS)
         if bounded:
             gitlink = entry.get("gitlink")
+            tip_tree = entry.get("tip_tree")
             max_commits = entry.get("max_commits")
             if (
                 not isinstance(gitlink, str)
-                or re.fullmatch(r"[0-9a-f]{40}", gitlink) is None
-                or re.fullmatch(r"[0-9a-f]{40}", entry.get("tip_tree", "")) is None
+                or OBJECT_ID.fullmatch(gitlink) is None
+                or not isinstance(tip_tree, str)
+                or OBJECT_ID.fullmatch(tip_tree) is None
                 or not isinstance(max_commits, int)
                 or isinstance(max_commits, bool)
                 or max_commits < 0
             ):
                 problems.append(
-                    f"{path}: bounded waiver needs lowercase 40-hex `gitlink` and "
+                    f"{path}: bounded waiver needs lowercase Git IDs for `gitlink` and `tip_tree` and "
                     "non-negative integer `max_commits`: "
                     f"{entry!r}"
                 )
                 continue
-        waivers[entry["member"]] = entry
+        member = entry["member"]
+        if member in waivers:
+            problems.append(f"{path}: duplicate waiver for {member}")
+        else:
+            waivers[member] = entry
     return waivers, problems
 
 
-def report(readings: list[Reading], waivers: dict[str, dict], max_behind: int) -> tuple[int, int, int]:
+def report(
+    readings: list[Reading], waivers: dict[str, dict], max_behind: int,
+    emit: Callable[[str], None] = print,
+) -> tuple[int, int, int]:
     """Print one verdict per member; return (failures, waived, unavailable)."""
     failures = waived = unavailable = 0
     for reading in sorted(readings, key=lambda item: item.member):
         if reading.unavailable is not None:
             unavailable += 1
-            print(f"UNAVAILABLE: {reading.member} -- {reading.unavailable}")
-            print("        Not measured, so not clean. Re-run with the remote reachable.")
+            emit(f"UNAVAILABLE: {reading.member} -- {reading.unavailable}")
+            emit("        Not measured, so not clean. Resolve the reported input and retry.")
             continue
         where = f"{reading.branch} @ {reading.tip[:10]}"
         if reading.ahead:
             failures += 1
-            print(f"OFF-DEFAULT: {reading.member} -- pin {reading.gitlink[:10]} is not on {where}")
-            print(
+            emit(f"OFF-DEFAULT: {reading.member} -- pin {reading.gitlink[:10]} is not on {where}")
+            emit(
                 f"        {reading.ahead} commit(s) of the pin are absent from the default "
                 f"branch, which trails it by {reading.behind}."
             )
-            print(
+            emit(
                 "        Atlas records a commit the member does not publish. Land it on the "
                 "default branch or re-pin; a waiver does not cover this."
             )
             continue
         if reading.behind <= max_behind:
-            print(f"ok: {reading.member} -- {reading.behind} behind {where}")
+            emit(f"ok: {reading.member} -- {reading.behind} behind {where}")
             continue
         entry = waivers.get(reading.member)
         if entry is None:
             failures += 1
-            print(
+            emit(
                 f"PIN DRIFT: {reading.member} -- {reading.behind} commit(s) behind {where} "
                 f"(pin {reading.gitlink[:10]}, allowed {max_behind})"
             )
-            print(
+            emit(
                 f"        Advance the gitlink: git -C repos/{reading.member} fetch origin "
                 f"{reading.branch} && git add repos/{reading.member}"
             )
-            print("        Holding it deliberately? Record the reason and re-open trigger.")
+            emit("        Holding it deliberately? Record the reason and re-open trigger.")
             continue
         expected_gitlink = entry.get("gitlink")
         bounded_max = entry.get("max_commits")
         if expected_gitlink is not None and reading.gitlink != expected_gitlink:
             failures += 1
-            print(
+            emit(
                 f"WAIVER MISMATCH: {reading.member} -- pin {reading.gitlink[:10]} "
                 f"does not match the bounded waiver gitlink {expected_gitlink[:10]}"
             )
@@ -379,7 +401,7 @@ def report(readings: list[Reading], waivers: dict[str, dict], max_behind: int) -
         expected_tree = entry.get("tip_tree")
         if expected_tree is not None and reading.tip_tree != expected_tree:
             failures += 1
-            print(
+            emit(
                 f"WAIVER MISMATCH: {reading.member} -- default tip tree "
                 f"{reading.tip_tree[:10]} does not match bounded waiver tree "
                 f"{expected_tree[:10]}"
@@ -387,18 +409,18 @@ def report(readings: list[Reading], waivers: dict[str, dict], max_behind: int) -
             continue
         if bounded_max is not None and reading.behind > bounded_max:
             failures += 1
-            print(
+            emit(
                 f"WAIVER EXPIRED: {reading.member} -- {reading.behind} commit(s) "
                 f"behind exceeds bounded waiver limit {bounded_max}"
             )
             continue
         waived += 1
-        print(
+        emit(
             f"waived: {reading.member} -- {reading.behind} behind {where} "
             f"(pin {reading.gitlink[:10]})"
         )
-        print(f"        {entry['reason']}")
-        print(f"        re-open: {entry['reopen']}")
+        emit(f"        {entry['reason']}")
+        emit(f"        re-open: {entry['reopen']}")
     return failures, waived, unavailable
 
 
@@ -417,6 +439,7 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
         "--member", action="append", default=None, help="restrict the scan to this member (repeatable)"
     )
     parser.add_argument("--timeout", type=int, default=DEFAULT_TIMEOUT_SECONDS)
+    parser.add_argument("--json", action="store_true", help="emit the exact measured revisions and verdict")
     parser.add_argument(
         "--jobs",
         type=int,
@@ -428,47 +451,72 @@ def parse_args(argv: list[str] | None) -> argparse.Namespace:
 
 def main(argv: list[str] | None = None) -> int:
     args = parse_args(argv)
+    diagnostics: list[str] = []
+    emit = diagnostics.append if args.json else print
+    readings: list[Reading] = []
+    atlas_revision = None
+    failures = waived = unavailable = 0
+    problems: list[str] = []
     try:
         repo = Path(args.repo).resolve()
+        if args.jobs < 1 or args.timeout < 1 or args.max_behind < 0:
+            raise ValueError("--jobs and --timeout must be positive and --max-behind non-negative")
+        resolved = _git(repo, "rev-parse", "--verify", "--end-of-options",
+                        f"{args.rev}^{{commit}}", timeout=args.timeout)
+        if resolved.returncode != 0:
+            raise GitProcessError(f"cannot resolve Atlas revision {args.rev}")
+        atlas_revision = _text(resolved).strip()
+        urls = member_urls(repo, atlas_revision, args.timeout)
+        gitlinks = recorded_gitlinks(repo, atlas_revision, args.timeout)
+        if not urls:
+            raise GitProcessError(f"no registered Atlas members at {atlas_revision}")
+        selected = set(args.member or urls)
+        if unknown := selected - urls.keys():
+            raise ValueError(f"unknown registered members: {', '.join(sorted(unknown))}")
         waivers, problems = load_waivers(Path(args.waivers))
         for problem in problems:
-            print(f"WAIVER PROBLEM: {problem}")
-        urls = member_urls(repo, args.rev, args.timeout)
-        gitlinks = recorded_gitlinks(repo, args.rev, args.timeout)
-        selected = sorted(set(urls) & set(gitlinks))
-        if args.member:
-            selected = [name for name in selected if name in set(args.member)]
-        if args.jobs < 1:
-            raise ValueError("--jobs must be at least 1")
+            emit(f"WAIVER PROBLEM: {problem}")
 
         def read_member(name: str) -> Reading:
-            return measure(repo, name, urls[name], gitlinks[name], args.timeout)
+            return measure(repo, name, urls[name], gitlinks.get(name), args.timeout)
 
-        workers = min(args.jobs, len(selected)) or 1
-        with ThreadPoolExecutor(max_workers=workers) as executor:
-            readings = list(executor.map(read_member, selected))
+        with ThreadPoolExecutor(max_workers=min(args.jobs, len(selected))) as executor:
+            readings = list(executor.map(read_member, sorted(selected)))
+        failures, waived, unavailable = report(readings, waivers, args.max_behind, emit)
+        for member in sorted(waivers.keys() - selected):
+            emit(f"note: waiver for {member} explains nothing in this scan")
+        suffix = f", {waived} waived" if waived else ""
+        if problems or failures:
+            emit(
+                f"\natlas-pin-drift: FAIL - {failures} member(s) drifted or off-default"
+                f"{suffix}, {len(problems)} malformed waiver(s)"
+            )
+            status = 1
+        elif unavailable:
+            emit(
+                f"\natlas-pin-drift: UNAVAILABLE - {unavailable} of {len(readings)} member(s) "
+                f"could not be measured{suffix}; this is not a pass"
+            )
+            status = 2
+        else:
+            emit(f"atlas-pin-drift: OK - {len(readings) - waived} member(s) within {args.max_behind}{suffix}")
+            status = 0
     except (GitProcessError, OSError, UnicodeError, ValueError) as exc:
-        print(f"atlas-pin-drift: ERROR - {exc}")
-        return 2
-    failures, waived, unavailable = report(readings, waivers, args.max_behind)
-    for member in sorted(set(waivers) - {reading.member for reading in readings}):
-        print(f"note: waiver for {member} explains nothing in this scan")
-    suffix = f", {waived} waived" if waived else ""
-    if problems or failures:
-        print(
-            f"\natlas-pin-drift: FAIL - {failures} member(s) drifted or off-default"
-            f"{suffix}, {len(problems)} malformed waiver(s)"
-        )
-        return 1
-    if unavailable:
-        print(
-            f"\natlas-pin-drift: UNAVAILABLE - {unavailable} of {len(readings)} member(s) "
-            f"could not be measured{suffix}; this is not a pass"
-        )
-        return 2
-    within = len(readings) - waived
-    print(f"atlas-pin-drift: OK - {within} member(s) within {args.max_behind}{suffix}")
-    return 0
+        emit(f"atlas-pin-drift: ERROR - {exc}")
+        status = 2
+    if args.json:
+        print(json.dumps({
+            "atlas_revision": atlas_revision,
+            "status": status,
+            "max_behind": args.max_behind,
+            "failures": failures,
+            "waived": waived,
+            "unavailable": unavailable,
+            "malformed_waivers": len(problems),
+            "readings": [asdict(reading) for reading in readings],
+            "diagnostics": diagnostics,
+        }, indent=2))
+    return status
 
 
 if __name__ == "__main__":

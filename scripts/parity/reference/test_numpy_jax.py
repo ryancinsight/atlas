@@ -55,6 +55,15 @@ class DocumentationDeclarationTests(unittest.TestCase):
         self.assertEqual(records[0]["symbol"], "numpy.ma.MaskedArray.data")
         self.assertEqual(gaps, [])
 
+    def test_automodule_index_keeps_request_order_and_file_precedence(self):
+        paths = ["jax/a/__init__.py", "jax/b/__init__.py", "jax/a.py", "not/requested.py"]
+        entries = [{"path": path} for path in paths]
+        result = INVENTORY.automodule_sources(iter(["jax.b", "jax.a", "jax.a", "jax.absent"]), entries)
+        self.assertEqual(list(result.items()), [
+            ("jax/b/__init__.py", ("jax.b", entries[1])),
+            ("jax/a.py", ("jax.a", entries[2])),
+        ])
+
     def test_release_arrfuncs_callbacks_and_struct_members_keep_their_identities(self):
         fixture = Path(__file__).with_name("fixtures") / "numpy-native-declarators.rst"
         records, gaps = INVENTORY.parse_document(fixture.read_text(), str(fixture), "numpy")

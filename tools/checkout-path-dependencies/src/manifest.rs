@@ -32,14 +32,12 @@ pub(super) fn discover(
         source,
     })?;
 
-    let mut declared_paths = Vec::new();
-    collect_dependency_paths(&document, &mut declared_paths);
     let mut providers = BTreeMap::<String, BTreeSet<PathBuf>>::new();
 
-    for declared in declared_paths {
+    visit_dependency_paths(&document, &mut |declared| {
         let dependency = normalize(&repository.join(declared));
         if dependency.starts_with(repository) {
-            continue;
+            return Ok(());
         }
         let relative = dependency.strip_prefix(&destination).map_err(|_| {
             CheckoutError::ExternalPathOutsideDestination {
@@ -56,7 +54,8 @@ pub(super) fn discover(
             .entry(provider.to_owned())
             .or_default()
             .insert(dependency);
-    }
+        Ok(())
+    })?;
 
     Ok(ProviderRequirements {
         destination,
@@ -94,42 +93,48 @@ fn canonical_directory(path: &Path) -> Result<PathBuf, CheckoutError> {
     }
 }
 
-fn collect_dependency_paths<'a>(value: &'a Value, paths: &mut Vec<&'a str>) {
-    let Value::Table(table) = value else {
-        return;
+fn visit_dependency_paths(
+    value: &Value,
+    visit: &mut impl FnMut(&str) -> Result<(), CheckoutError>,
+) -> Result<(), CheckoutError> {
+    let Some(table) = value.as_table() else {
+        return Ok(());
     };
 
     for (key, child) in table {
         match key.as_str() {
             "dependencies" | "dev-dependencies" | "build-dependencies" | "replace" => {
-                collect_section_paths(child, paths);
+                visit_section_paths(child, visit)?;
             }
-            "patch" => collect_patch_paths(child, paths),
-            _ => collect_dependency_paths(child, paths),
+            "patch" => {
+                if let Some(sources) = child.as_table() {
+                    for dependencies in sources.values() {
+                        visit_section_paths(dependencies, visit)?;
+                    }
+                }
+            }
+            _ => visit_dependency_paths(child, visit)?,
         }
     }
+    Ok(())
 }
 
-fn collect_patch_paths<'a>(value: &'a Value, paths: &mut Vec<&'a str>) {
-    let Some(sources) = value.as_table() else {
-        return;
-    };
-    for dependencies in sources.values() {
-        collect_section_paths(dependencies, paths);
-    }
-}
-
-fn collect_section_paths<'a>(value: &'a Value, paths: &mut Vec<&'a str>) {
+fn visit_section_paths(
+    value: &Value,
+    visit: &mut impl FnMut(&str) -> Result<(), CheckoutError>,
+) -> Result<(), CheckoutError> {
     let Some(dependencies) = value.as_table() else {
-        return;
+        return Ok(());
     };
-    paths.extend(
-        dependencies
-            .values()
-            .filter_map(Value::as_table)
-            .filter_map(|specification| specification.get("path"))
-            .filter_map(Value::as_str),
-    );
+    for path in dependencies
+        .values()
+        .filter_map(Value::as_table)
+        .filter_map(|specification| specification.get("path"))
+        .filter_map(Value::as_str)
+    {
+        visit(path)?;
+    }
+    Ok(())
 }
 
 fn normalize(path: &Path) -> PathBuf {

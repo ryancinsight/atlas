@@ -107,7 +107,7 @@ fn run(arguments: impl Iterator<Item = OsString>) -> Result<ExitCode, Error> {
         )?,
     };
 
-    let report = Report::from(&coherence);
+    let report = Report::from(coherence);
     print!("{}", report.render(format));
     if report.defects > 0 {
         Ok(ExitCode::from(1))
@@ -149,115 +149,74 @@ struct Parsed {
     fetch: bool,
 }
 
-fn parse_arguments(arguments: impl Iterator<Item = OsString>) -> Result<Parsed, Error> {
-    let mut atlas_root: Option<PathBuf> = None;
-    let mut member_root: Option<PathBuf> = None;
-    let mut revision: Option<String> = None;
-    let mut format: Format = Format::Human;
-    let mut target_repo: Option<String> = None;
-    let mut fetch: bool = false;
-    let mut subcommand: Option<&'static str> = None;
+fn parse_arguments(mut arguments: impl Iterator<Item = OsString>) -> Result<Parsed, Error> {
+    let mut parsed = Parsed {
+        atlas_root: None,
+        member_root: None,
+        revision: None,
+        format: Format::Human,
+        target_repo: None,
+        fetch: false,
+    };
+    let mut seen_audit = false;
 
-    let args: Vec<OsString> = arguments.collect();
-    let mut idx = 0;
-    while idx < args.len() {
-        let raw = &args[idx];
-        let text = raw.to_string_lossy().into_owned();
-        match text.as_str() {
+    while let Some(raw) = arguments.next() {
+        let text = raw.to_string_lossy();
+        match text.as_ref() {
             "--help" | "-h" => {
                 print!("{USAGE}");
                 std::process::exit(0);
             }
             "--atlas-root" => {
-                idx += 1;
-                let v = args.get(idx).ok_or_else(|| Error::GitExit {
-                    context: "argv",
-                    code: 0,
-                    stderr: "--atlas-root requires a path argument".to_string(),
-                })?;
-                atlas_root = Some(PathBuf::from(v));
+                let value = next_value(&mut arguments, "--atlas-root requires a path argument")?;
+                parsed.atlas_root = Some(PathBuf::from(value));
             }
             "--member-root" => {
-                idx += 1;
-                let v = args.get(idx).ok_or_else(|| Error::GitExit {
-                    context: "argv",
-                    code: 0,
-                    stderr: "--member-root requires a path argument".to_string(),
-                })?;
-                member_root = Some(PathBuf::from(v));
+                let value = next_value(&mut arguments, "--member-root requires a path argument")?;
+                parsed.member_root = Some(PathBuf::from(value));
             }
             "--revision" => {
-                idx += 1;
-                let v = args.get(idx).ok_or_else(|| Error::GitExit {
-                    context: "argv",
-                    code: 0,
-                    stderr: "--revision requires a commit argument".to_string(),
-                })?;
-                revision = Some(v.to_string_lossy().into_owned());
+                let value = next_value(&mut arguments, "--revision requires a commit argument")?;
+                parsed.revision = Some(value.to_string_lossy().into_owned());
             }
             "--format" => {
-                idx += 1;
-                let v = args
-                    .get(idx)
-                    .ok_or_else(|| Error::GitExit {
-                        context: "argv",
-                        code: 0,
-                        stderr: "--format requires a value".to_string(),
-                    })?
-                    .to_string_lossy()
-                    .into_owned();
-                format = Format::from_str_value(&v).map_err(|e| Error::GitExit {
-                    context: "argv",
-                    code: 0,
-                    stderr: e,
-                })?;
+                let value = next_value(&mut arguments, "--format requires a value")?;
+                parsed.format =
+                    Format::from_str_value(&value.to_string_lossy()).map_err(argument_error)?;
             }
             "--target-repo" => {
-                idx += 1;
-                let v = args
-                    .get(idx)
-                    .ok_or_else(|| Error::GitExit {
-                        context: "argv",
-                        code: 0,
-                        stderr: "--target-repo requires a value".to_string(),
-                    })?
-                    .to_string_lossy()
-                    .into_owned();
-                target_repo = Some(v);
+                let value = next_value(&mut arguments, "--target-repo requires a value")?;
+                parsed.target_repo = Some(value.to_string_lossy().into_owned());
             }
-            "--fetch" => {
-                fetch = true;
-            }
-            "audit" if subcommand.is_none() => {
-                subcommand = Some("audit");
-            }
+            "--fetch" => parsed.fetch = true,
+            "audit" if !seen_audit => seen_audit = true,
+            "" => {}
             other => {
-                if other.is_empty() {
-                    idx += 1;
-                    continue;
-                }
-                return Err(Error::GitExit {
-                    context: "argv",
-                    code: 0,
-                    stderr: format!("unknown argument or subcommand `{other}`"),
-                });
+                return Err(argument_error(format!(
+                    "unknown argument or subcommand `{other}`"
+                )));
             }
         }
-        idx += 1;
     }
 
-    if subcommand.is_none() {
-        // The default action when no subcommand is supplied is `audit`,
-        // matching the most ergonomic on-host usage pattern.
+    Ok(parsed)
+}
+
+fn next_value(
+    arguments: &mut impl Iterator<Item = OsString>,
+    message: &str,
+) -> Result<OsString, Error> {
+    arguments
+        .next()
+        .ok_or_else(|| argument_error(message.to_owned()))
+}
+
+fn argument_error(stderr: String) -> Error {
+    Error::GitExit {
+        context: "argv",
+        code: 0,
+        stderr,
     }
-    Ok(Parsed {
-        atlas_root,
-        member_root,
-        revision,
-        format,
-        target_repo,
-        fetch,
-    })
 }
 
 #[cfg(test)]

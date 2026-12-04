@@ -2095,6 +2095,65 @@ class AtlasConformanceTestCase(unittest.TestCase):
         self.assertEqual(conformance.baseline_raises(previous, current), [])
 
 
+class AdvisoryArtifactRatchetTests(unittest.TestCase):
+    """Per-item guidance must not weaken the two aggregate artifact gates."""
+
+    def test_hard_counts_still_ratchet_in_check_and_generate(self) -> None:
+        before = {"demo": {"items_over_budget": 0, "pm_lines_over_budget": 0,
+                           "oversized_tracked_images": 0}}
+        after = {"demo": dict.fromkeys(before["demo"], 1)}
+        self.assertEqual(conformance.baseline_raises(before, after), [
+            ("demo", "oversized_tracked_images", 0, 1),
+            ("demo", "pm_lines_over_budget", 0, 1),
+        ])
+        self.assertEqual(conformance.ratchet_delta(before, after), ([
+            "demo/pm_lines_over_budget: 0 -> 1",
+            "demo/oversized_tracked_images: 0 -> 1",
+        ], [], []))
+
+    def test_an_advisory_reduction_is_not_a_tightening(self) -> None:
+        self.assertEqual(conformance.ratchet_delta(
+            {"demo": {"items_over_budget": 1}},
+            {"demo": {"items_over_budget": 0}},
+        ), ([], [], []))
+
+    def test_member_check_reports_an_advisory_increase_and_passes(self) -> None:
+        with tempfile.TemporaryDirectory() as temp:
+            root = Path(temp)
+            self._init_member(root)
+            baseline = root / "baseline.json"
+            baseline.write_text('{"demo":{"items_over_budget":0}}', encoding="utf-8")
+            flags = [str(SCRIPT), "check", "--repo", "demo", "--member-path", str(root)]
+            for output_flags in ([], ["--json"]):
+                with self.subTest(output_flags=output_flags):
+                    out = io.StringIO()
+                    with (
+                        patch.object(conformance, "BASELINE", baseline),
+                        patch.object(
+                            conformance, "scan_repo",
+                            side_effect=lambda repo, **_: conformance.artifact_budget.counts(repo),
+                        ),
+                        patch.object(sys, "argv", flags + output_flags),
+                        redirect_stdout(out),
+                    ):
+                        code = conformance.main()
+                    self.assertEqual(code, 0, out.getvalue())
+                    if output_flags:
+                        result = json.loads(out.getvalue())
+                        self.assertEqual(result["results"]["demo"]["items_over_budget"], 1)
+                        self.assertEqual(result["regressions"], [])
+                    else:
+                        self.assertIn("INFO: demo/items_over_budget=1 (report only)", out.getvalue())
+
+    @staticmethod
+    def _init_member(root: Path) -> None:
+        subprocess.run(["git", "init", "-q", str(root)], check=True)
+        _write(root, "backlog.md", "- fixture\n")
+        _write(root, "backlog/item.md", "detail\n" * 16)
+        subprocess.run(["git", "-C", str(root), "add", "backlog.md", "backlog/item.md"],
+                       check=True)
+
+
 class DetectorPrecisionTests(unittest.TestCase):
     """Prose that begins with a keyword is not commented-out code; absence
     is not an existence-only assertion; compound cfg predicates gate test

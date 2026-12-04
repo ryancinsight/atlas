@@ -78,6 +78,19 @@ merge authority grants no version, tag, or publication authority. PRs inform on 
 - Publishing several packages in one `cargo publish` needs cargo 1.90 or later. Every member pins a toolchain above that floor, and a caller's `rust-toolchain` input must stay there.
 - Python wheels still publish from release events. Moving them to the same trigger is a separate decision.
 
+### Manually uploaded cohorts
+
+A repository using local Cargo for an explicitly selected new batch can call
+`crates-validate-pending.yml` before upload instead of arming the same cohort
+for the automatic publisher. The validator reuses the existing compiling
+planner, requires every named version in its pending result, and runs the
+locked-registry SemVer gate. It has no registry credential, write permission,
+upload, or tag job. A partial or already published batch is not a green
+pre-upload receipt; verify its registry source receipts and reconcile it
+separately. The validation run does not grant release authority, select a
+source to publish, or relax checks on the final revision. Existing automatic
+callers keep the same workflow.
+
 ## Verification
 
 - `scripts/tests/test_crates_pending.py` runs the action against fake registry and cargo doubles, and against a patched `urlopen` for the HTTP layer. It covers:

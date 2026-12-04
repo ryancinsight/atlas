@@ -4,7 +4,6 @@ from __future__ import annotations
 
 import argparse
 from collections import Counter
-import hashlib
 import json
 import subprocess
 import sys
@@ -14,7 +13,7 @@ from atlas_parity_decisions import validate_decisions
 from atlas_parity_closure import validate_closure
 from atlas_parity_evidence import (PROMOTED, review, states, validate_evidence,
                                    validate_mappings, validate_source_definition)
-from atlas_parity_references import references
+from atlas_parity_references import reference_inventory, references
 from atlas_parity_scope import validate_scope
 from atlas_parity_workflows import validate_workflows
 from atlas_parity_core import validate_core_tensor
@@ -25,7 +24,7 @@ from atlas_parity_public_evidence import prepare_public_evidence, validate_publi
 from atlas_parity_tf_conversion import prepare_tf_conversion, validate_tf_conversion
 from atlas_parity_repository import (ATLAS_GATES, RUST_GATES, critical_feature_devices,
                                      validate_repository_evidence)
-from atlas_parity_schema import (ParityError, api_identity, dag, digest, fields, finite_number, https,
+from atlas_parity_schema import (ParityError, api_identity, dag, digest, fields, file_sha256, finite_number, https,
                                  local_path, need, nonempty, read_json, revision, source_entry_at, unique)
 
 FRAMEWORKS = {"numpy", "jax", "pytorch", "tensorflow"}
@@ -63,8 +62,10 @@ def program_structure(program: dict, capabilities: dict, repositories: dict, pac
             row["status"][stage] != value for stage, value in PROMOTED.items()),
             f"{identity}: family labels cannot assert API qualification; use per-API mappings")
     dag(capabilities, "prerequisites", "capability")
-    dag(packages, "dependencies", "work package")
-    suppliers = {}
+    package_order = dag(packages, "dependencies", "work package")
+    capability_bits = {name: 1 << offset for offset, name in enumerate(capabilities)}
+    available_capabilities = {}
+    supplied = 0
     for identity, row in packages.items():
         fields(row, {"owner": str, "capabilities": list, "estimate": dict,
                      "acceptance": str, "readiness": str, "state": str}, identity)
@@ -76,32 +77,42 @@ def program_structure(program: dict, capabilities: dict, repositories: dict, pac
         need(finite_number(low) and finite_number(high) and 0 <= low <= high,
              f"{identity}: invalid estimate range")
         need(estimate.get("confidence") in {"low", "medium", "high"}, f"{identity}: no confidence")
+        own = 0
         for capability in row["capabilities"]:
             need(capability in capabilities, f"{identity}: unknown capability {capability}")
-            suppliers.setdefault(capability, set()).add(identity)
-    need(set(suppliers) == set(capabilities), "capability has no implementation work package")
+            own |= capability_bits[capability]
+        available_capabilities[identity] = own
+        supplied |= own
+    need(supplied.bit_count() == len(capabilities), "capability has no implementation work package")
 
-    def ancestors(identity: str) -> set[str]:
-        result = {identity}
+    # One union per dependency edge. Shared prerequisites are measured once
+    # even when many work packages reach them through different paths.
+    for identity in package_order:
+        available = available_capabilities[identity]
         for dependency in packages[identity]["dependencies"]:
-            result.update(ancestors(dependency))
-        return result
+            available |= available_capabilities[dependency]
+        available_capabilities[identity] = available
 
     for identity, row in packages.items():
-        available = ancestors(identity)
+        available = available_capabilities[identity]
         for capability in row["capabilities"]:
             for prerequisite in capabilities[capability]["prerequisites"]:
-                need(bool(suppliers[prerequisite] & available),
+                need(bool(capability_bits[prerequisite] & available),
                      f"{identity}: capability prerequisite {prerequisite} scheduled later")
 
 
-def load(root: Path = DEFAULT) -> dict:
+def _read_program(root: Path) -> dict:
     program = read_json(local_path(root, "program.json"))
     fields(program, {"schema_version": int, "program_version": str, "atlas_base_revision": str,
                      "definition_complete": bool, "reference_snapshots": list, "files": dict,
                      "open_decisions": list, "definition_gaps": list,
                      "implementation_blockers": list}, "program")
     need(program["schema_version"] == 1, "unsupported parity schema version")
+    return program
+
+
+def load(root: Path = DEFAULT) -> dict:
+    program = _read_program(root)
     objects = {}
     for key in ("capabilities", "repositories", "work_packages", "mappings", "evidence", "repository_evidence", "decisions"):
         value = read_json(local_path(root, program["files"].get(key)))
@@ -135,7 +146,7 @@ def load(root: Path = DEFAULT) -> dict:
         contract = row["source_contract"]
         fields(contract, {"path": str, "sha256": str, "entry": list}, row["id"])
         source = local_path(root, contract["path"])
-        need(hashlib.sha256(source.read_bytes()).hexdigest() == contract["sha256"],
+        need(file_sha256(source) == contract["sha256"],
              f"{row['id']}: semantic source-contract hash drift")
         document = read_json(source)
         current = source_entry_at(document, contract["entry"], f"{row['id']}: semantic contract")
@@ -298,13 +309,25 @@ def committed_inputs(paths: list[Path], repository: Path, candidate: str) -> lis
 
 def main() -> int:
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("mode", choices=("check", "report", "qualify"))
+    parser.add_argument("mode", choices=("check", "report", "qualify", "reference-inventory"))
     parser.add_argument("--root", type=Path, default=DEFAULT)
     parser.add_argument("--gate", choices=("definition", "release"), default="definition")
     parser.add_argument("--review-evidence", type=Path,
                         help="External post-commit exact-revision review/repository evidence JSON")
+    parser.add_argument("--require-complete", action="store_true",
+                        help="Fail reference-inventory when a frozen public surface is incomplete")
     args = parser.parse_args()
+    if args.require_complete and args.mode != "reference-inventory":
+        parser.error("--require-complete requires reference-inventory")
     try:
+        if args.mode == "reference-inventory":
+            program = _read_program(args.root)
+            inventory = reference_inventory(args.root, program["reference_snapshots"])
+            complete = all(row["public_surface_complete"] for row in inventory)
+            print(json.dumps({"schema_version": 1, "program_version": program["program_version"],
+                              "reference_declarations": sum(row["records"] for row in inventory),
+                              "public_surface_complete": complete, "inventories": inventory}, indent=2))
+            return int(args.require_complete and not complete)
         bundle = load(args.root)
         if args.mode == "qualify":
             candidate = subprocess.check_output(["git", "-C", str(args.root), "rev-parse", "HEAD"],
