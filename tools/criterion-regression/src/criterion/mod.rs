@@ -5,6 +5,7 @@ mod discovery;
 mod error;
 mod estimate;
 mod model;
+mod ordered;
 mod replicated;
 
 pub use counterbalanced::required_confidence_level;

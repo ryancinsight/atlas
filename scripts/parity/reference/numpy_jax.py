@@ -17,6 +17,7 @@ import json
 from pathlib import Path
 import re
 import urllib.request
+from collections.abc import Iterable
 
 
 ROOT = Path(__file__).resolve().parents[3]
@@ -47,6 +48,7 @@ REFERENCES = {
     },
 }
 DIRECTIVE = re.compile(r"^(\s*)\.\.\s+([\w:]+)::\s*(.*)$")
+AUTOMODULE = re.compile(r"^\s*\.\.\s+automodule::\s*([\w.]+)", re.M)
 IDENTIFIER = re.compile(r"^[A-Za-z_][\w]*(?:\.[A-Za-z_][\w]*)*$")
 AUTO = {
     "automodule": "module", "autoclass": "class",
@@ -214,6 +216,23 @@ def parse_document(text: str, path: str, framework: str, initial_module: str = "
     return declarations, gaps
 
 
+def automodule_sources(modules: Iterable[str], tree: list[dict]) -> dict[str, tuple[str, dict]]:
+    """Index the requested module paths with one pass over the release tree."""
+    candidates = {}
+    for module in dict.fromkeys(modules):
+        base = module.replace(".", "/")
+        candidates[module] = (base + ".py", base + "/__init__.py")
+    requested = {path for paths in candidates.values() for path in paths}
+    matches = {item["path"]: item for item in tree if item["path"] in requested}
+    sources = {}
+    for module, paths in candidates.items():
+        for path in paths:
+            if path in matches:
+                sources[path] = (module, matches[path])
+                break
+    return sources
+
+
 def extract(framework: str, cache: Path, refresh: bool, output: Path) -> dict:
     config = REFERENCES[framework]
     cache = cache / framework
@@ -237,26 +256,23 @@ def extract(framework: str, cache: Path, refresh: bool, output: Path) -> dict:
             target.write_bytes(fetch(url))
         # Git blob SHA independently binds downloaded bytes to the release tree.
         data = target.read_bytes()
-        actual = hashlib.sha1(b"blob " + str(len(data)).encode() + b"\0" + data).hexdigest()
+        blob = hashlib.sha1(f"blob {len(data)}\0".encode("ascii"))
+        blob.update(data)
+        actual = blob.hexdigest()
         if actual != entry["sha"]:
             raise ValueError(f"{framework}: source blob mismatch: {entry['path']}")
 
     with ThreadPoolExecutor(max_workers=6) as pool:
-        list(pool.map(download, documents))
+        for _ in pool.map(download, documents):
+            pass
     # Autodoc inserts a module's docstring into the reference page. Read those
     # exact module docstrings without importing code or resolving its members.
-    module_paths = {}
-    for entry in documents:
-        text = (cache / entry["path"]).read_text()
-        for module in re.findall(r"^\s*\.\.\s+automodule::\s*([\w.]+)", text, re.M):
-            base = module.replace(".", "/")
-            for candidate in (base + ".py", base + "/__init__.py"):
-                found = next((item for item in tree["tree"] if item["path"] == candidate), None)
-                if found:
-                    module_paths[candidate] = (module, found)
-                    break
+    modules = (module for entry in documents
+               for module in AUTOMODULE.findall((cache / entry["path"]).read_text(encoding="utf-8")))
+    module_paths = automodule_sources(modules, tree["tree"])
     with ThreadPoolExecutor(max_workers=6) as pool:
-        list(pool.map(download, [item[1] for item in module_paths.values()]))
+        for _ in pool.map(download, (item[1] for item in module_paths.values())):
+            pass
     sources, skipped, gaps, grouped = [], [], [], {}
     scans = [(entry, "", 0) for entry in documents]
     scans.extend((entry, module, 0) for module, entry in module_paths.values())

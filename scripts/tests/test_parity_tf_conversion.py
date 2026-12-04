@@ -103,11 +103,27 @@ class TFConversionTests(unittest.TestCase):
     def test004_real_but_unrelated_span_cannot_prove_a_clause(self):
         self.mutate('source-proof.json',lambda d:d['clauses'][6].update(witness_refs=['keras:keras/src/backend/tensorflow/core.py:140-162']))
 
-    def test005_typed_source_reference_case_and_clause_selectors(self):
-        for name,collection,key in [('joins.json','records','source_entry'),('joins.json','records','reference_entry'),('joins.json','cases','source_entry'),('source-proof.json','clauses','source_entry')]:
-            for bad in [False,0.0,-1,999999]:
-                with self.subTest(name=name,collection=collection,bad=bad):
-                    self.mutate(name,lambda d,c=collection,k=key,b=bad:d[c][0][k].__setitem__(1,b),'source selector|TF conversion')
+    def assert_selector_values_rejected(self, name, collection, key):
+        with self.copied() as root:
+            for bad in (False, 0.0, -1, 999999):
+                with self.subTest(name=name, collection=collection, key=key, bad=bad):
+                    self.assert_mutation_rejected(
+                        root, name,
+                        lambda d: d[collection][0][key].__setitem__(1, bad),
+                        'source selector|TF conversion',
+                    )
+
+    def test005_record_source_selectors(self):
+        self.assert_selector_values_rejected('joins.json', 'records', 'source_entry')
+
+    def test005_record_reference_selectors(self):
+        self.assert_selector_values_rejected('joins.json', 'records', 'reference_entry')
+
+    def test005_case_source_selectors(self):
+        self.assert_selector_values_rejected('joins.json', 'cases', 'source_entry')
+
+    def test005_clause_source_selectors(self):
+        self.assert_selector_values_rejected('source-proof.json', 'clauses', 'source_entry')
 
     def test005_full_mapping_owner_revision_and_signature_drift_reject(self):
         def owner(d):
@@ -131,22 +147,39 @@ class TFConversionTests(unittest.TestCase):
             with self.assertRaisesRegex(ParityError,'owner/prerequisite'):
                 validate_tf_conversion(prepared,b['program'],caps,b['repositories'],b['packages'],b['references'],b['mappings'],b['assigned'])
 
-    def test006_credit_identity_error_shape_plan_and_gap_guards(self):
-        mutations=[('index.json',lambda d:d['status'].update(framework_execution_credit=True)),
-            ('index.json',lambda d:d['counts'].update(runtime_cases_executed=False)),
-            ('index.json',lambda d:d.update(introduced_in_program='2026-10-26.11')),
-            ('cases.json',lambda d:d['records'][0]['expected'].update(same_object=1)),
-            ('cases.json',lambda d:by(d['records'],'TF-CVT-02-HARD-TENSOR-MISMATCH')['expected'].update(error='OverflowError')),
-            ('cases.json',lambda d:by(d['records'],'TF-CVT-11-NOTIMPLEMENTED-SKIP')['expected'].update(first_call_dtype_sequence=['int64',None])),
-            ('cases.json',lambda d:by(d['records'],'TF-CVT-15-SHAPE-CLASSES')['expected'].update(results=[])),
-            ('cases.json',lambda d:d['records'][0].update(status='passed',framework_execution=True)),
-            ('joins.json',lambda d:d['records'][0].update(workspace_kernel_implementation_owner='hephaestus')),
-            ('plan.json',lambda d:d.update(state='execution_ready',actual_implementation_owner='coeus')),
-            ('plan.json',lambda d:d['effort']['first_primal_cpu_implementation'].update(depends_on=[],low=0,high=0)),
-            ('captured/remaining-gaps.json',lambda d:d.update(records=[],whole_api_complete=True))]
+    def assert_guard_mutations_rejected(self, mutations):
         with self.copied() as root:
-            for name,fn in mutations:
-                with self.subTest(name=name,fn=fn):self.assert_mutation_rejected(root,name,fn)
+            for name, change in mutations:
+                with self.subTest(name=name, change=change):
+                    self.assert_mutation_rejected(root, name, change)
+
+    def test006_credit_identity_and_index_guards(self):
+        self.assert_guard_mutations_rejected([
+            ('index.json', lambda d: d['status'].update(framework_execution_credit=True)),
+            ('index.json', lambda d: d['counts'].update(runtime_cases_executed=False)),
+            ('index.json', lambda d: d.update(introduced_in_program='2026-10-26.11')),
+        ])
+
+    def test006_case_identity_and_error_guards(self):
+        self.assert_guard_mutations_rejected([
+            ('cases.json', lambda d: d['records'][0]['expected'].update(same_object=1)),
+            ('cases.json', lambda d: by(d['records'], 'TF-CVT-02-HARD-TENSOR-MISMATCH')['expected'].update(error='OverflowError')),
+            ('cases.json', lambda d: by(d['records'], 'TF-CVT-11-NOTIMPLEMENTED-SKIP')['expected'].update(first_call_dtype_sequence=['int64', None])),
+        ])
+
+    def test006_case_shape_and_join_guards(self):
+        self.assert_guard_mutations_rejected([
+            ('cases.json', lambda d: by(d['records'], 'TF-CVT-15-SHAPE-CLASSES')['expected'].update(results=[])),
+            ('cases.json', lambda d: d['records'][0].update(status='passed', framework_execution=True)),
+            ('joins.json', lambda d: d['records'][0].update(workspace_kernel_implementation_owner='hephaestus')),
+        ])
+
+    def test006_plan_and_gap_guards(self):
+        self.assert_guard_mutations_rejected([
+            ('plan.json', lambda d: d.update(state='execution_ready', actual_implementation_owner='coeus')),
+            ('plan.json', lambda d: d['effort']['first_primal_cpu_implementation'].update(depends_on=[], low=0, high=0)),
+            ('captured/remaining-gaps.json', lambda d: d.update(records=[], whole_api_complete=True)),
+        ])
 
     def numeric_edit(self,root,key,left,expected):
         p=root/PREFIX/'cases.json';d=read_json(p);row=by(d['records'],key)

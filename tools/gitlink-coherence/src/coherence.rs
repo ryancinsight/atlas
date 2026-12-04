@@ -12,7 +12,7 @@
 //! `ATLAS-GITLINK-COHERENCE-DEFECT-1`.
 
 use std::path::Path;
-use std::process::Command;
+use std::process::{Command, Output};
 
 use serde::Serialize;
 
@@ -21,7 +21,11 @@ use crate::gitmodules::{GitmodulesTable, Submodule};
 
 mod tree;
 
-fn git_command(git_dir: &Path) -> Command {
+fn git_output<'a>(
+    git_dir: &Path,
+    args: impl IntoIterator<Item = &'a str>,
+    context: &'static str,
+) -> Result<Output, Error> {
     let mut command = Command::new("git");
     command.arg("--git-dir");
     // On Windows Git requires forward slashes to resolve relative paths in
@@ -31,6 +35,9 @@ fn git_command(git_dir: &Path) -> Command {
     #[cfg(not(windows))]
     command.arg(git_dir);
     command
+        .args(args)
+        .output()
+        .map_err(|source| Error::git_invocation(context, "", source))
 }
 
 /// The classification assigned to a single submodule probe.
@@ -219,24 +226,7 @@ fn audit_member(
     // form, so the member-git-dir resolution here handles both shapes.
     let member_git_dir = member_root.join(&submodule.path).join(".git");
 
-    let Some(pin) = pin else {
-        // Registered but never linked: resolve what upstream state exists
-        // for the diagnostic without fetching (a network abort here would
-        // reintroduce the whole-run fragility this early return removes).
-        let origin_main = resolve_ref(&member_git_dir, "refs/remotes/origin/HEAD")
-            .or_else(|| resolve_ref(&member_git_dir, "origin/main"));
-        return Ok(RepoProbe {
-            submodule: submodule.clone(),
-            pin: String::new(),
-            origin_main,
-            class: DefectClass::Unlinked,
-            note: "registered in `.gitmodules` but no gitlink recorded yet \
-                   (promotion mid-flight; add the submodule to clear)"
-                .to_string(),
-        });
-    };
-
-    if fetch {
+    if fetch && pin.is_some() {
         // Refresh the member's default branch from origin. Does not touch
         // the member's working tree or `HEAD` — only the cached remote ref.
         // Network-bound: caller opt-in via `--fetch`. The fetch may
@@ -252,7 +242,7 @@ fn audit_member(
         // problem (integrity: error-handling restraint).
         let fetch_result = run_git(
             &member_git_dir,
-            &["fetch", "origin", "--prune", "HEAD"],
+            ["fetch", "origin", "--prune", "HEAD"],
             "fetch",
         );
         match fetch_result {
@@ -266,11 +256,22 @@ fn audit_member(
             Err(err) => return Err(err),
         }
     }
-    // Resolve the member's upstream default ref: prefer the remote's own
-    // HEAD (members may publish `master`, `main`, or something else); fall
-    // back to `origin/main` when `origin/HEAD` is absent.
-    let origin_main = resolve_ref(&member_git_dir, "refs/remotes/origin/HEAD")
-        .or_else(|| resolve_ref(&member_git_dir, "origin/main"));
+    let origin_main = resolve_origin(&member_git_dir);
+    let Some(pin) = pin else {
+        // Registered but never linked: resolve what upstream state exists
+        // for the diagnostic without fetching (a network abort here would
+        // reintroduce the whole-run fragility this early return removes).
+        return Ok(RepoProbe {
+            submodule: submodule.clone(),
+            pin: String::new(),
+            origin_main,
+            class: DefectClass::Unlinked,
+            note: "registered in `.gitmodules` but no gitlink recorded yet \
+                   (promotion mid-flight; add the submodule to clear)"
+                .to_string(),
+        });
+    };
+
     let class: DefectClass;
     let note: String;
 
@@ -361,35 +362,60 @@ pub fn audit(
 
 // === Internal plumbing ======================================================
 
-fn resolve_ref(member_git_dir: &Path, refname: &str) -> Option<String> {
-    let output = git_command(member_git_dir)
-        .arg("rev-parse")
-        .arg(refname)
-        .output()
-        .ok()?;
-    if !output.status.success() {
-        return None;
+/// Read both remote-tracking refs in one Git query, preferring the remote's
+/// default branch when its symbolic HEAD is present.
+fn resolve_origin(member_git_dir: &Path) -> Option<String> {
+    const HEAD: &str = "refs/remotes/origin/HEAD";
+    const MAIN: &str = "refs/remotes/origin/main";
+    let output = run_git(
+        member_git_dir,
+        [
+            "for-each-ref",
+            "--format=%(refname) %(objectname)",
+            HEAD,
+            MAIN,
+        ],
+        "for-each-ref",
+    )
+    .ok()?;
+    let mut main = None;
+    for (name, oid) in output.lines().filter_map(|line| line.split_once(' ')) {
+        match name {
+            HEAD => return Some(oid.to_owned()),
+            MAIN => main = Some(oid),
+            _ => {}
+        }
     }
-    let sha = String::from_utf8_lossy(&output.stdout).trim().to_string();
-    if sha.is_empty() || sha == refname {
-        // `rev-parse` echoes back the refname on failure (when the ref does
-        // not exist) on some older gits; also `sha` may contain `origin/main`
-        // literally which is not a valid SHA.
-        return None;
-    }
-    if sha.len() >= 7 && sha.chars().all(|c| c.is_ascii_hexdigit()) {
-        Some(sha)
-    } else {
-        None
-    }
+    main.map(str::to_owned)
 }
 
 /// Classifies a pin that the member has but that is not ancestral to its
 /// published default branch, by locating it across local and remote refs.
 fn classify_off_main(member_git_dir: &Path, pin: &str) -> Result<(DefectClass, String), Error> {
-    let local_branches = branches_containing(member_git_dir, pin, false)?;
-    let remote_branches = branches_containing(member_git_dir, pin, true)?;
-    let on_local_main = local_branches.iter().any(|b| b == "main");
+    let output = run_git(
+        member_git_dir,
+        [
+            "for-each-ref",
+            "--format=%(refname)",
+            "--contains",
+            pin,
+            "refs/heads/",
+            "refs/remotes/",
+        ],
+        "for-each-ref",
+    )?;
+    let mut local_branches = Vec::new();
+    let mut remote_branches = Vec::new();
+    for name in output.lines().map(str::trim) {
+        if let Some(local) = name.strip_prefix("refs/heads/") {
+            local_branches.push(local);
+        } else if let Some(remote) = name.strip_prefix("refs/remotes/")
+            && remote != "HEAD"
+        {
+            remote_branches.push(remote);
+        }
+    }
+    let on_local_main = local_branches.contains(&"main");
     Ok(
         match (local_branches.is_empty(), remote_branches.is_empty()) {
             (false, true) => (
@@ -431,23 +457,13 @@ fn classify_off_main(member_git_dir: &Path, pin: &str) -> Result<(DefectClass, S
 }
 
 /// Whether `pin` names a commit object present in the member's object
-/// database. `cat-file -e` exits 0 when the object exists, 1 when it does
+/// database. `cat-file -t` exits 0 when the object exists, 1 when it does
 /// not, and 128 when the name cannot be parsed at all; the last two are both
 /// "not a commit the member has", which is the question being asked.
 fn is_commit_object(member_git_dir: &Path, pin: &str) -> Result<bool, Error> {
-    let spec = format!("{pin}^{{commit}}");
-    let output = git_command(member_git_dir)
-        .arg("cat-file")
-        .arg("-e")
-        .arg(&spec)
-        .output()
-        .map_err(|source| Error::GitInvocation {
-            context: "cat-file",
-            stderr: String::new(),
-            source,
-        })?;
+    let output = git_output(member_git_dir, ["cat-file", "-t", pin], "cat-file")?;
     match output.status.code() {
-        Some(0) => Ok(true),
+        Some(0) => Ok(output.stdout.trim_ascii_end() == b"commit"),
         Some(1 | 128) => Ok(false),
         Some(code) => Err(Error::GitExit {
             context: "cat-file",
@@ -463,17 +479,11 @@ fn is_commit_object(member_git_dir: &Path, pin: &str) -> Result<bool, Error> {
 }
 
 fn is_ancestor(member_git_dir: &Path, maybe_anc: &str, maybe_desc: &str) -> Result<bool, Error> {
-    let output = git_command(member_git_dir)
-        .arg("merge-base")
-        .arg("--is-ancestor")
-        .arg(maybe_anc)
-        .arg(maybe_desc)
-        .output()
-        .map_err(|source| Error::GitInvocation {
-            context: "merge-base",
-            stderr: String::new(),
-            source,
-        })?;
+    let output = git_output(
+        member_git_dir,
+        ["merge-base", "--is-ancestor", maybe_anc, maybe_desc],
+        "merge-base",
+    )?;
     match output.status.code() {
         Some(0) => Ok(true),
         Some(1) => Ok(false),
@@ -493,54 +503,12 @@ fn is_ancestor(member_git_dir: &Path, maybe_anc: &str, maybe_desc: &str) -> Resu
     }
 }
 
-/// Lists branch names (local or remote-tracking) that contain `pin`.
-///
-/// Returns `Vec<String>` of branch names WITHOUT the `remotes/origin/` prefix
-/// (we want exactly the branch names — `main`, `feature/foo`, etc., for
-/// readability). For `remote=true`, consults `refs/remotes/` only. For
-/// `remote=false`, consults `refs/heads/` only.
-fn branches_containing(
-    member_git_dir: &Path,
-    pin: &str,
-    remote: bool,
-) -> Result<Vec<String>, Error> {
-    let pat = if remote {
-        "refs/remotes/"
-    } else {
-        "refs/heads/"
-    };
-    let output = run_git(
-        member_git_dir,
-        &[
-            "for-each-ref",
-            "--format=%(refname)",
-            "--contains",
-            pin,
-            pat,
-        ],
-        "for-each-ref",
-    )?;
-    Ok(output
-        .lines()
-        .filter_map(|l| {
-            l.trim()
-                .strip_prefix(pat)
-                .map(std::string::ToString::to_string)
-        })
-        .filter(|s| !(remote && s == "HEAD"))
-        .collect())
-}
-
-fn run_git(git_dir: &Path, args: &[&str], context: &'static str) -> Result<String, Error> {
-    let output =
-        git_command(git_dir)
-            .args(args)
-            .output()
-            .map_err(|source| Error::GitInvocation {
-                context,
-                stderr: String::new(),
-                source,
-            })?;
+fn run_git<'a>(
+    git_dir: &Path,
+    args: impl IntoIterator<Item = &'a str>,
+    context: &'static str,
+) -> Result<String, Error> {
+    let output = git_output(git_dir, args, context)?;
     if !output.status.success() {
         return Err(Error::GitExit {
             context,
@@ -806,6 +774,61 @@ mod tests {
 
         let probe = audit_one(&root, &root, &sub, false, None).unwrap();
         assert_eq!(probe.class, DefectClass::Clean, "{}", probe.note);
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn an_annotated_tag_object_is_not_a_gitlink_commit() {
+        let (root, sub) = atlas_pinning_member_at("tag", str::to_string);
+        let member = root.join(&sub.path);
+        git_in(&member, &["tag", "-a", "-m", "release", "release"]);
+        let tag = git_in(&member, &["rev-parse", "refs/tags/release"]);
+        let entry = format!("160000,{tag},{}", sub.path);
+        git_in(&root, &["update-index", "--cacheinfo", &entry]);
+        git_in(&root, &["commit", "-q", "-m", "pin tag object"]);
+        let probe = audit_one(&root, &root, &sub, false, None).unwrap();
+        assert_eq!(probe.class, DefectClass::NotAnObject);
+        let _ = fs::remove_dir_all(root);
+    }
+
+    #[test]
+    fn resolves_remote_head_and_main_without_accepting_local_lookalikes() {
+        let (root, sub) = atlas_pinning_member_at("remote-refs", str::to_string);
+        let member = root.join(&sub.path);
+        let git_dir = member.join(".git");
+        let main = git_in(&member, &["rev-parse", "refs/remotes/origin/main"]);
+        assert_eq!(resolve_origin(&git_dir).as_deref(), Some(main.as_str()));
+
+        git_in(
+            &member,
+            &["commit", "-q", "--allow-empty", "-m", "default branch"],
+        );
+        let default = git_in(&member, &["rev-parse", "HEAD"]);
+        git_in(
+            &member,
+            &["update-ref", "refs/remotes/origin/other", &default],
+        );
+        git_in(
+            &member,
+            &[
+                "symbolic-ref",
+                "refs/remotes/origin/HEAD",
+                "refs/remotes/origin/other",
+            ],
+        );
+        assert_eq!(resolve_origin(&git_dir).as_deref(), Some(default.as_str()));
+
+        git_in(
+            &member,
+            &["symbolic-ref", "--delete", "refs/remotes/origin/HEAD"],
+        );
+        git_in(&member, &["update-ref", "-d", "refs/remotes/origin/main"]);
+        git_in(&member, &["update-ref", "refs/heads/origin/main", &main]);
+        git_in(
+            &member,
+            &["update-ref", "refs/remotes/origin/main/nested", &main],
+        );
+        assert_eq!(resolve_origin(&git_dir), None);
         let _ = fs::remove_dir_all(root);
     }
 

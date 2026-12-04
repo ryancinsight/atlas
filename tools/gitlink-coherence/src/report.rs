@@ -73,6 +73,12 @@ pub struct Report {
 
 impl From<&Coherence> for Report {
     fn from(c: &Coherence) -> Self {
+        Self::from(c.clone())
+    }
+}
+
+impl From<Coherence> for Report {
+    fn from(c: Coherence) -> Self {
         let mut defects = 0_usize;
         let mut stale = 0_usize;
         let mut clean = 0_usize;
@@ -91,7 +97,7 @@ impl From<&Coherence> for Report {
             stale_advanceable: stale,
             clean,
             unlinked,
-            probes: c.probes.clone(),
+            probes: c.probes,
         }
     }
 }

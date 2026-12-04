@@ -10,6 +10,7 @@ import copy
 import hashlib
 import json
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -296,6 +297,34 @@ class ProgramTests(unittest.TestCase):
         snapshot[0]["supplements"][0]["version"] = "9.0.0"
         with self.assertRaisesRegex(ParityError, "supplement changes frozen release"):
             parity.references(parity.DEFAULT, snapshot)
+
+    def test_reference_inventory_receipt_matches_full_validation(self):
+        run = subprocess.run(
+            [sys.executable, str(Path(parity.__file__).with_name("atlas-parity.py")),
+             "reference-inventory", "--require-complete"],
+            capture_output=True, text=True, check=False, timeout=30,
+        )
+        self.assertEqual(run.returncode, 1, run.stderr)
+        receipt = json.loads(run.stdout)
+        self.assertFalse(receipt["public_surface_complete"])
+        self.assertEqual(receipt["reference_declarations"], len(self.real["references"]))
+        inventories = receipt["inventories"]
+        self.assertEqual([{k: v for k, v in row.items() if k != "artifacts"} for row in inventories],
+                         self.real["snapshots"])
+        for row in inventories:
+            self.assertEqual(len(row["artifacts"]), row["documents"])
+            self.assertEqual(sum(doc["records"] for doc in row["artifacts"]), row["records"])
+            for doc in row["artifacts"]:
+                path = parity.DEFAULT / doc["path"]
+                self.assertEqual(doc["sha256"], hashlib.sha256(path.read_bytes()).hexdigest())
+                self.assertRegex(doc["source_revision"], r"^[0-9a-f]{40}$")
+
+    def test_reference_receipt_rejects_duplicate_supplement_identity(self):
+        snapshots = copy.deepcopy(self.real["program"]["reference_snapshots"])
+        source = snapshots[0]
+        source["supplements"] = [{key: value for key, value in source.items() if key != "supplements"}]
+        with self.assertRaisesRegex(ParityError, "duplicate API identity"):
+            parity.reference_inventory(parity.DEFAULT, snapshots)
 
     def test_closure_counts_do_not_become_capabilities_or_execution_credit(self):
         report = parity.report(self.real)

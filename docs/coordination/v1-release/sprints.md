@@ -16,10 +16,10 @@ The baseline inventory implementation in [Atlas #885](https://github.com/ryancin
 - [ ] **v0.1.2** Reconcile default-branch drift and identify whether each difference affects the selected product path.
 - [ ] **v0.1.3** Record each Rust, Python, Git and installed-app artifact line, including first-publication and private scope decisions.
 - [ ] **v0.1.4** Review the [registered product paths and evidence assignments](critical-features.md) with member owners and independent reviewers.
-- [ ] **v0.1.5** Close the four WP-001 reference inventories against frozen public references.
+- [ ] **v0.1.5** Close the four WP-001 reference inventories against frozen public references. Review the [frozen reference receipt](../../parity/execution.md#wp-001-frozen-reference-receipt) and resolve the remaining public-surface gaps.
 - [ ] **v0.1.6** Run WP-002 and resolve duplicate identities, missing definitions and denominator discrepancies.
-- [ ] **v0.1.7** Compare current package and feature baselines with the runtime and board records.
-- [ ] **v0.1.8** Open evidence slots for hardware, independent oracles, registry visibility and reviewer capacity.
+- [ ] **v0.1.7** Compare current package and feature baselines with the runtime and board records. The [initial lock and feature replay](README.md#v017-lock-and-feature-reconciliation) covers F05, F15 and F20.
+- [x] **v0.1.8** Open [evidence slots](README.md#v018-evidence-slots) for hardware, independent oracles, registry visibility and reviewer capacity.
 - [ ] **v0.1.9** Review the scope, known gaps and next patch/minor entries across the 30 repos.
 
 The [WP-002 binding audit](../../parity/execution.md#wp-002-binding-conservation) records v0.1.6 validation of the current denominator and the remaining definition and ownership gaps.
@@ -51,6 +51,12 @@ Six comparisons changed only documentation (ares, consus, gaia, metis, ritk, the
 | Desktop | RITK `ritk-snap 0.4.0` is the pinned AsterSlice application. Its Métis packaging workflow creates a Windows package. Metis provides the packaging tool, and Electra's workspace release workflow verifies crate archives. | Attach an installed-app receipt with OS, exact packaging-tool revision, digest and workflow replay for each admitted desktop product. |
 
 Cached Cargo receipts matched the sparse index checksum and recorded unyanked status for `electra-network 0.9.4` and `eunomia 0.12.1`. Electra's archive embeds the audited revision `b17666d8`. Eunomia's archive embeds `b05dc061`, which is a separate source identity from the Atlas gitlink. Receipt and consumer qualification remain open for the full release cohort.
+
+### v0.1.5 pinned source evidence
+
+The [pinned Keras replay](../../parity/reference/torch-tensorflow-notes.md#december-3-pinned-keras-replay)
+matched all 1,732 exported names and module records in the frozen TensorFlow
+snapshot. Broader public-surface reconciliation remains open.
 
 ## v0.2.x · Freeze the first provider contracts
 
