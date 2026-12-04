@@ -1,0 +1,875 @@
+provider_repo	provider_crate	consumer_repo	consumer_crate	consumer_manifest	kind	optional	target	version_requirement	git_url	git_selector	path	features	default_features
+aequitas	aequitas	CFDrs	cfd-1d	crates/cfd-1d/Cargo.toml	normal	no	*	0.5.0				serde	False
+aequitas	aequitas	CFDrs	cfd-2d	crates/cfd-2d/Cargo.toml	normal	no	*	0.5.0				serde	False
+aequitas	aequitas	CFDrs	cfd-3d	crates/cfd-3d/Cargo.toml	normal	no	*	0.5.0				std	False
+aequitas	aequitas	CFDrs	cfd-core	crates/cfd-core/Cargo.toml	normal	no	*	0.5.0				serde	False
+aequitas	aequitas	CFDrs	cfd-math	crates/cfd-math/Cargo.toml	normal	no	*	0.5.0				std	False
+aequitas	aequitas	CFDrs	cfd-optim	crates/cfd-optim/Cargo.toml	normal	no	*	0.5.0				serde	False
+aequitas	aequitas	CFDrs	cfd-python	crates/cfd-python/Cargo.toml	normal	no	*	0.5.0				std	False
+aequitas	aequitas	CFDrs	cfd-schematic-mesh	crates/cfd-schematic-mesh/Cargo.toml	normal	no	*	0.5.0				serde	False
+aequitas	aequitas	CFDrs	cfd-schematics	crates/cfd-schematics/Cargo.toml	normal	no	*	0.5.0				serde	False
+aequitas	aequitas	CFDrs	cfd-validation	crates/cfd-validation/Cargo.toml	normal	no	*	0.5.0				std	False
+aequitas	aequitas	ares	ares-coupling	crates/ares-coupling/Cargo.toml	dev	no	*	0.5.0					False
+aequitas	aequitas	ares	ares-operator	crates/ares-operator/Cargo.toml	dev	no	*	0.5.0					False
+aequitas	aequitas	ares	ares-solid	crates/ares/Cargo.toml	normal	no	*	0.5.0					False
+aequitas	aequitas	asclepius	asclepius	crates/asclepius/Cargo.toml	normal	no	*	0.5.0					False
+aequitas	aequitas	asclepius	asclepius-coeus	crates/asclepius-coeus/Cargo.toml	dev	no	*	0.5.0					""
+aequitas	aequitas	atlas	photomedicine-verification	verification/photomedicine/Cargo.toml	normal	no	*	=0.5.0					False
+aequitas	aequitas	atlas	weberbrain-transport	verification/ct-optical-transport/Cargo.toml	normal	no	*	0.5.0					False
+aequitas	aequitas	coeus	coeus-autograd	crates/coeus-autograd/Cargo.toml	normal	yes	*	0.5.0					False
+aequitas	aequitas	electra	electra-ac	crates/electra-ac/Cargo.toml	normal	no	*	0.5.0					False
+aequitas	aequitas	electra	electra-board-field	crates/electra-board-field/Cargo.toml	dev	no	*	0.5.0					False
+aequitas	aequitas	electra	electra-circuit	crates/electra-circuit/Cargo.toml	normal	no	*	0.5.0					False
+aequitas	aequitas	electra	electra-network	crates/electra-network/Cargo.toml	normal	no	*	0.5.0					False
+aequitas	aequitas	gaia	gaia-mesh	Cargo.toml	normal	no	*	0.5.0				std	False
+aequitas	aequitas	harmonia	harmonia-coupling	Cargo.toml	normal	no	*	0.5.0					False
+aequitas	aequitas	helios	helios-analysis	crates/helios-analysis/Cargo.toml	normal	no	*	0.5.0				std	False
+aequitas	aequitas	helios	helios-domain	crates/helios-domain/Cargo.toml	normal	no	*	0.5.0				std	False
+aequitas	aequitas	helios	helios-gpu	crates/helios-gpu/Cargo.toml	dev	no	*	0.5.0				std	False
+aequitas	aequitas	helios	helios-gpu	crates/helios-gpu/Cargo.toml	normal	no	*	0.5.0				std	False
+aequitas	aequitas	helios	helios-imaging	crates/helios-imaging/Cargo.toml	normal	no	*	0.5.0				std	False
+aequitas	aequitas	helios	helios-physics	crates/helios-physics/Cargo.toml	normal	no	*	0.5.0				std	False
+aequitas	aequitas	helios	helios-planning	crates/helios-planning/Cargo.toml	normal	yes	*	0.5.0				std	False
+aequitas	aequitas	helios	helios-python	crates/helios-python/Cargo.toml	normal	no	*	0.5.0				std	False
+aequitas	aequitas	helios	helios-quantities	crates/helios-quantities/Cargo.toml	normal	no	*	0.5.0				std	False
+aequitas	aequitas	helios	helios-simulation	crates/helios-simulation/Cargo.toml	normal	no	*	0.5.0				std	False
+aequitas	aequitas	helios	helios-solver	crates/helios-solver/Cargo.toml	normal	no	*	0.5.0				std	False
+aequitas	aequitas	hephaestus	hephaestus-conformance	crates/hephaestus-conformance/Cargo.toml	normal	no	*	0.5.0					False
+aequitas	aequitas	hephaestus	hephaestus-core	crates/hephaestus-core/Cargo.toml	normal	no	*	0.5.0					False
+aequitas	aequitas	hephaestus	hephaestus-cuda	crates/hephaestus-cuda/Cargo.toml	dev	no	*	0.5.0					False
+aequitas	aequitas	hephaestus	hephaestus-metal	crates/hephaestus-metal/Cargo.toml	dev	no	*	0.5.0					False
+aequitas	aequitas	hephaestus	hephaestus-rocm	crates/hephaestus-rocm/Cargo.toml	dev	no	*	0.5.0					False
+aequitas	aequitas	hephaestus	hephaestus-wgpu	crates/hephaestus-wgpu/Cargo.toml	dev	no	*	0.5.0					False
+aequitas	aequitas	horae	horae-time	Cargo.toml	normal	no	*	0.5.0					False
+aequitas	aequitas	hyperion	hyperion	Cargo.toml	normal	no	*	0.5.0					False
+aequitas	aequitas	hyperion	hyperion-photon-mc	crates/hyperion-photon-mc/Cargo.toml	normal	no	*	0.5.0					False
+aequitas	aequitas	kwavers	kwavers	crates/kwavers/Cargo.toml	normal	no	*	0.5.0				std,serde	False
+aequitas	aequitas	kwavers	kwavers-analysis	crates/kwavers-analysis/Cargo.toml	normal	no	*	0.5.0				std,serde	False
+aequitas	aequitas	kwavers	kwavers-core	crates/kwavers-core/Cargo.toml	normal	no	*	0.5.0				std,serde	False
+aequitas	aequitas	kwavers	kwavers-diagnostics	crates/kwavers-diagnostics/Cargo.toml	normal	no	*	0.5.0				std,serde	False
+aequitas	aequitas	kwavers	kwavers-driver	crates/kwavers-driver/Cargo.toml	normal	no	*	0.5.0				std,serde	False
+aequitas	aequitas	kwavers	kwavers-gpu	crates/kwavers-gpu/Cargo.toml	normal	yes	*	0.5.0				std,serde	False
+aequitas	aequitas	kwavers	kwavers-medium	crates/kwavers-medium/Cargo.toml	normal	no	*	0.5.0				std,serde	False
+aequitas	aequitas	kwavers	kwavers-phantom	crates/kwavers-phantom/Cargo.toml	normal	no	*	0.5.0				std,serde	False
+aequitas	aequitas	kwavers	kwavers-physics	crates/kwavers-physics/Cargo.toml	normal	no	*	0.5.0				std,serde	False
+aequitas	aequitas	kwavers	kwavers-python	crates/kwavers-python/Cargo.toml	normal	no	*	0.5.0				std,serde	False
+aequitas	aequitas	kwavers	kwavers-signal	crates/kwavers-signal/Cargo.toml	normal	no	*	0.5.0				std,serde	False
+aequitas	aequitas	kwavers	kwavers-simulation	crates/kwavers-simulation/Cargo.toml	normal	no	*	0.5.0				std,serde	False
+aequitas	aequitas	kwavers	kwavers-solver	crates/kwavers-solver/Cargo.toml	normal	no	*	0.5.0				std,serde	False
+aequitas	aequitas	kwavers	kwavers-therapy	crates/kwavers-therapy/Cargo.toml	normal	no	*	0.5.0				std,serde	False
+aequitas	aequitas	kwavers	kwavers-transducer	crates/kwavers-transducer/Cargo.toml	normal	no	*	0.5.0				std,serde	False
+aequitas	aequitas	leto	leto	crates/leto/Cargo.toml	normal	no	*	0.5.0					False
+aequitas	aequitas	leto	leto-ops	crates/leto-ops/Cargo.toml	dev	no	*	0.5.0					False
+aequitas	aequitas	prometheus	prometheus-kinetics	Cargo.toml	normal	no	*	0.5.0					False
+aequitas	aequitas	proteus	proteus-mat	Cargo.toml	normal	no	*	0.5.0					False
+aequitas	aequitas	ritk	ritk-diffusion-scheme	crates/ritk-diffusion-scheme/Cargo.toml	normal	no	*	0.5.0					""
+aequitas	aequitas	ritk	ritk-io	crates/ritk-io/Cargo.toml	normal	no	*	0.5.0					""
+aequitas	aequitas	ritk	ritk-snap	crates/ritk-snap/Cargo.toml	normal	no	*	0.5.0					""
+aequitas	aequitas-python	kwavers	kwavers-python	crates/kwavers-python/Cargo.toml	normal	no	*	0.1.0					""
+apollo	apollo-dctdst-core	consus	consus-raster	crates/consus-raster/Cargo.toml	normal	no	*	0.17.0	https://github.com/ryancinsight/apollo				""
+apollo	apollo-fft	CFDrs	cfd-3d	crates/cfd-3d/Cargo.toml	normal	no	*	0.31.0					""
+apollo	apollo-fft	coeus	coeus-autograd	crates/coeus-autograd/Cargo.toml	normal	no	*	0.31.0	https://github.com/ryancinsight/apollo.git				False
+apollo	apollo-fft	coeus	coeus-fft	crates/coeus-fft/Cargo.toml	normal	no	*	0.31.0	https://github.com/ryancinsight/apollo.git				False
+apollo	apollo-fft	helios	helios-imaging	crates/helios-imaging/Cargo.toml	normal	no	*	0.31.0					""
+apollo	apollo-fft	kwavers	kwavers	crates/kwavers/Cargo.toml	normal	no	*	0.31.0					""
+apollo	apollo-fft	kwavers	kwavers-analysis	crates/kwavers-analysis/Cargo.toml	normal	no	*	0.31.0					""
+apollo	apollo-fft	kwavers	kwavers-math	crates/kwavers-math/Cargo.toml	normal	no	*	0.31.0					""
+apollo	apollo-fft	kwavers	kwavers-physics	crates/kwavers-physics/Cargo.toml	normal	no	*	0.31.0					""
+apollo	apollo-fft	kwavers	kwavers-signal	crates/kwavers-signal/Cargo.toml	normal	no	*	0.31.0					""
+apollo	apollo-fft	kwavers	kwavers-solver	crates/kwavers-solver/Cargo.toml	normal	no	*	0.31.0					""
+apollo	apollo-fft	ritk	ritk-block-matching	crates/ritk-block-matching/Cargo.toml	normal	no	*	0.31.0					""
+apollo	apollo-fft	ritk	ritk-filter	crates/ritk-filter/Cargo.toml	normal	no	*	0.31.0					""
+apollo	apollo-nufft	CFDrs	cfd-3d	crates/cfd-3d/Cargo.toml	normal	no	*	0.12.0					""
+apollo	apollo-sht	ritk	ritk-diffusion	crates/ritk-diffusion/Cargo.toml	normal	no	*	0.11.0					""
+apollo	apollo-sht	ritk	ritk-tractography	crates/ritk-tractography/Cargo.toml	dev	no	*	0.11.0					""
+asclepius	asclepius	helios	helios-analysis	crates/helios-analysis/Cargo.toml	normal	no	*	0.5.0					""
+asclepius	asclepius	helios	helios-planning	crates/helios-planning/Cargo.toml	normal	yes	*	0.5.0					""
+asclepius	asclepius	kwavers	kwavers-physics	crates/kwavers-physics/Cargo.toml	normal	no	*	0.5.0				std	False
+asclepius	asclepius	kwavers	kwavers-python	crates/kwavers-python/Cargo.toml	normal	no	*	0.5.0				std	False
+asclepius	asclepius	kwavers	kwavers-therapy	crates/kwavers-therapy/Cargo.toml	normal	no	*	0.5.0				std	False
+asclepius	asclepius-coeus	helios	helios-planning	crates/helios-planning/Cargo.toml	normal	yes	*	0.5.0					""
+athena	athena-core	CFDrs	cfd-1d	crates/cfd-1d/Cargo.toml	normal	no	*	0.4.0	https://github.com/ryancinsight/athena				""
+athena	athena-core	CFDrs	cfd-math	crates/cfd-math/Cargo.toml	normal	no	*	0.4.0	https://github.com/ryancinsight/athena				""
+athena	athena-core	ares	ares-coupling	crates/ares-coupling/Cargo.toml	normal	no	*	0.4.0	https://github.com/ryancinsight/athena				False
+athena	athena-core	ares	ares-operator	crates/ares-operator/Cargo.toml	normal	no	*	0.4.0	https://github.com/ryancinsight/athena				False
+athena	athena-core	electra	electra-circuit	crates/electra-circuit/Cargo.toml	normal	no	*	0.4.0					False
+athena	athena-core	harmonia	harmonia-coupling	Cargo.toml	normal	no	*	0.4.0	https://github.com/ryancinsight/athena				False
+athena	athena-core	kwavers	kwavers-math	crates/kwavers-math/Cargo.toml	normal	no	*	0.4.0					""
+athena	athena-core	kwavers	kwavers-solver	crates/kwavers-solver/Cargo.toml	normal	no	*	0.4.0					""
+athena	athena-leto	CFDrs	cfd-1d	crates/cfd-1d/Cargo.toml	normal	no	*	0.5.0	https://github.com/ryancinsight/athena				""
+athena	athena-leto	CFDrs	cfd-2d	crates/cfd-2d/Cargo.toml	normal	no	*	0.5.0	https://github.com/ryancinsight/athena				""
+athena	athena-leto	CFDrs	cfd-3d	crates/cfd-3d/Cargo.toml	normal	no	*	0.5.0	https://github.com/ryancinsight/athena				""
+athena	athena-leto	CFDrs	cfd-math	crates/cfd-math/Cargo.toml	normal	no	*	0.5.0	https://github.com/ryancinsight/athena				""
+athena	athena-leto	CFDrs	cfd-validation	crates/cfd-validation/Cargo.toml	dev	no	*	0.5.0	https://github.com/ryancinsight/athena				""
+athena	athena-leto	ares	ares-coupling	crates/ares-coupling/Cargo.toml	normal	no	*	0.5.0	https://github.com/ryancinsight/athena				False
+athena	athena-leto	ares	ares-operator	crates/ares-operator/Cargo.toml	normal	no	*	0.5.0	https://github.com/ryancinsight/athena				False
+athena	athena-leto	kwavers	kwavers-math	crates/kwavers-math/Cargo.toml	normal	no	*	0.5.0					""
+athena	athena-leto	kwavers	kwavers-solver	crates/kwavers-solver/Cargo.toml	normal	no	*	0.5.0					""
+coeus	coeus-autograd	asclepius	asclepius-coeus	crates/asclepius-coeus/Cargo.toml	normal	no	*	0.15.0	https://github.com/ryancinsight/Coeus.git				False
+coeus	coeus-autograd	helios	helios-planning	crates/helios-planning/Cargo.toml	normal	yes	*	0.14.0					""
+coeus	coeus-autograd	kwavers	kwavers	crates/kwavers/Cargo.toml	dev	no	*	0.14.0					""
+coeus	coeus-autograd	kwavers	kwavers-solver	crates/kwavers-solver/Cargo.toml	normal	yes	*	0.14.0					""
+coeus	coeus-autograd	ritk	ritk-image	crates/ritk-image/Cargo.toml	normal	no	*	0.14.0					""
+coeus	coeus-autograd	ritk	ritk-model	crates/ritk-model/Cargo.toml	normal	no	*	0.14.0					""
+coeus	coeus-autograd	ritk	ritk-registration	crates/ritk-registration/Cargo.toml	normal	no	*	0.14.0					""
+coeus	coeus-autograd	ritk	ritk-transform	crates/ritk-transform/Cargo.toml	normal	no	*	0.14.0					""
+coeus	coeus-core	asclepius	asclepius-coeus	crates/asclepius-coeus/Cargo.toml	normal	no	*	0.15.0	https://github.com/ryancinsight/Coeus.git				""
+coeus	coeus-core	helios	helios-planning	crates/helios-planning/Cargo.toml	normal	yes	*	0.14.0					""
+coeus	coeus-core	kwavers	kwavers	crates/kwavers/Cargo.toml	dev	no	*	0.14.0					""
+coeus	coeus-core	kwavers	kwavers-imaging	crates/kwavers-imaging/Cargo.toml	normal	no	*	0.14.0					""
+coeus	coeus-core	kwavers	kwavers-python	crates/kwavers-python/Cargo.toml	normal	no	*	0.14.0					""
+coeus	coeus-core	kwavers	kwavers-solver	crates/kwavers-solver/Cargo.toml	normal	yes	*	0.14.0					""
+coeus	coeus-core	ritk	ritk-analyze	crates/ritk-analyze/Cargo.toml	normal	no	*	0.14.0					""
+coeus	coeus-core	ritk	ritk-cli	crates/ritk-cli/Cargo.toml	normal	no	*	0.14.0					""
+coeus	coeus-core	ritk	ritk-core	crates/ritk-core/Cargo.toml	dev	no	*	0.14.0					""
+coeus	coeus-core	ritk	ritk-core	crates/ritk-core/Cargo.toml	normal	no	*	0.14.0					""
+coeus	coeus-core	ritk	ritk-filter	crates/ritk-filter/Cargo.toml	normal	no	*	0.14.0					""
+coeus	coeus-core	ritk	ritk-image	crates/ritk-image/Cargo.toml	normal	no	*	0.14.0					""
+coeus	coeus-core	ritk	ritk-interpolation	crates/ritk-interpolation/Cargo.toml	normal	no	*	0.14.0					""
+coeus	coeus-core	ritk	ritk-io	crates/ritk-io/Cargo.toml	normal	no	*	0.14.0					""
+coeus	coeus-core	ritk	ritk-jpeg	crates/ritk-jpeg/Cargo.toml	normal	no	*	0.14.0					""
+coeus	coeus-core	ritk	ritk-metaimage	crates/ritk-metaimage/Cargo.toml	normal	no	*	0.14.0					""
+coeus	coeus-core	ritk	ritk-mgh	crates/ritk-mgh/Cargo.toml	normal	no	*	0.14.0					""
+coeus	coeus-core	ritk	ritk-mif	crates/ritk-mif/Cargo.toml	normal	no	*	0.14.0					""
+coeus	coeus-core	ritk	ritk-minc	crates/ritk-minc/Cargo.toml	normal	no	*	0.14.0					""
+coeus	coeus-core	ritk	ritk-model	crates/ritk-model/Cargo.toml	normal	no	*	0.14.0					""
+coeus	coeus-core	ritk	ritk-nifti	crates/ritk-nifti/Cargo.toml	normal	no	*	0.14.0					""
+coeus	coeus-core	ritk	ritk-nrrd	crates/ritk-nrrd/Cargo.toml	normal	no	*	0.14.0					""
+coeus	coeus-core	ritk	ritk-png	crates/ritk-png/Cargo.toml	normal	no	*	0.14.0					""
+coeus	coeus-core	ritk	ritk-python	crates/ritk-python/Cargo.toml	normal	no	*	0.14.0					""
+coeus	coeus-core	ritk	ritk-registration	crates/ritk-registration/Cargo.toml	normal	no	*	0.14.0					""
+coeus	coeus-core	ritk	ritk-segmentation	crates/ritk-segmentation/Cargo.toml	normal	no	*	0.14.0					""
+coeus	coeus-core	ritk	ritk-snap	crates/ritk-snap/Cargo.toml	normal	no	*	0.14.0					""
+coeus	coeus-core	ritk	ritk-statistics	crates/ritk-statistics/Cargo.toml	normal	no	*	0.14.0					""
+coeus	coeus-core	ritk	ritk-tensor-ops	crates/ritk-tensor-ops/Cargo.toml	dev	no	*	0.14.0					""
+coeus	coeus-core	ritk	ritk-tensor-ops	crates/ritk-tensor-ops/Cargo.toml	normal	no	*	0.14.0					""
+coeus	coeus-core	ritk	ritk-tiff	crates/ritk-tiff/Cargo.toml	normal	no	*	0.14.0					""
+coeus	coeus-core	ritk	ritk-transform	crates/ritk-transform/Cargo.toml	normal	no	*	0.14.0					""
+coeus	coeus-core	ritk	ritk-vtk	crates/ritk-vtk/Cargo.toml	normal	no	*	0.14.0					""
+coeus	coeus-cpu	ritk	ritk-model	crates/ritk-model/Cargo.toml	normal	no	*	0.14.0					""
+coeus	coeus-cpu	ritk	ritk-tensor-ops	crates/ritk-tensor-ops/Cargo.toml	normal	no	*	0.14.0					""
+coeus	coeus-nn	kwavers	kwavers-solver	crates/kwavers-solver/Cargo.toml	normal	yes	*	0.14.0					""
+coeus	coeus-nn	ritk	ritk-image	crates/ritk-image/Cargo.toml	normal	no	*	0.14.0					""
+coeus	coeus-nn	ritk	ritk-model	crates/ritk-model/Cargo.toml	normal	no	*	0.14.0					""
+coeus	coeus-nn	ritk	ritk-registration	crates/ritk-registration/Cargo.toml	normal	no	*	0.14.0					""
+coeus	coeus-nn	ritk	ritk-transform	crates/ritk-transform/Cargo.toml	normal	no	*	0.14.0					""
+coeus	coeus-ops	asclepius	asclepius-coeus	crates/asclepius-coeus/Cargo.toml	normal	no	*	0.15.0	https://github.com/ryancinsight/Coeus.git				False
+coeus	coeus-ops	kwavers	kwavers-solver	crates/kwavers-solver/Cargo.toml	normal	yes	*	0.14.0					""
+coeus	coeus-ops	ritk	ritk-filter	crates/ritk-filter/Cargo.toml	normal	no	*	0.14.0					""
+coeus	coeus-ops	ritk	ritk-image	crates/ritk-image/Cargo.toml	normal	no	*	0.14.0					""
+coeus	coeus-ops	ritk	ritk-interpolation	crates/ritk-interpolation/Cargo.toml	normal	no	*	0.14.0					""
+coeus	coeus-ops	ritk	ritk-model	crates/ritk-model/Cargo.toml	normal	no	*	0.14.0					""
+coeus	coeus-ops	ritk	ritk-registration	crates/ritk-registration/Cargo.toml	normal	no	*	0.14.0					""
+coeus	coeus-ops	ritk	ritk-tensor-ops	crates/ritk-tensor-ops/Cargo.toml	normal	no	*	0.14.0					""
+coeus	coeus-ops	ritk	ritk-transform	crates/ritk-transform/Cargo.toml	normal	no	*	0.14.0					""
+coeus	coeus-optim	CFDrs	cfd-2d	crates/cfd-2d/Cargo.toml	normal	no	*	0.14.0					""
+coeus	coeus-optim	kwavers	kwavers-solver	crates/kwavers-solver/Cargo.toml	normal	yes	*	0.14.0					""
+coeus	coeus-optim	ritk	ritk-diffusion	crates/ritk-diffusion/Cargo.toml	normal	no	*	0.14.0					""
+coeus	coeus-optim	ritk	ritk-image	crates/ritk-image/Cargo.toml	normal	no	*	0.14.0					""
+coeus	coeus-optim	ritk	ritk-model	crates/ritk-model/Cargo.toml	normal	no	*	0.14.0					""
+coeus	coeus-optim	ritk	ritk-registration	crates/ritk-registration/Cargo.toml	normal	no	*	0.14.0					""
+coeus	coeus-tensor	asclepius	asclepius-coeus	crates/asclepius-coeus/Cargo.toml	normal	no	*	0.15.0	https://github.com/ryancinsight/Coeus.git				""
+coeus	coeus-tensor	helios	helios-planning	crates/helios-planning/Cargo.toml	normal	yes	*	0.14.0					""
+coeus	coeus-tensor	kwavers	kwavers	crates/kwavers/Cargo.toml	dev	no	*	0.14.0					""
+coeus	coeus-tensor	kwavers	kwavers-solver	crates/kwavers-solver/Cargo.toml	normal	yes	*	0.14.0					""
+coeus	coeus-tensor	ritk	ritk-core	crates/ritk-core/Cargo.toml	dev	no	*	0.14.0					""
+coeus	coeus-tensor	ritk	ritk-core	crates/ritk-core/Cargo.toml	normal	no	*	0.14.0					""
+coeus	coeus-tensor	ritk	ritk-filter	crates/ritk-filter/Cargo.toml	normal	no	*	0.14.0					""
+coeus	coeus-tensor	ritk	ritk-image	crates/ritk-image/Cargo.toml	normal	no	*	0.14.0					""
+coeus	coeus-tensor	ritk	ritk-interpolation	crates/ritk-interpolation/Cargo.toml	normal	no	*	0.14.0					""
+coeus	coeus-tensor	ritk	ritk-io	crates/ritk-io/Cargo.toml	normal	no	*	0.14.0					""
+coeus	coeus-tensor	ritk	ritk-model	crates/ritk-model/Cargo.toml	normal	no	*	0.14.0					""
+coeus	coeus-tensor	ritk	ritk-python	crates/ritk-python/Cargo.toml	normal	no	*	0.14.0					""
+coeus	coeus-tensor	ritk	ritk-registration	crates/ritk-registration/Cargo.toml	normal	no	*	0.14.0					""
+coeus	coeus-tensor	ritk	ritk-segmentation	crates/ritk-segmentation/Cargo.toml	normal	no	*	0.14.0					""
+coeus	coeus-tensor	ritk	ritk-statistics	crates/ritk-statistics/Cargo.toml	normal	no	*	0.14.0					""
+coeus	coeus-tensor	ritk	ritk-tensor-ops	crates/ritk-tensor-ops/Cargo.toml	normal	no	*	0.14.0					""
+coeus	coeus-tensor	ritk	ritk-transform	crates/ritk-transform/Cargo.toml	normal	no	*	0.14.0					""
+consus	consus-compression	metis	metis-ui	Cargo.toml	dev	no	*	0.5.0	https://github.com/ryancinsight/consus.git				""
+consus	consus-core	CFDrs	cfd-io	crates/cfd-io/Cargo.toml	normal	yes	*	0.5.0					False
+consus	consus-core	helios	helios-domain	crates/helios-domain/Cargo.toml	normal	yes	*	0.5.0				std	""
+consus	consus-core	kwavers	kwavers	crates/kwavers/Cargo.toml	normal	no	*	0.5.0				std	""
+consus	consus-core	kwavers	kwavers-diagnostics	crates/kwavers-diagnostics/Cargo.toml	normal	no	*	0.5.0				std	""
+consus	consus-core	ritk	ritk-analyze	crates/ritk-analyze/Cargo.toml	normal	no	*	0.5.0				std	""
+consus	consus-core	ritk	ritk-codecs	crates/ritk-codecs/Cargo.toml	normal	no	*	0.5.0				std	""
+consus	consus-core	ritk	ritk-dicom	crates/ritk-dicom/Cargo.toml	normal	no	*	0.5.0				std	""
+consus	consus-core	ritk	ritk-io	crates/ritk-io/Cargo.toml	normal	no	*	0.5.0				std	""
+consus	consus-core	ritk	ritk-mgh	crates/ritk-mgh/Cargo.toml	normal	no	*	0.5.0				std	""
+consus	consus-core	ritk	ritk-minc	crates/ritk-minc/Cargo.toml	normal	no	*	0.5.0				std	""
+consus	consus-core	ritk	ritk-nifti	crates/ritk-nifti/Cargo.toml	normal	no	*	0.5.0				std	""
+consus	consus-core	ritk	ritk-parcellation	crates/ritk-parcellation/Cargo.toml	normal	no	*	0.5.0				std	""
+consus	consus-core	ritk	ritk-tck	crates/ritk-tck/Cargo.toml	normal	no	*	0.5.0				std	""
+consus	consus-core	ritk	ritk-vtk	crates/ritk-vtk/Cargo.toml	normal	no	*	0.5.0				std	""
+consus	consus-core	tyche	tyche-consus	crates/tyche-consus/Cargo.toml	normal	no	*	0.5.0	https://github.com/ryancinsight/consus.git			alloc	False
+consus	consus-hdf5	CFDrs	cfd-io	crates/cfd-io/Cargo.toml	normal	yes	*	0.5.0					""
+consus	consus-hdf5	helios	helios-domain	crates/helios-domain/Cargo.toml	normal	yes	*	0.6.0				std	""
+consus	consus-hdf5	kwavers	kwavers	crates/kwavers/Cargo.toml	normal	no	*	0.5.0				std	""
+consus	consus-hdf5	kwavers	kwavers-diagnostics	crates/kwavers-diagnostics/Cargo.toml	normal	no	*	0.5.0				std	""
+consus	consus-hdf5	ritk	ritk-io	crates/ritk-io/Cargo.toml	normal	no	*	0.5.0				std	""
+consus	consus-hdf5	ritk	ritk-minc	crates/ritk-minc/Cargo.toml	normal	no	*	0.5.0				std	""
+consus	consus-io	CFDrs	cfd-io	crates/cfd-io/Cargo.toml	dev	no	*	0.5.0					""
+consus	consus-io	helios	helios-domain	crates/helios-domain/Cargo.toml	normal	yes	*	0.5.0				std	""
+consus	consus-io	kwavers	kwavers	crates/kwavers/Cargo.toml	normal	no	*	0.5.0				std	""
+consus	consus-io	kwavers	kwavers-diagnostics	crates/kwavers-diagnostics/Cargo.toml	normal	no	*	0.5.0				std	""
+consus	consus-io	ritk	ritk-io	crates/ritk-io/Cargo.toml	normal	no	*	0.5.0				std,alloc	""
+consus	consus-io	ritk	ritk-minc	crates/ritk-minc/Cargo.toml	normal	no	*	0.5.0				std,alloc	""
+consus	consus-io	ritk	ritk-model	crates/ritk-model/Cargo.toml	normal	no	*	0.5.0				std,alloc	""
+consus	consus-io	ritk	ritk-vtk	crates/ritk-vtk/Cargo.toml	normal	no	*	0.5.0				std,alloc	""
+consus	consus-mat	kwavers	kwavers-diagnostics	crates/kwavers-diagnostics/Cargo.toml	normal	no	*	0.5.0				compress	False
+consus	consus-npy	kwavers	kwavers	crates/kwavers/Cargo.toml	dev	no	*	0.5.0					""
+consus	consus-npy	kwavers	kwavers-analysis	crates/kwavers-analysis/Cargo.toml	dev	no	*	0.5.0					""
+consus	consus-npy	kwavers	kwavers-physics	crates/kwavers-physics/Cargo.toml	normal	no	*	0.5.0					""
+consus	consus-onnx	ritk	ritk-model	crates/ritk-model/Cargo.toml	normal	no	*	0.5.0				std,alloc	""
+consus	consus-raster	metis	metis-ui-lang	crates/metis-ui-lang/Cargo.toml	normal	no	"cfg(not(target_arch = ""wasm32""))"	0.5.0	https://github.com/ryancinsight/consus.git				""
+consus	consus-raster	ritk	ritk-codecs	crates/ritk-codecs/Cargo.toml	normal	no	*	0.5.1	https://github.com/ryancinsight/consus.git				""
+consus	consus-raster	ritk	ritk-jpeg	crates/ritk-jpeg/Cargo.toml	normal	no	*	0.5.1	https://github.com/ryancinsight/consus.git				""
+consus	consus-zarr	tyche	tyche-consus	crates/tyche-consus/Cargo.toml	normal	no	*	0.6.0	https://github.com/ryancinsight/consus.git			std	False
+consus	consus-zip	gaia	gaia-mesh	Cargo.toml	normal	no	*	0.5.0	https://github.com/ryancinsight/consus.git				""
+electra	electra-board	kwavers	kwavers-driver	crates/kwavers-driver/Cargo.toml	normal	no	*	0.9.4	https://github.com/ryancinsight/electra.git	b17666d830a6e36337ff692e75d5f791e130ac29			""
+electra	electra-network	CFDrs	cfd-1d	crates/cfd-1d/Cargo.toml	normal	no	*	0.9.4	https://github.com/ryancinsight/electra.git	b17666d830a6e36337ff692e75d5f791e130ac29			""
+electra	electra-network	kwavers	kwavers-driver	crates/kwavers-driver/Cargo.toml	normal	no	*	0.9.4	https://github.com/ryancinsight/electra.git	b17666d830a6e36337ff692e75d5f791e130ac29			""
+eunomia	eunomia	CFDrs	cfd-1d	crates/cfd-1d/Cargo.toml	normal	no	*	0.12.1				std	False
+eunomia	eunomia	CFDrs	cfd-2d	crates/cfd-2d/Cargo.toml	normal	no	*	0.12.1				std	False
+eunomia	eunomia	CFDrs	cfd-3d	crates/cfd-3d/Cargo.toml	normal	no	*	0.12.1				std	False
+eunomia	eunomia	CFDrs	cfd-core	crates/cfd-core/Cargo.toml	normal	no	*	0.12.1				std	False
+eunomia	eunomia	CFDrs	cfd-io	crates/cfd-io/Cargo.toml	normal	no	*	0.12.1				std	False
+eunomia	eunomia	CFDrs	cfd-math	crates/cfd-math/Cargo.toml	normal	no	*	0.12.1				std	False
+eunomia	eunomia	CFDrs	cfd-optim	crates/cfd-optim/Cargo.toml	normal	no	*	0.12.1				std	False
+eunomia	eunomia	CFDrs	cfd-python	crates/cfd-python/Cargo.toml	normal	no	*	0.12.1				std	False
+eunomia	eunomia	CFDrs	cfd-validation	crates/cfd-validation/Cargo.toml	normal	no	*	0.12.1				std	False
+eunomia	eunomia	aequitas	aequitas	Cargo.toml	normal	no	*	0.12.0					False
+eunomia	eunomia	aequitas	aequitas-runtime	crates/aequitas-runtime/Cargo.toml	normal	no	*	0.12.0					False
+eunomia	eunomia	apollo	apollo-czt	crates/apollo-czt/Cargo.toml	normal	no	*	0.12.1				serde	False
+eunomia	eunomia	apollo	apollo-dctdst	crates/apollo-dctdst/Cargo.toml	normal	no	*	0.12.1				serde	False
+eunomia	eunomia	apollo	apollo-dctdst-core	crates/apollo-dctdst-core/Cargo.toml	normal	no	*	>=0.10.0, <0.13.0				std	False
+eunomia	eunomia	apollo	apollo-dht	crates/apollo-dht/Cargo.toml	normal	no	*	0.12.1				std	False
+eunomia	eunomia	apollo	apollo-fft	crates/apollo-fft/Cargo.toml	normal	no	*	0.12.1				std	False
+eunomia	eunomia	apollo	apollo-frft	crates/apollo-frft/Cargo.toml	normal	no	*	0.12.1				serde	False
+eunomia	eunomia	apollo	apollo-fwht	crates/apollo-fwht/Cargo.toml	normal	no	*	0.12.1				serde	False
+eunomia	eunomia	apollo	apollo-gft	crates/apollo-gft/Cargo.toml	normal	no	*	0.12.1				std	False
+eunomia	eunomia	apollo	apollo-hilbert	crates/apollo-hilbert/Cargo.toml	normal	no	*	0.12.1				serde	False
+eunomia	eunomia	apollo	apollo-mellin	crates/apollo-mellin/Cargo.toml	normal	no	*	0.12.1				std	False
+eunomia	eunomia	apollo	apollo-ntt	crates/apollo-ntt/Cargo.toml	normal	no	*	0.12.1				serde	False
+eunomia	eunomia	apollo	apollo-nufft	crates/apollo-nufft/Cargo.toml	normal	no	*	0.12.1				serde	False
+eunomia	eunomia	apollo	apollo-python	crates/apollo-python/Cargo.toml	normal	no	*	0.12.1				std	False
+eunomia	eunomia	apollo	apollo-qft	crates/apollo-qft/Cargo.toml	normal	no	*	0.12.1				serde	False
+eunomia	eunomia	apollo	apollo-radon	crates/apollo-radon/Cargo.toml	normal	no	*	0.12.1				serde	False
+eunomia	eunomia	apollo	apollo-sdft	crates/apollo-sdft/Cargo.toml	normal	no	*	0.12.1				std	False
+eunomia	eunomia	apollo	apollo-sft	crates/apollo-sft/Cargo.toml	normal	no	*	0.12.1				std	False
+eunomia	eunomia	apollo	apollo-sht	crates/apollo-sht/Cargo.toml	normal	no	*	0.12.1				serde	False
+eunomia	eunomia	apollo	apollo-stft	crates/apollo-stft/Cargo.toml	normal	no	*	0.12.1				serde	False
+eunomia	eunomia	apollo	apollo-validation	crates/apollo-validation/Cargo.toml	normal	no	*	0.12.1				serde	False
+eunomia	eunomia	apollo	apollo-wavelet	crates/apollo-wavelet/Cargo.toml	normal	no	*	0.12.1				serde	False
+eunomia	eunomia	apollo	xtask	xtask/Cargo.toml	normal	yes	*	0.12.1				std	False
+eunomia	eunomia	ares	ares-coupling	crates/ares-coupling/Cargo.toml	normal	no	*	0.12.1					False
+eunomia	eunomia	ares	ares-operator	crates/ares-operator/Cargo.toml	normal	no	*	0.12.1					False
+eunomia	eunomia	ares	ares-solid	crates/ares/Cargo.toml	normal	no	*	0.12.1					False
+eunomia	eunomia	asclepius	asclepius	crates/asclepius/Cargo.toml	normal	no	*	0.12.1					False
+eunomia	eunomia	athena	athena-core	crates/athena-core/Cargo.toml	normal	no	*	0.12.1					False
+eunomia	eunomia	athena	athena-hephaestus	crates/athena-hephaestus/Cargo.toml	normal	no	*	0.12.1					False
+eunomia	eunomia	athena	athena-krylov	crates/athena/Cargo.toml	dev	no	*	0.12.1					False
+eunomia	eunomia	athena	athena-leto	crates/athena-leto/Cargo.toml	normal	no	*	0.12.1					False
+eunomia	eunomia	coeus	coeus-accelerator	crates/coeus-accelerator/Cargo.toml	normal	no	*	0.12.1					False
+eunomia	eunomia	coeus	coeus-autograd	crates/coeus-autograd/Cargo.toml	dev	no	*	0.12.1					False
+eunomia	eunomia	coeus	coeus-autograd	crates/coeus-autograd/Cargo.toml	normal	yes	*	0.12.1					False
+eunomia	eunomia	coeus	coeus-core	crates/coeus-core/Cargo.toml	normal	no	*	0.12.1					False
+eunomia	eunomia	coeus	coeus-cuda	crates/coeus-cuda/Cargo.toml	normal	no	*	0.12.1					False
+eunomia	eunomia	coeus	coeus-nn	crates/coeus-nn/Cargo.toml	dev	no	*	0.12.1					False
+eunomia	eunomia	coeus	coeus-ops	crates/coeus-ops/Cargo.toml	normal	no	*	0.12.1					False
+eunomia	eunomia	coeus	coeus-python	crates/coeus-python/Cargo.toml	normal	no	*	0.12.1					False
+eunomia	eunomia	coeus	coeus-tensor	crates/coeus-tensor/Cargo.toml	normal	no	*	0.12.1					False
+eunomia	eunomia	coeus	coeus-wgpu	crates/coeus-wgpu/Cargo.toml	dev	no	*	0.12.1					False
+eunomia	eunomia	electra	electra-ac	crates/electra-ac/Cargo.toml	normal	no	*	0.12.1					False
+eunomia	eunomia	gaia	gaia-mesh	Cargo.toml	normal	no	*	0.12.1				std	False
+eunomia	eunomia	harmonia	harmonia-coupling	Cargo.toml	normal	no	*	0.12.1					False
+eunomia	eunomia	helios	helios-analysis	crates/helios-analysis/Cargo.toml	normal	no	*	0.12.1					""
+eunomia	eunomia	helios	helios-domain	crates/helios-domain/Cargo.toml	dev	no	*	0.12.1					""
+eunomia	eunomia	helios	helios-domain	crates/helios-domain/Cargo.toml	normal	no	*	0.12.1					""
+eunomia	eunomia	helios	helios-gpu	crates/helios-gpu/Cargo.toml	normal	no	*	0.12.1					""
+eunomia	eunomia	helios	helios-imaging	crates/helios-imaging/Cargo.toml	normal	no	*	0.12.1					""
+eunomia	eunomia	helios	helios-math	crates/helios-math/Cargo.toml	normal	no	*	0.12.1					""
+eunomia	eunomia	helios	helios-physics	crates/helios-physics/Cargo.toml	dev	no	*	0.12.1					""
+eunomia	eunomia	helios	helios-physics	crates/helios-physics/Cargo.toml	normal	no	*	0.12.1					""
+eunomia	eunomia	helios	helios-planning	crates/helios-planning/Cargo.toml	dev	no	*	0.12.1					""
+eunomia	eunomia	helios	helios-quantities	crates/helios-quantities/Cargo.toml	dev	no	*	0.12.1					""
+eunomia	eunomia	helios	helios-simulation	crates/helios-simulation/Cargo.toml	normal	no	*	0.12.1					""
+eunomia	eunomia	helios	helios-solver	crates/helios-solver/Cargo.toml	normal	no	*	0.12.1					""
+eunomia	eunomia	hephaestus	hephaestus-conformance	crates/hephaestus-conformance/Cargo.toml	normal	no	*	0.12.1					False
+eunomia	eunomia	hephaestus	hephaestus-core	crates/hephaestus-core/Cargo.toml	normal	no	*	0.12.1					False
+eunomia	eunomia	hephaestus	hephaestus-cuda	crates/hephaestus-cuda/Cargo.toml	normal	no	*	0.12.1					False
+eunomia	eunomia	hephaestus	hephaestus-host	crates/hephaestus-host/Cargo.toml	normal	no	*	0.12.1					False
+eunomia	eunomia	hephaestus	hephaestus-metal	crates/hephaestus-metal/Cargo.toml	normal	no	*	0.12.1					False
+eunomia	eunomia	hephaestus	hephaestus-python	crates/hephaestus-python/Cargo.toml	normal	no	*	0.12.1				numpy	False
+eunomia	eunomia	hephaestus	hephaestus-rocm	crates/hephaestus-rocm/Cargo.toml	normal	no	*	0.12.1					False
+eunomia	eunomia	hephaestus	hephaestus-wgpu	crates/hephaestus-wgpu/Cargo.toml	normal	no	*	0.12.1					False
+eunomia	eunomia	hermes	hermes-simd	crates/hermes-simd/Cargo.toml	normal	no	*	0.12.1					False
+eunomia	eunomia	hermes	hermes-simd-benches	crates/hermes-simd-benches/Cargo.toml	normal	no	*	0.12.1					False
+eunomia	eunomia	hermes	hermes-simd-core	crates/hermes-simd-core/Cargo.toml	normal	no	*	0.12.1				rkyv	False
+eunomia	eunomia	hermes	hermes-simd-intrinsics	crates/hermes-simd-intrinsics/Cargo.toml	normal	no	*	0.12.1					False
+eunomia	eunomia	horae	horae-time	Cargo.toml	normal	no	*	0.12.1					False
+eunomia	eunomia	hyperion	hyperion	Cargo.toml	normal	no	*	0.12.1					False
+eunomia	eunomia	kwavers	kwavers	crates/kwavers/Cargo.toml	normal	no	*	0.12.1				std	False
+eunomia	eunomia	kwavers	kwavers-analysis	crates/kwavers-analysis/Cargo.toml	normal	no	*	0.12.1				std	False
+eunomia	eunomia	kwavers	kwavers-boundary	crates/kwavers-boundary/Cargo.toml	dev	no	*	0.12.1				std	False
+eunomia	eunomia	kwavers	kwavers-core	crates/kwavers-core/Cargo.toml	dev	no	*	0.12.1				std	False
+eunomia	eunomia	kwavers	kwavers-diagnostics	crates/kwavers-diagnostics/Cargo.toml	normal	no	*	0.12.1				std	False
+eunomia	eunomia	kwavers	kwavers-driver	crates/kwavers-driver/Cargo.toml	normal	no	*	0.12.1				std	False
+eunomia	eunomia	kwavers	kwavers-field	crates/kwavers-field/Cargo.toml	dev	no	*	0.12.1				std	False
+eunomia	eunomia	kwavers	kwavers-gpu	crates/kwavers-gpu/Cargo.toml	dev	no	*	0.12.1				std	False
+eunomia	eunomia	kwavers	kwavers-gpu	crates/kwavers-gpu/Cargo.toml	normal	yes	*	0.12.1				std	False
+eunomia	eunomia	kwavers	kwavers-grid	crates/kwavers-grid/Cargo.toml	normal	no	*	0.12.1				std	False
+eunomia	eunomia	kwavers	kwavers-imaging	crates/kwavers-imaging/Cargo.toml	dev	no	*	0.12.1				std	False
+eunomia	eunomia	kwavers	kwavers-math	crates/kwavers-math/Cargo.toml	normal	no	*	0.12.1				std	False
+eunomia	eunomia	kwavers	kwavers-medium	crates/kwavers-medium/Cargo.toml	normal	no	*	0.12.1				std	False
+eunomia	eunomia	kwavers	kwavers-mesh	crates/kwavers-mesh/Cargo.toml	dev	no	*	0.12.1				std	False
+eunomia	eunomia	kwavers	kwavers-phantom	crates/kwavers-phantom/Cargo.toml	dev	no	*	0.12.1				std	False
+eunomia	eunomia	kwavers	kwavers-physics	crates/kwavers-physics/Cargo.toml	normal	no	*	0.12.1				std	False
+eunomia	eunomia	kwavers	kwavers-python	crates/kwavers-python/Cargo.toml	normal	no	*	0.12.1				numpy	False
+eunomia	eunomia	kwavers	kwavers-receiver	crates/kwavers-receiver/Cargo.toml	dev	no	*	0.12.1				std	False
+eunomia	eunomia	kwavers	kwavers-signal	crates/kwavers-signal/Cargo.toml	dev	no	*	0.12.1				std	False
+eunomia	eunomia	kwavers	kwavers-simulation	crates/kwavers-simulation/Cargo.toml	dev	no	*	0.12.1				std	False
+eunomia	eunomia	kwavers	kwavers-solver	crates/kwavers-solver/Cargo.toml	normal	no	*	0.12.1				std	False
+eunomia	eunomia	kwavers	kwavers-source	crates/kwavers-source/Cargo.toml	normal	no	*	0.12.1				std	False
+eunomia	eunomia	kwavers	kwavers-therapy	crates/kwavers-therapy/Cargo.toml	dev	no	*	0.12.1				std	False
+eunomia	eunomia	kwavers	kwavers-transducer	crates/kwavers-transducer/Cargo.toml	normal	no	*	0.12.1				std	False
+eunomia	eunomia	leto	leto	crates/leto/Cargo.toml	normal	no	*	0.12.1					False
+eunomia	eunomia	leto	leto-ops	crates/leto-ops/Cargo.toml	dev	no	*	0.12.1					False
+eunomia	eunomia	leto	leto-ops	crates/leto-ops/Cargo.toml	normal	no	*	0.12.1					False
+eunomia	eunomia	metis	metis-platform	crates/metis-platform/Cargo.toml	normal	no	*	0.12.1					False
+eunomia	eunomia	metis	metis-ui-lang	crates/metis-ui-lang/Cargo.toml	normal	no	*	0.12.1					False
+eunomia	eunomia	mnemosyne	mnemosyne-arena	crates/mnemosyne-arena/Cargo.toml	normal	yes	*	>=0.10.0, <0.13.0					False
+eunomia	eunomia	mnemosyne	mnemosyne-memory	crates/mnemosyne/Cargo.toml	normal	yes	*	>=0.10.0, <0.13.0					False
+eunomia	eunomia	prometheus	prometheus-kinetics	Cargo.toml	normal	no	*	0.12.1					False
+eunomia	eunomia	proteus	proteus-mat	Cargo.toml	normal	no	*	0.12.1					False
+eunomia	eunomia	ritk	ritk-block-matching	crates/ritk-block-matching/Cargo.toml	normal	no	*	0.12.1					False
+eunomia	eunomia	ritk	ritk-codecs	crates/ritk-codecs/Cargo.toml	normal	no	*	0.12.1					False
+eunomia	eunomia	ritk	ritk-dicom	crates/ritk-dicom/Cargo.toml	normal	no	*	0.12.1					False
+eunomia	eunomia	ritk	ritk-filter	crates/ritk-filter/Cargo.toml	normal	no	*	0.12.1					False
+eunomia	eunomia	ritk	ritk-image	crates/ritk-image/Cargo.toml	normal	no	*	0.12.1					False
+eunomia	eunomia	ritk	ritk-interpolation	crates/ritk-interpolation/Cargo.toml	normal	no	*	0.12.1					False
+eunomia	eunomia	ritk	ritk-io	crates/ritk-io/Cargo.toml	normal	no	*	0.12.1					False
+eunomia	eunomia	ritk	ritk-model	crates/ritk-model/Cargo.toml	normal	no	*	0.12.1					False
+eunomia	eunomia	ritk	ritk-registration	crates/ritk-registration/Cargo.toml	normal	no	*	0.12.1					False
+eunomia	eunomia	ritk	ritk-snap	crates/ritk-snap/Cargo.toml	normal	no	*	0.12.1					False
+eunomia	eunomia	ritk	ritk-tensor-ops	crates/ritk-tensor-ops/Cargo.toml	normal	no	*	0.12.1					False
+eunomia	eunomia	tyche	tyche-core	crates/tyche-core/Cargo.toml	normal	no	*	0.12.1					False
+eunomia	eunomia	tyche	tyche-moirai	crates/tyche-moirai/Cargo.toml	normal	no	*	0.12.1				std	False
+gaia	gaia-mesh	CFDrs	cfd-2d	crates/cfd-2d/Cargo.toml	normal	no	*	0.8.0					""
+gaia	gaia-mesh	CFDrs	cfd-3d	crates/cfd-3d/Cargo.toml	normal	no	*	0.8.0					""
+gaia	gaia-mesh	CFDrs	cfd-optim	crates/cfd-optim/Cargo.toml	normal	no	*	0.8.0					""
+gaia	gaia-mesh	CFDrs	cfd-python	crates/cfd-python/Cargo.toml	normal	no	*	0.8.0					""
+gaia	gaia-mesh	CFDrs	cfd-schematic-mesh	crates/cfd-schematic-mesh/Cargo.toml	normal	no	*	0.8.0					""
+gaia	gaia-mesh	CFDrs	cfd-validation	crates/cfd-validation/Cargo.toml	normal	no	*	0.8.0					""
+gaia	gaia-mesh	helios	helios-math	crates/helios-math/Cargo.toml	normal	yes	*	0.8.0					False
+gaia	gaia-mesh	kwavers	kwavers	crates/kwavers/Cargo.toml	normal	no	*	0.8.0					False
+gaia	gaia-mesh	kwavers	kwavers-mesh	crates/kwavers-mesh/Cargo.toml	normal	no	*	0.8.0					False
+gaia	gaia-mesh	metis	metis-ui	Cargo.toml	dev	no	*	0.8.0	https://github.com/ryancinsight/gaia				False
+gaia	gaia-mesh	ritk	ritk-cli	crates/ritk-cli/Cargo.toml	normal	no	*	0.8.0					False
+gaia	gaia-mesh	ritk	ritk-connectome	crates/ritk-connectome/Cargo.toml	normal	no	*	0.8.0					False
+gaia	gaia-mesh	ritk	ritk-filter	crates/ritk-filter/Cargo.toml	normal	no	*	0.8.0					False
+gaia	gaia-mesh	ritk	ritk-io	crates/ritk-io/Cargo.toml	normal	no	*	0.8.0					False
+gaia	gaia-mesh	ritk	ritk-python	crates/ritk-python/Cargo.toml	normal	no	*	0.8.0					False
+gaia	gaia-mesh	ritk	ritk-snap	crates/ritk-snap/Cargo.toml	normal	no	*	0.8.0					False
+gaia	gaia-mesh	ritk	ritk-tck	crates/ritk-tck/Cargo.toml	normal	no	*	0.8.0					False
+gaia	gaia-mesh	ritk	ritk-tractography	crates/ritk-tractography/Cargo.toml	normal	no	*	0.8.0					False
+gaia	gaia-mesh	ritk	ritk-trk	crates/ritk-trk/Cargo.toml	normal	no	*	0.8.0					False
+gaia	gaia-mesh	ritk	ritk-trx	crates/ritk-trx/Cargo.toml	normal	no	*	0.8.0					False
+gaia	gaia-mesh	ritk	ritk-vtk	crates/ritk-vtk/Cargo.toml	normal	no	*	0.8.0					False
+harmonia	harmonia-coupling	CFDrs	cfd-2d	crates/cfd-2d/Cargo.toml	normal	no	*	0.1.4	https://github.com/ryancinsight/harmonia	0e2f7f05c359d2fd1404a53a0718e97717b20dee		std	False
+harmonia	harmonia-coupling	ares	ares-coupling	crates/ares-coupling/Cargo.toml	normal	no	*	0.1.4	https://github.com/ryancinsight/harmonia	0e2f7f05c359d2fd1404a53a0718e97717b20dee			False
+hephaestus	hephaestus-core	apollo	apollo-czt	crates/apollo-czt/Cargo.toml	normal	yes	*	0.32.0					""
+hephaestus	hephaestus-core	apollo	apollo-dctdst	crates/apollo-dctdst/Cargo.toml	normal	yes	*	0.32.0					""
+hephaestus	hephaestus-core	apollo	apollo-dht	crates/apollo-dht/Cargo.toml	normal	yes	*	0.32.0					""
+hephaestus	hephaestus-core	apollo	apollo-fft	crates/apollo-fft/Cargo.toml	normal	yes	*	0.32.0					""
+hephaestus	hephaestus-core	apollo	apollo-frft	crates/apollo-frft/Cargo.toml	normal	yes	*	0.32.0					""
+hephaestus	hephaestus-core	apollo	apollo-fwht	crates/apollo-fwht/Cargo.toml	normal	yes	*	0.32.0					""
+hephaestus	hephaestus-core	apollo	apollo-gft	crates/apollo-gft/Cargo.toml	normal	yes	*	0.32.0					""
+hephaestus	hephaestus-core	apollo	apollo-hilbert	crates/apollo-hilbert/Cargo.toml	normal	yes	*	0.32.0					""
+hephaestus	hephaestus-core	apollo	apollo-mellin	crates/apollo-mellin/Cargo.toml	normal	yes	*	0.32.0					""
+hephaestus	hephaestus-core	apollo	apollo-ntt	crates/apollo-ntt/Cargo.toml	normal	yes	*	0.32.0					""
+hephaestus	hephaestus-core	apollo	apollo-nufft	crates/apollo-nufft/Cargo.toml	normal	yes	*	0.32.0					""
+hephaestus	hephaestus-core	apollo	apollo-python	crates/apollo-python/Cargo.toml	normal	no	*	0.32.0					""
+hephaestus	hephaestus-core	apollo	apollo-qft	crates/apollo-qft/Cargo.toml	normal	yes	*	0.32.0					""
+hephaestus	hephaestus-core	apollo	apollo-radon	crates/apollo-radon/Cargo.toml	normal	yes	*	0.32.0					""
+hephaestus	hephaestus-core	apollo	apollo-sdft	crates/apollo-sdft/Cargo.toml	normal	yes	*	0.32.0					""
+hephaestus	hephaestus-core	apollo	apollo-sft	crates/apollo-sft/Cargo.toml	normal	yes	*	0.32.0					""
+hephaestus	hephaestus-core	apollo	apollo-sht	crates/apollo-sht/Cargo.toml	normal	yes	*	0.32.0					""
+hephaestus	hephaestus-core	apollo	apollo-stft	crates/apollo-stft/Cargo.toml	normal	yes	*	0.32.0					""
+hephaestus	hephaestus-core	apollo	apollo-validation	crates/apollo-validation/Cargo.toml	normal	no	*	0.32.0					""
+hephaestus	hephaestus-core	apollo	apollo-wavelet	crates/apollo-wavelet/Cargo.toml	normal	yes	*	0.32.0					""
+hephaestus	hephaestus-core	athena	athena-hephaestus	crates/athena-hephaestus/Cargo.toml	normal	no	*	0.30.0					False
+hephaestus	hephaestus-core	athena	athena-krylov	crates/athena/Cargo.toml	dev	no	*	0.30.0					False
+hephaestus	hephaestus-core	coeus	coeus-accelerator	crates/coeus-accelerator/Cargo.toml	normal	no	*	0.32.0					""
+hephaestus	hephaestus-core	coeus	coeus-cuda	crates/coeus-cuda/Cargo.toml	normal	no	*	0.32.0					""
+hephaestus	hephaestus-core	coeus	coeus-metal	crates/coeus-metal/Cargo.toml	normal	no	*	0.32.0					""
+hephaestus	hephaestus-core	coeus	coeus-rocm	crates/coeus-rocm/Cargo.toml	normal	no	*	0.32.0					""
+hephaestus	hephaestus-core	coeus	coeus-wgpu	crates/coeus-wgpu/Cargo.toml	normal	no	*	0.32.0					""
+hephaestus	hephaestus-core	helios	helios-gpu	crates/helios-gpu/Cargo.toml	normal	no	*	0.30.0					""
+hephaestus	hephaestus-core	kwavers	kwavers-gpu	crates/kwavers-gpu/Cargo.toml	normal	yes	*	0.32.0					False
+hephaestus	hephaestus-core	melinoe	melinoe-atlas-device-contract	contracts/atlas-device/Cargo.toml	normal	no	*				../../../hephaestus/crates/hephaestus-core		""
+hephaestus	hephaestus-cuda	apollo	apollo-fft	crates/apollo-fft/Cargo.toml	normal	yes	*	0.32.0					""
+hephaestus	hephaestus-cuda	coeus	coeus-cuda	crates/coeus-cuda/Cargo.toml	normal	no	*	0.32.0					False
+hephaestus	hephaestus-cuda	kwavers	kwavers-gpu	crates/kwavers-gpu/Cargo.toml	normal	yes	*	0.32.0					False
+hephaestus	hephaestus-metal	coeus	coeus-metal	crates/coeus-metal/Cargo.toml	normal	no	*	0.32.0					""
+hephaestus	hephaestus-rocm	coeus	coeus-rocm	crates/coeus-rocm/Cargo.toml	normal	no	*	0.32.0					""
+hephaestus	hephaestus-wgpu	CFDrs	cfd-core	crates/cfd-core/Cargo.toml	normal	yes	*	0.30.0					""
+hephaestus	hephaestus-wgpu	apollo	apollo-czt	crates/apollo-czt/Cargo.toml	normal	yes	*	0.32.0					""
+hephaestus	hephaestus-wgpu	apollo	apollo-dctdst	crates/apollo-dctdst/Cargo.toml	normal	yes	*	0.32.0					""
+hephaestus	hephaestus-wgpu	apollo	apollo-dht	crates/apollo-dht/Cargo.toml	normal	yes	*	0.32.0					""
+hephaestus	hephaestus-wgpu	apollo	apollo-fft	crates/apollo-fft/Cargo.toml	normal	yes	*	0.32.0					""
+hephaestus	hephaestus-wgpu	apollo	apollo-frft	crates/apollo-frft/Cargo.toml	normal	yes	*	0.32.0					""
+hephaestus	hephaestus-wgpu	apollo	apollo-fwht	crates/apollo-fwht/Cargo.toml	normal	yes	*	0.32.0					""
+hephaestus	hephaestus-wgpu	apollo	apollo-gft	crates/apollo-gft/Cargo.toml	normal	yes	*	0.32.0					""
+hephaestus	hephaestus-wgpu	apollo	apollo-hilbert	crates/apollo-hilbert/Cargo.toml	normal	yes	*	0.32.0					""
+hephaestus	hephaestus-wgpu	apollo	apollo-mellin	crates/apollo-mellin/Cargo.toml	normal	yes	*	0.32.0					""
+hephaestus	hephaestus-wgpu	apollo	apollo-ntt	crates/apollo-ntt/Cargo.toml	normal	yes	*	0.32.0					""
+hephaestus	hephaestus-wgpu	apollo	apollo-nufft	crates/apollo-nufft/Cargo.toml	normal	yes	*	0.32.0					""
+hephaestus	hephaestus-wgpu	apollo	apollo-python	crates/apollo-python/Cargo.toml	normal	no	*	0.32.0					""
+hephaestus	hephaestus-wgpu	apollo	apollo-qft	crates/apollo-qft/Cargo.toml	normal	yes	*	0.32.0					""
+hephaestus	hephaestus-wgpu	apollo	apollo-radon	crates/apollo-radon/Cargo.toml	normal	yes	*	0.32.0					""
+hephaestus	hephaestus-wgpu	apollo	apollo-sdft	crates/apollo-sdft/Cargo.toml	normal	yes	*	0.32.0					""
+hephaestus	hephaestus-wgpu	apollo	apollo-sft	crates/apollo-sft/Cargo.toml	normal	yes	*	0.32.0					""
+hephaestus	hephaestus-wgpu	apollo	apollo-sht	crates/apollo-sht/Cargo.toml	normal	yes	*	0.32.0					""
+hephaestus	hephaestus-wgpu	apollo	apollo-stft	crates/apollo-stft/Cargo.toml	normal	yes	*	0.32.0					""
+hephaestus	hephaestus-wgpu	apollo	apollo-validation	crates/apollo-validation/Cargo.toml	normal	no	*	0.32.0					""
+hephaestus	hephaestus-wgpu	apollo	apollo-wavelet	crates/apollo-wavelet/Cargo.toml	normal	yes	*	0.32.0					""
+hephaestus	hephaestus-wgpu	athena	athena-hephaestus	crates/athena-hephaestus/Cargo.toml	dev	no	*	0.30.0				sparse	False
+hephaestus	hephaestus-wgpu	athena	athena-krylov	crates/athena/Cargo.toml	dev	no	*	0.30.0				sparse	False
+hephaestus	hephaestus-wgpu	coeus	coeus-wgpu	crates/coeus-wgpu/Cargo.toml	normal	no	*	0.32.0					""
+hephaestus	hephaestus-wgpu	helios	helios-gpu	crates/helios-gpu/Cargo.toml	normal	no	*	0.30.0					""
+hephaestus	hephaestus-wgpu	kwavers	kwavers-gpu	crates/kwavers-gpu/Cargo.toml	normal	yes	*	0.32.0				decomposition	False
+hephaestus	hephaestus-wgpu	melinoe	melinoe-atlas-device-contract	contracts/atlas-device/Cargo.toml	normal	no	*				../../../hephaestus/crates/hephaestus-wgpu		""
+hermes	hermes-simd	CFDrs	cfd-math	crates/cfd-math/Cargo.toml	normal	no	*	0.10.0					""
+hermes	hermes-simd	apollo	apollo-bench	crates/apollo-bench/Cargo.toml	normal	no	*	0.10.0	https://github.com/ryancinsight/hermes.git				""
+hermes	hermes-simd	apollo	apollo-czt	crates/apollo-czt/Cargo.toml	normal	no	*	0.10.0	https://github.com/ryancinsight/hermes.git				""
+hermes	hermes-simd	apollo	apollo-dctdst	crates/apollo-dctdst/Cargo.toml	normal	no	*	0.10.0	https://github.com/ryancinsight/hermes.git				""
+hermes	hermes-simd	apollo	apollo-dht	crates/apollo-dht/Cargo.toml	normal	no	*	0.10.0	https://github.com/ryancinsight/hermes.git				""
+hermes	hermes-simd	apollo	apollo-fft	crates/apollo-fft/Cargo.toml	normal	no	*	0.10.0	https://github.com/ryancinsight/hermes.git				""
+hermes	hermes-simd	apollo	apollo-frft	crates/apollo-frft/Cargo.toml	normal	no	*	0.10.0	https://github.com/ryancinsight/hermes.git				""
+hermes	hermes-simd	apollo	apollo-fwht	crates/apollo-fwht/Cargo.toml	normal	no	*	0.10.0	https://github.com/ryancinsight/hermes.git				""
+hermes	hermes-simd	apollo	apollo-gft	crates/apollo-gft/Cargo.toml	normal	no	*	0.10.0	https://github.com/ryancinsight/hermes.git				""
+hermes	hermes-simd	apollo	apollo-hilbert	crates/apollo-hilbert/Cargo.toml	normal	no	*	0.10.0	https://github.com/ryancinsight/hermes.git				""
+hermes	hermes-simd	apollo	apollo-mellin	crates/apollo-mellin/Cargo.toml	normal	no	*	0.10.0	https://github.com/ryancinsight/hermes.git				""
+hermes	hermes-simd	apollo	apollo-ntt	crates/apollo-ntt/Cargo.toml	normal	no	*	0.10.0	https://github.com/ryancinsight/hermes.git				""
+hermes	hermes-simd	apollo	apollo-nufft	crates/apollo-nufft/Cargo.toml	normal	no	*	0.10.0	https://github.com/ryancinsight/hermes.git				""
+hermes	hermes-simd	apollo	apollo-qft	crates/apollo-qft/Cargo.toml	normal	no	*	0.10.0	https://github.com/ryancinsight/hermes.git				""
+hermes	hermes-simd	apollo	apollo-radon	crates/apollo-radon/Cargo.toml	normal	no	*	0.10.0	https://github.com/ryancinsight/hermes.git				""
+hermes	hermes-simd	apollo	apollo-sdft	crates/apollo-sdft/Cargo.toml	normal	no	*	0.10.0	https://github.com/ryancinsight/hermes.git				""
+hermes	hermes-simd	apollo	apollo-sft	crates/apollo-sft/Cargo.toml	normal	no	*	0.10.0	https://github.com/ryancinsight/hermes.git				""
+hermes	hermes-simd	apollo	apollo-sht	crates/apollo-sht/Cargo.toml	normal	no	*	0.10.0	https://github.com/ryancinsight/hermes.git				""
+hermes	hermes-simd	apollo	apollo-stft	crates/apollo-stft/Cargo.toml	normal	no	*	0.10.0	https://github.com/ryancinsight/hermes.git				""
+hermes	hermes-simd	apollo	apollo-wavelet	crates/apollo-wavelet/Cargo.toml	normal	no	*	0.10.0	https://github.com/ryancinsight/hermes.git				""
+hermes	hermes-simd	coeus	coeus-core	crates/coeus-core/Cargo.toml	normal	no	*	0.10.0	https://github.com/ryancinsight/hermes.git				""
+hermes	hermes-simd	kwavers	kwavers	crates/kwavers/Cargo.toml	dev	no	*	0.10.0				std	False
+hermes	hermes-simd	kwavers	kwavers-math	crates/kwavers-math/Cargo.toml	normal	no	*	0.10.0				std	False
+hermes	hermes-simd	kwavers	kwavers-solver	crates/kwavers-solver/Cargo.toml	normal	no	*	0.10.0				std	False
+hermes	hermes-simd	leto	leto-ops	crates/leto-ops/Cargo.toml	normal	no	*	0.10.0	https://github.com/ryancinsight/hermes.git				""
+hermes	hermes-simd	metis	metis-platform	crates/metis-platform/Cargo.toml	normal	no	*	0.10.0	https://github.com/ryancinsight/hermes.git			std	False
+horae	horae-civil-time	CFDrs	cfd-core	crates/cfd-core/Cargo.toml	normal	no	*	0.1.0	https://github.com/ryancinsight/horae			serde	""
+horae	horae-civil-time	CFDrs	cfd-optim	crates/cfd-optim/Cargo.toml	normal	no	*	0.1.0	https://github.com/ryancinsight/horae			serde	""
+horae	horae-civil-time	CFDrs	cfd-validation	crates/cfd-validation/Cargo.toml	normal	no	*	0.1.0	https://github.com/ryancinsight/horae			serde	""
+horae	horae-civil-time	hermes	hermes-simd-benches	crates/hermes-simd-benches/Cargo.toml	normal	no	*	0.1.0	https://github.com/ryancinsight/horae				""
+horae	horae-civil-time	kwavers	kwavers	crates/kwavers/Cargo.toml	dev	no	*	0.1.0					""
+horae	horae-civil-time	kwavers	kwavers-analysis	crates/kwavers-analysis/Cargo.toml	normal	no	*	0.1.0					""
+horae	horae-civil-time	kwavers	xtask	xtask/Cargo.toml	normal	no	*	0.1.0					""
+horae	horae-civil-time	ritk	ritk-io	crates/ritk-io/Cargo.toml	normal	no	*	0.1.0					""
+horae	horae-time	harmonia	harmonia-coupling	Cargo.toml	normal	no	*	0.4.0					False
+horae	horae-time	helios	helios-domain	crates/helios-domain/Cargo.toml	normal	no	*	0.4.0					""
+horae	horae-time	prometheus	prometheus-kinetics	Cargo.toml	normal	yes	*	0.4.0					False
+hyperion	hyperion	atlas	photomedicine-verification	verification/photomedicine/Cargo.toml	normal	no	*		https://github.com/ryancinsight/hyperion	584de5084193ab0901ad5d943b4bb54b2e3be711			""
+hyperion	hyperion-photon-mc	atlas	weberbrain-transport	verification/ct-optical-transport/Cargo.toml	normal	no	*	0.2.0	https://github.com/ryancinsight/hyperion	584de5084193ab0901ad5d943b4bb54b2e3be711			""
+hyperion	hyperion-photon-mc	kwavers	kwavers-physics	crates/kwavers-physics/Cargo.toml	normal	no	*	0.2.0	https://github.com/ryancinsight/hyperion	584de5084193ab0901ad5d943b4bb54b2e3be711			""
+iris	iris-viz	CFDrs	cfd-1d	crates/cfd-1d/Cargo.toml	dev	no	*	0.1.4					""
+iris	iris-viz	CFDrs	cfd-2d	crates/cfd-2d/Cargo.toml	dev	no	*	0.1.4					""
+iris	iris-viz	CFDrs	cfd-schematics	crates/cfd-schematics/Cargo.toml	normal	no	*	0.1.4					""
+iris	iris-viz	electra	electra-iris-ac	integrations/iris-ac/Cargo.toml	normal	no	*		https://github.com/ryancinsight/iris.git	7f378a654cb06fa22e4863e97db26b8f57d238c3			False
+iris	iris-viz	electra	electra-metis-probe	integrations/metis-probe/Cargo.toml	normal	no	*		https://github.com/ryancinsight/iris.git	7f378a654cb06fa22e4863e97db26b8f57d238c3			False
+iris	iris-viz	kwavers	kwavers-analysis	crates/kwavers-analysis/Cargo.toml	normal	yes	*	0.1.4					""
+iris	iris-viz	metis	metis-frontend	crates/metis-frontend/Cargo.toml	normal	no	*	0.1.4	https://github.com/ryancinsight/iris				""
+iris	iris-viz	metis	metis-ui	Cargo.toml	dev	no	*	0.1.4	https://github.com/ryancinsight/iris				""
+iris	iris-viz	metis	metis-ui-lang	crates/metis-ui-lang/Cargo.toml	normal	no	*	0.1.4	https://github.com/ryancinsight/iris				""
+iris	iris-viz	ritk	ritk-snap	crates/ritk-snap/Cargo.toml	normal	no	*	0.1.4				serde	""
+iris	iris-viz	ritk	ritk-vtk	crates/ritk-vtk/Cargo.toml	normal	no	*	0.1.4					""
+kwavers	kwavers-driver	electra	electra-place-study	integrations/place-study/Cargo.toml	normal	no	*		https://github.com/ryancinsight/kwavers.git	34fa3f47ae07e28d433b10a22c746f2c982e042e			""
+leto	leto	CFDrs	cfd-1d	crates/cfd-1d/Cargo.toml	normal	no	*	0.52.0				std	False
+leto	leto	CFDrs	cfd-2d	crates/cfd-2d/Cargo.toml	normal	no	*	0.52.0				std	False
+leto	leto	CFDrs	cfd-3d	crates/cfd-3d/Cargo.toml	normal	no	*	0.52.0				std	False
+leto	leto	CFDrs	cfd-core	crates/cfd-core/Cargo.toml	normal	no	*	0.52.0				std	False
+leto	leto	CFDrs	cfd-io	crates/cfd-io/Cargo.toml	normal	no	*	0.52.0				std	False
+leto	leto	CFDrs	cfd-math	crates/cfd-math/Cargo.toml	normal	no	*	0.52.0				std	False
+leto	leto	CFDrs	cfd-python	crates/cfd-python/Cargo.toml	normal	no	*	0.52.0				std	False
+leto	leto	CFDrs	cfd-validation	crates/cfd-validation/Cargo.toml	normal	no	*	0.52.0				std	False
+leto	leto	apollo	apollo-czt	crates/apollo-czt/Cargo.toml	normal	no	*	0.52.0					""
+leto	leto	apollo	apollo-dctdst	crates/apollo-dctdst/Cargo.toml	normal	no	*	0.52.0					""
+leto	leto	apollo	apollo-dht	crates/apollo-dht/Cargo.toml	normal	no	*	0.52.0					""
+leto	leto	apollo	apollo-fft	crates/apollo-fft/Cargo.toml	normal	no	*	0.52.0					""
+leto	leto	apollo	apollo-frft	crates/apollo-frft/Cargo.toml	normal	no	*	0.52.0					""
+leto	leto	apollo	apollo-fwht	crates/apollo-fwht/Cargo.toml	normal	no	*	0.52.0					""
+leto	leto	apollo	apollo-gft	crates/apollo-gft/Cargo.toml	normal	no	*	0.52.0					""
+leto	leto	apollo	apollo-hilbert	crates/apollo-hilbert/Cargo.toml	normal	no	*	0.52.0					""
+leto	leto	apollo	apollo-leto-interop	crates/apollo-leto-interop/Cargo.toml	normal	no	*	0.52.0					""
+leto	leto	apollo	apollo-mellin	crates/apollo-mellin/Cargo.toml	normal	no	*	0.52.0					""
+leto	leto	apollo	apollo-ntt	crates/apollo-ntt/Cargo.toml	normal	no	*	0.52.0					""
+leto	leto	apollo	apollo-nufft	crates/apollo-nufft/Cargo.toml	normal	no	*	0.52.0					""
+leto	leto	apollo	apollo-python	crates/apollo-python/Cargo.toml	normal	no	*	0.52.0					""
+leto	leto	apollo	apollo-qft	crates/apollo-qft/Cargo.toml	normal	no	*	0.52.0					""
+leto	leto	apollo	apollo-radon	crates/apollo-radon/Cargo.toml	normal	no	*	0.52.0					""
+leto	leto	apollo	apollo-sdft	crates/apollo-sdft/Cargo.toml	normal	no	*	0.52.0					""
+leto	leto	apollo	apollo-sft	crates/apollo-sft/Cargo.toml	normal	no	*	0.52.0					""
+leto	leto	apollo	apollo-sht	crates/apollo-sht/Cargo.toml	normal	no	*	0.52.0					""
+leto	leto	apollo	apollo-stft	crates/apollo-stft/Cargo.toml	normal	no	*	0.52.0					""
+leto	leto	apollo	apollo-validation	crates/apollo-validation/Cargo.toml	normal	no	*	0.52.0					""
+leto	leto	apollo	apollo-wavelet	crates/apollo-wavelet/Cargo.toml	normal	no	*	0.52.0					""
+leto	leto	ares	ares-coupling	crates/ares-coupling/Cargo.toml	normal	no	*	0.52.0				std	""
+leto	leto	ares	ares-operator	crates/ares-operator/Cargo.toml	normal	no	*	0.52.0				std	""
+leto	leto	athena	athena-krylov	crates/athena/Cargo.toml	dev	no	*	0.52.0				std	False
+leto	leto	athena	athena-leto	crates/athena-leto/Cargo.toml	normal	no	*	0.52.0				std	False
+leto	leto	coeus	coeus-accelerator	crates/coeus-accelerator/Cargo.toml	normal	no	*	0.52.0					""
+leto	leto	coeus	coeus-cpu	crates/coeus-cpu/Cargo.toml	normal	no	*	0.52.0					""
+leto	leto	coeus	coeus-cuda	crates/coeus-cuda/Cargo.toml	normal	no	*	0.52.0					""
+leto	leto	coeus	coeus-ops	crates/coeus-ops/Cargo.toml	normal	no	*	0.52.0					""
+leto	leto	coeus	coeus-optim	crates/coeus-optim/Cargo.toml	normal	no	*	0.52.0					""
+leto	leto	coeus	coeus-tensor	crates/coeus-tensor/Cargo.toml	dev	no	*	0.52.0					""
+leto	leto	coeus	coeus-wgpu	crates/coeus-wgpu/Cargo.toml	normal	no	*	0.52.0					""
+leto	leto	electra	electra-leto-direct	integrations/leto-direct/Cargo.toml	normal	no	*	=0.52.0					False
+leto	leto	gaia	gaia-mesh	Cargo.toml	normal	no	*	0.52.0	https://github.com/ryancinsight/leto.git			std,serde	False
+leto	leto	helios	helios-domain	crates/helios-domain/Cargo.toml	normal	no	*	0.52.0				std	False
+leto	leto	helios	helios-gpu	crates/helios-gpu/Cargo.toml	normal	no	*	0.52.0				std	False
+leto	leto	helios	helios-math	crates/helios-math/Cargo.toml	normal	yes	*	0.52.0				std	False
+leto	leto	hephaestus	hephaestus-conformance	crates/hephaestus-conformance/Cargo.toml	normal	no	*	0.52.0				std	False
+leto	leto	hephaestus	hephaestus-core	crates/hephaestus-core/Cargo.toml	normal	no	*	0.52.0				std	False
+leto	leto	hephaestus	hephaestus-cuda	crates/hephaestus-cuda/Cargo.toml	normal	no	*	0.52.0				std,parallel,mnemosyne-memory	False
+leto	leto	hephaestus	hephaestus-host	crates/hephaestus-host/Cargo.toml	normal	no	*	0.52.0				std	False
+leto	leto	hephaestus	hephaestus-metal	crates/hephaestus-metal/Cargo.toml	normal	no	*	0.52.0				std,parallel,mnemosyne-memory	False
+leto	leto	hephaestus	hephaestus-python	crates/hephaestus-python/Cargo.toml	normal	no	*	0.52.0				std,parallel,mnemosyne-memory	False
+leto	leto	hephaestus	hephaestus-rocm	crates/hephaestus-rocm/Cargo.toml	normal	no	*	0.52.0				std,parallel,mnemosyne-memory	False
+leto	leto	hephaestus	hephaestus-wgpu	crates/hephaestus-wgpu/Cargo.toml	normal	no	*	0.52.0				std,parallel,mnemosyne-memory	False
+leto	leto	kwavers	kwavers	crates/kwavers/Cargo.toml	normal	no	*	0.52.0				std	False
+leto	leto	kwavers	kwavers-analysis	crates/kwavers-analysis/Cargo.toml	dev	no	*	0.52.0				std	False
+leto	leto	kwavers	kwavers-analysis	crates/kwavers-analysis/Cargo.toml	normal	no	*	0.52.0				std	False
+leto	leto	kwavers	kwavers-boundary	crates/kwavers-boundary/Cargo.toml	normal	no	*	0.52.0				std	False
+leto	leto	kwavers	kwavers-core	crates/kwavers-core/Cargo.toml	normal	no	*	0.52.0				std	False
+leto	leto	kwavers	kwavers-diagnostics	crates/kwavers-diagnostics/Cargo.toml	normal	no	*	0.52.0				std	False
+leto	leto	kwavers	kwavers-field	crates/kwavers-field/Cargo.toml	normal	no	*	0.52.0				std	False
+leto	leto	kwavers	kwavers-gpu	crates/kwavers-gpu/Cargo.toml	normal	no	*	0.52.0				std	False
+leto	leto	kwavers	kwavers-grid	crates/kwavers-grid/Cargo.toml	normal	no	*	0.52.0				std	False
+leto	leto	kwavers	kwavers-imaging	crates/kwavers-imaging/Cargo.toml	normal	no	*	0.52.0				std	False
+leto	leto	kwavers	kwavers-math	crates/kwavers-math/Cargo.toml	normal	no	*	0.52.0				std	False
+leto	leto	kwavers	kwavers-medium	crates/kwavers-medium/Cargo.toml	normal	no	*	0.52.0				std	False
+leto	leto	kwavers	kwavers-mesh	crates/kwavers-mesh/Cargo.toml	normal	no	*	0.52.0				std	False
+leto	leto	kwavers	kwavers-phantom	crates/kwavers-phantom/Cargo.toml	normal	no	*	0.52.0				std	False
+leto	leto	kwavers	kwavers-physics	crates/kwavers-physics/Cargo.toml	normal	no	*	0.52.0				std	False
+leto	leto	kwavers	kwavers-python	crates/kwavers-python/Cargo.toml	normal	no	*	0.52.0				std	False
+leto	leto	kwavers	kwavers-receiver	crates/kwavers-receiver/Cargo.toml	normal	no	*	0.52.0				std	False
+leto	leto	kwavers	kwavers-signal	crates/kwavers-signal/Cargo.toml	normal	no	*	0.52.0				std	False
+leto	leto	kwavers	kwavers-simulation	crates/kwavers-simulation/Cargo.toml	normal	no	*	0.52.0				std	False
+leto	leto	kwavers	kwavers-solver	crates/kwavers-solver/Cargo.toml	normal	no	*	0.52.0				std	False
+leto	leto	kwavers	kwavers-source	crates/kwavers-source/Cargo.toml	normal	no	*	0.52.0				std	False
+leto	leto	kwavers	kwavers-therapy	crates/kwavers-therapy/Cargo.toml	normal	no	*	0.52.0				std	False
+leto	leto	kwavers	kwavers-transducer	crates/kwavers-transducer/Cargo.toml	normal	no	*	0.52.0				std	False
+leto	leto	prometheus	prometheus-kinetics	Cargo.toml	normal	yes	*	0.52.0	https://github.com/ryancinsight/leto			std	False
+leto	leto	ritk	ritk-cli	crates/ritk-cli/Cargo.toml	normal	no	*	0.52.0					""
+leto	leto	ritk	ritk-connectome	crates/ritk-connectome/Cargo.toml	dev	no	*	0.52.0					""
+leto	leto	ritk	ritk-diffusion	crates/ritk-diffusion/Cargo.toml	normal	no	*	0.52.0					""
+leto	leto	ritk	ritk-filter	crates/ritk-filter/Cargo.toml	normal	no	*	0.52.0					""
+leto	leto	ritk	ritk-python	crates/ritk-python/Cargo.toml	normal	no	*	0.52.0					""
+leto	leto	ritk	ritk-registration	crates/ritk-registration/Cargo.toml	normal	no	*	0.52.0					""
+leto	leto	ritk	ritk-segmentation	crates/ritk-segmentation/Cargo.toml	normal	no	*	0.52.0					""
+leto	leto	ritk	ritk-spatial	crates/ritk-spatial/Cargo.toml	normal	no	*	0.52.0					""
+leto	leto	ritk	ritk-tck	crates/ritk-tck/Cargo.toml	normal	no	*	0.52.0					""
+leto	leto	ritk	ritk-tractography	crates/ritk-tractography/Cargo.toml	normal	no	*	0.52.0					""
+leto	leto	ritk	ritk-trk	crates/ritk-trk/Cargo.toml	normal	no	*	0.52.0					""
+leto	leto	ritk	ritk-trx	crates/ritk-trx/Cargo.toml	normal	no	*	0.52.0					""
+leto	leto-ops	CFDrs	cfd-1d	crates/cfd-1d/Cargo.toml	normal	no	*	0.52.0				std	False
+leto	leto-ops	CFDrs	cfd-2d	crates/cfd-2d/Cargo.toml	normal	no	*	0.52.0				std	False
+leto	leto-ops	CFDrs	cfd-3d	crates/cfd-3d/Cargo.toml	normal	no	*	0.52.0				std	False
+leto	leto-ops	CFDrs	cfd-core	crates/cfd-core/Cargo.toml	normal	no	*	0.52.0				std	False
+leto	leto-ops	CFDrs	cfd-math	crates/cfd-math/Cargo.toml	normal	no	*	0.52.0				std	False
+leto	leto-ops	CFDrs	cfd-validation	crates/cfd-validation/Cargo.toml	normal	no	*	0.52.0				std	False
+leto	leto-ops	apollo	apollo-fft	crates/apollo-fft/Cargo.toml	normal	no	*	0.52.0					""
+leto	leto-ops	apollo	apollo-frft	crates/apollo-frft/Cargo.toml	normal	no	*	0.52.0					""
+leto	leto-ops	apollo	apollo-gft	crates/apollo-gft/Cargo.toml	normal	no	*	0.52.0					""
+leto	leto-ops	ares	ares-coupling	crates/ares-coupling/Cargo.toml	normal	no	*	0.52.0				std	""
+leto	leto-ops	ares	ares-operator	crates/ares-operator/Cargo.toml	normal	no	*	0.52.0				std	""
+leto	leto-ops	athena	athena-hephaestus	crates/athena-hephaestus/Cargo.toml	dev	no	*	0.52.0				std	False
+leto	leto-ops	athena	athena-krylov	crates/athena/Cargo.toml	dev	no	*	0.52.0				std	False
+leto	leto-ops	athena	athena-leto	crates/athena-leto/Cargo.toml	normal	no	*	0.52.0				std	False
+leto	leto-ops	coeus	coeus-accelerator	crates/coeus-accelerator/Cargo.toml	normal	no	*	0.52.0					""
+leto	leto-ops	coeus	coeus-autograd	crates/coeus-autograd/Cargo.toml	normal	no	*	0.52.0					""
+leto	leto-ops	coeus	coeus-cpu	crates/coeus-cpu/Cargo.toml	normal	no	*	0.52.0					""
+leto	leto-ops	coeus	coeus-cuda	crates/coeus-cuda/Cargo.toml	normal	no	*	0.52.0					""
+leto	leto-ops	coeus	coeus-metal	crates/coeus-metal/Cargo.toml	normal	no	*	0.52.0					""
+leto	leto-ops	coeus	coeus-nn	crates/coeus-nn/Cargo.toml	normal	no	*	0.52.0					""
+leto	leto-ops	coeus	coeus-ops	crates/coeus-ops/Cargo.toml	normal	no	*	0.52.0					""
+leto	leto-ops	coeus	coeus-optim	crates/coeus-optim/Cargo.toml	normal	no	*	0.52.0					""
+leto	leto-ops	coeus	coeus-rocm	crates/coeus-rocm/Cargo.toml	normal	no	*	0.52.0					""
+leto	leto-ops	coeus	coeus-tensor	crates/coeus-tensor/Cargo.toml	dev	no	*	0.52.0					""
+leto	leto-ops	coeus	coeus-wgpu	crates/coeus-wgpu/Cargo.toml	normal	no	*	0.52.0					""
+leto	leto-ops	electra	electra-leto-direct	integrations/leto-direct/Cargo.toml	normal	no	*	=0.52.0					False
+leto	leto-ops	hephaestus	hephaestus-conformance	crates/hephaestus-conformance/Cargo.toml	normal	no	*	0.52.0				std,mnemosyne-memory,topology	False
+leto	leto-ops	hephaestus	hephaestus-cuda	crates/hephaestus-cuda/Cargo.toml	normal	no	*	0.52.0				std,mnemosyne-memory,topology	False
+leto	leto-ops	hephaestus	hephaestus-host	crates/hephaestus-host/Cargo.toml	normal	no	*	0.52.0				std,mnemosyne-memory,topology	False
+leto	leto-ops	hephaestus	hephaestus-metal	crates/hephaestus-metal/Cargo.toml	dev	no	*	0.52.0				std,mnemosyne-memory,topology	False
+leto	leto-ops	hephaestus	hephaestus-metal	crates/hephaestus-metal/Cargo.toml	normal	no	*	0.52.0				std,mnemosyne-memory,topology	False
+leto	leto-ops	hephaestus	hephaestus-python	crates/hephaestus-python/Cargo.toml	normal	no	*	0.52.0				std,mnemosyne-memory,topology	False
+leto	leto-ops	hephaestus	hephaestus-rocm	crates/hephaestus-rocm/Cargo.toml	normal	no	*	0.52.0				std,mnemosyne-memory,topology	False
+leto	leto-ops	hephaestus	hephaestus-wgpu	crates/hephaestus-wgpu/Cargo.toml	dev	no	*	0.52.0				std,mnemosyne-memory,topology	False
+leto	leto-ops	hephaestus	hephaestus-wgpu	crates/hephaestus-wgpu/Cargo.toml	normal	yes	*	0.52.0				std,mnemosyne-memory,topology	False
+leto	leto-ops	kwavers	kwavers	crates/kwavers/Cargo.toml	dev	no	*	0.52.0				std	False
+leto	leto-ops	kwavers	kwavers-analysis	crates/kwavers-analysis/Cargo.toml	normal	no	*	0.52.0				std	False
+leto	leto-ops	kwavers	kwavers-boundary	crates/kwavers-boundary/Cargo.toml	normal	no	*	0.52.0				std	False
+leto	leto-ops	kwavers	kwavers-diagnostics	crates/kwavers-diagnostics/Cargo.toml	normal	no	*	0.52.0				std	False
+leto	leto-ops	kwavers	kwavers-math	crates/kwavers-math/Cargo.toml	normal	no	*	0.52.0				std	False
+leto	leto-ops	kwavers	kwavers-medium	crates/kwavers-medium/Cargo.toml	normal	no	*	0.52.0				std	False
+leto	leto-ops	kwavers	kwavers-python	crates/kwavers-python/Cargo.toml	normal	no	*	0.52.0				std	False
+leto	leto-ops	kwavers	kwavers-signal	crates/kwavers-signal/Cargo.toml	normal	no	*	0.52.0				std	False
+leto	leto-ops	kwavers	kwavers-solver	crates/kwavers-solver/Cargo.toml	normal	no	*	0.52.0				std	False
+leto	leto-ops	kwavers	kwavers-therapy	crates/kwavers-therapy/Cargo.toml	normal	no	*	0.52.0				std	False
+leto	leto-ops	kwavers	kwavers-transducer	crates/kwavers-transducer/Cargo.toml	normal	no	*	0.52.0				std	False
+leto	leto-ops	ritk	ritk-diffusion	crates/ritk-diffusion/Cargo.toml	normal	no	*	0.52.0					""
+leto	leto-ops	ritk	ritk-filter	crates/ritk-filter/Cargo.toml	normal	no	*	0.52.0					""
+leto	leto-ops	ritk	ritk-model	crates/ritk-model/Cargo.toml	normal	no	*	0.52.0					""
+leto	leto-ops	ritk	ritk-registration	crates/ritk-registration/Cargo.toml	normal	no	*	0.52.0					""
+leto	leto-ops	ritk	ritk-segmentation	crates/ritk-segmentation/Cargo.toml	normal	no	*	0.52.0					""
+melinoe	melinoe	CFDrs	cfd-core	crates/cfd-core/Cargo.toml	normal	no	*	0.10.0				std	False
+melinoe	melinoe	apollo	apollo-validation	crates/apollo-validation/Cargo.toml	normal	no	*	0.10.0	https://github.com/ryancinsight/melinoe.git			alloc	False
+melinoe	melinoe	gaia	gaia-mesh	Cargo.toml	normal	no	*	0.10.0	https://github.com/ryancinsight/melinoe.git			alloc	False
+melinoe	melinoe	mnemosyne	mnemosyne-heap	crates/mnemosyne-heap/Cargo.toml	normal	no	*	0.10.0	https://github.com/ryancinsight/melinoe.git				False
+melinoe	melinoe	mnemosyne	mnemosyne-local	crates/mnemosyne-local/Cargo.toml	normal	no	*	0.10.0	https://github.com/ryancinsight/melinoe.git			std	False
+melinoe	melinoe	moirai	moirai-executor	moirai-executor/Cargo.toml	normal	no	*	0.10.0	https://github.com/ryancinsight/melinoe.git			std	False
+melinoe	melinoe	moirai	moirai-pal	moirai-pal/Cargo.toml	normal	no	*	0.10.0	https://github.com/ryancinsight/melinoe.git			std	False
+melinoe	melinoe	moirai	moirai-parallel	moirai-parallel/Cargo.toml	normal	no	*	0.10.0	https://github.com/ryancinsight/melinoe.git				False
+melinoe	melinoe	moirai	moirai-runtime	moirai/Cargo.toml	normal	yes	*	0.10.0	https://github.com/ryancinsight/melinoe.git				False
+melinoe	melinoe	themis	themis-topology	Cargo.toml	normal	yes	*	0.10.0	https://github.com/ryancinsight/melinoe.git				False
+metis	metis-core	electra	electra-metis-probe	integrations/metis-probe/Cargo.toml	normal	no	*		https://github.com/ryancinsight/metis.git	b20399c1a2888b5c404ac05d8dd9851fe4412d7e			""
+metis	metis-core	ritk	ritk-snap	crates/ritk-snap/Cargo.toml	normal	no	*	0.5.0	https://github.com/ryancinsight/metis.git				""
+metis	metis-platform	electra	electra-metis-probe	integrations/metis-probe/Cargo.toml	normal	no	*		https://github.com/ryancinsight/metis.git	b20399c1a2888b5c404ac05d8dd9851fe4412d7e			""
+metis	metis-platform	ritk	ritk-snap	crates/ritk-snap/Cargo.toml	normal	no	*	0.5.0	https://github.com/ryancinsight/metis.git				""
+metis	metis-ui-lang	ritk	ritk-snap	crates/ritk-snap/Cargo.toml	normal	no	*	0.5.0	https://github.com/ryancinsight/metis.git				""
+metis	metis-web	ritk	ritk-snap	crates/ritk-snap/Cargo.toml	normal	no	*	0.5.0	https://github.com/ryancinsight/metis.git				""
+mnemosyne	mnemosyne-arena	athena	athena-leto	crates/athena-leto/Cargo.toml	dev	no	*	0.7.2				eunomia	""
+mnemosyne	mnemosyne-arena	helios	helios-planning	crates/helios-planning/Cargo.toml	normal	no	*	0.7.2					""
+mnemosyne	mnemosyne-arena	kwavers	kwavers-core	crates/kwavers-core/Cargo.toml	normal	no	*	0.7.2					""
+mnemosyne	mnemosyne-backend	kwavers	kwavers-core	crates/kwavers-core/Cargo.toml	normal	no	*	0.6.0					""
+mnemosyne	mnemosyne-heap	kwavers	kwavers-core	crates/kwavers-core/Cargo.toml	normal	no	*	0.7.0					""
+mnemosyne	mnemosyne-memory	apollo	apollo-czt	crates/apollo-czt/Cargo.toml	normal	no	*	0.10.2	https://github.com/ryancinsight/Mnemosyne.git			eunomia	""
+mnemosyne	mnemosyne-memory	apollo	apollo-dctdst	crates/apollo-dctdst/Cargo.toml	normal	no	*	0.10.2	https://github.com/ryancinsight/Mnemosyne.git			eunomia	""
+mnemosyne	mnemosyne-memory	apollo	apollo-dht	crates/apollo-dht/Cargo.toml	normal	no	*	0.10.2	https://github.com/ryancinsight/Mnemosyne.git			eunomia	""
+mnemosyne	mnemosyne-memory	apollo	apollo-fft	crates/apollo-fft/Cargo.toml	normal	no	*	0.10.2	https://github.com/ryancinsight/Mnemosyne.git			eunomia	""
+mnemosyne	mnemosyne-memory	apollo	apollo-frft	crates/apollo-frft/Cargo.toml	normal	no	*	0.10.2	https://github.com/ryancinsight/Mnemosyne.git			eunomia	""
+mnemosyne	mnemosyne-memory	apollo	apollo-fwht	crates/apollo-fwht/Cargo.toml	normal	no	*	0.10.2	https://github.com/ryancinsight/Mnemosyne.git			eunomia	""
+mnemosyne	mnemosyne-memory	apollo	apollo-gft	crates/apollo-gft/Cargo.toml	normal	no	*	0.10.2	https://github.com/ryancinsight/Mnemosyne.git			eunomia	""
+mnemosyne	mnemosyne-memory	apollo	apollo-hilbert	crates/apollo-hilbert/Cargo.toml	normal	no	*	0.10.2	https://github.com/ryancinsight/Mnemosyne.git			eunomia	""
+mnemosyne	mnemosyne-memory	apollo	apollo-mellin	crates/apollo-mellin/Cargo.toml	normal	no	*	0.10.2	https://github.com/ryancinsight/Mnemosyne.git			eunomia	""
+mnemosyne	mnemosyne-memory	apollo	apollo-nufft	crates/apollo-nufft/Cargo.toml	normal	no	*	0.10.2	https://github.com/ryancinsight/Mnemosyne.git			eunomia	""
+mnemosyne	mnemosyne-memory	apollo	apollo-qft	crates/apollo-qft/Cargo.toml	normal	no	*	0.10.2	https://github.com/ryancinsight/Mnemosyne.git			eunomia	""
+mnemosyne	mnemosyne-memory	apollo	apollo-radon	crates/apollo-radon/Cargo.toml	normal	no	*	0.10.2	https://github.com/ryancinsight/Mnemosyne.git			eunomia	""
+mnemosyne	mnemosyne-memory	apollo	apollo-sdft	crates/apollo-sdft/Cargo.toml	normal	no	*	0.10.2	https://github.com/ryancinsight/Mnemosyne.git			eunomia	""
+mnemosyne	mnemosyne-memory	apollo	apollo-sft	crates/apollo-sft/Cargo.toml	normal	no	*	0.10.2	https://github.com/ryancinsight/Mnemosyne.git			eunomia	""
+mnemosyne	mnemosyne-memory	apollo	apollo-sht	crates/apollo-sht/Cargo.toml	normal	no	*	0.10.2	https://github.com/ryancinsight/Mnemosyne.git			eunomia	""
+mnemosyne	mnemosyne-memory	apollo	apollo-stft	crates/apollo-stft/Cargo.toml	normal	no	*	0.10.2	https://github.com/ryancinsight/Mnemosyne.git			eunomia	""
+mnemosyne	mnemosyne-memory	apollo	apollo-validation	crates/apollo-validation/Cargo.toml	dev	no	*	0.10.2	https://github.com/ryancinsight/Mnemosyne.git			eunomia	""
+mnemosyne	mnemosyne-memory	apollo	apollo-wavelet	crates/apollo-wavelet/Cargo.toml	normal	no	*	0.10.2	https://github.com/ryancinsight/Mnemosyne.git			eunomia	""
+mnemosyne	mnemosyne-memory	apollo	xtask	xtask/Cargo.toml	normal	no	*	0.10.2	https://github.com/ryancinsight/Mnemosyne.git			eunomia	""
+mnemosyne	mnemosyne-memory	asclepius	asclepius	crates/asclepius/Cargo.toml	dev	no	*	0.10.2					False
+mnemosyne	mnemosyne-memory	athena	athena-leto	crates/athena-leto/Cargo.toml	dev	no	*	0.10.2				eunomia	""
+mnemosyne	mnemosyne-memory	coeus	coeus-autograd	crates/coeus-autograd/Cargo.toml	normal	no	*	0.10.2	https://github.com/ryancinsight/Mnemosyne.git				""
+mnemosyne	mnemosyne-memory	coeus	coeus-core	crates/coeus-core/Cargo.toml	normal	no	*	0.10.2	https://github.com/ryancinsight/Mnemosyne.git				""
+mnemosyne	mnemosyne-memory	coeus	coeus-python	crates/coeus-python/Cargo.toml	normal	yes	*	0.10.2	https://github.com/ryancinsight/Mnemosyne.git				""
+mnemosyne	mnemosyne-memory	coeus	coeus-tensor	crates/coeus-tensor/Cargo.toml	dev	no	*	0.10.2	https://github.com/ryancinsight/Mnemosyne.git				""
+mnemosyne	mnemosyne-memory	gaia	gaia-mesh	Cargo.toml	dev	no	*	0.10.0	https://github.com/ryancinsight/Mnemosyne.git				False
+mnemosyne	mnemosyne-memory	gaia	gaia-mesh	Cargo.toml	normal	no	*	0.10.0	https://github.com/ryancinsight/Mnemosyne.git				False
+mnemosyne	mnemosyne-memory	harmonia	harmonia-coupling	Cargo.toml	dev	no	*	0.10.2	https://github.com/ryancinsight/Mnemosyne.git				False
+mnemosyne	mnemosyne-memory	helios	helios-allocator	crates/helios-allocator/Cargo.toml	normal	no	*	0.10.2					""
+mnemosyne	mnemosyne-memory	hermes	hermes-simd	crates/hermes-simd/Cargo.toml	dev	no	*	0.10.0	https://github.com/ryancinsight/Mnemosyne.git				False
+mnemosyne	mnemosyne-memory	hermes	hermes-simd-core	crates/hermes-simd-core/Cargo.toml	normal	yes	*	0.10.0	https://github.com/ryancinsight/Mnemosyne.git				False
+mnemosyne	mnemosyne-memory	horae	horae-time	Cargo.toml	dev	no	*	0.10.0	https://github.com/ryancinsight/Mnemosyne				False
+mnemosyne	mnemosyne-memory	hyperion	hyperion	Cargo.toml	dev	no	*	0.10.0	https://github.com/ryancinsight/Mnemosyne				False
+mnemosyne	mnemosyne-memory	kwavers	kwavers	crates/kwavers/Cargo.toml	normal	no	*	0.10.2					""
+mnemosyne	mnemosyne-memory	kwavers	kwavers-boundary	crates/kwavers-boundary/Cargo.toml	normal	no	*	0.10.2					""
+mnemosyne	mnemosyne-memory	kwavers	kwavers-gpu	crates/kwavers-gpu/Cargo.toml	dev	no	*	0.10.2					""
+mnemosyne	mnemosyne-memory	kwavers	kwavers-grid	crates/kwavers-grid/Cargo.toml	dev	no	*	0.10.2					""
+mnemosyne	mnemosyne-memory	kwavers	kwavers-physics	crates/kwavers-physics/Cargo.toml	dev	no	*	0.10.2					""
+mnemosyne	mnemosyne-memory	kwavers	kwavers-solver	crates/kwavers-solver/Cargo.toml	dev	no	*	0.10.2					""
+mnemosyne	mnemosyne-memory	kwavers	xtask	xtask/Cargo.toml	normal	no	*	0.10.2					""
+mnemosyne	mnemosyne-memory	leto	leto	crates/leto/Cargo.toml	normal	yes	*	0.10.0	https://github.com/ryancinsight/Mnemosyne.git			eunomia	""
+mnemosyne	mnemosyne-memory	moirai	moirai-async	moirai-async/Cargo.toml	dev	no	*	0.10.0	https://github.com/ryancinsight/Mnemosyne.git				False
+mnemosyne	mnemosyne-memory	moirai	moirai-benchmarks	benchmarks/Cargo.toml	normal	no	*	0.10.0	https://github.com/ryancinsight/Mnemosyne.git				False
+mnemosyne	mnemosyne-memory	moirai	moirai-core	moirai-core/Cargo.toml	normal	yes	*	0.10.0	https://github.com/ryancinsight/Mnemosyne.git				False
+mnemosyne	mnemosyne-memory	moirai	moirai-executor	moirai-executor/Cargo.toml	normal	yes	*	0.10.0	https://github.com/ryancinsight/Mnemosyne.git				False
+mnemosyne	mnemosyne-memory	moirai	moirai-runtime	moirai/Cargo.toml	normal	yes	*	0.10.0	https://github.com/ryancinsight/Mnemosyne.git				False
+mnemosyne	mnemosyne-memory	moirai	moirai-scheduler	moirai-scheduler/Cargo.toml	normal	yes	*	0.10.0	https://github.com/ryancinsight/Mnemosyne.git				False
+mnemosyne	mnemosyne-memory	proteus	proteus-mat	Cargo.toml	dev	no	*	0.10.0	https://github.com/ryancinsight/Mnemosyne.git				False
+mnemosyne	mnemosyne-memory	ritk	ritk-cli	crates/ritk-cli/Cargo.toml	normal	no	*	0.10.2				std_tls,eunomia	False
+mnemosyne	mnemosyne-memory	ritk	ritk-core	crates/ritk-core/Cargo.toml	normal	no	*	0.10.2				std_tls,eunomia	False
+mnemosyne	mnemosyne-memory	ritk	ritk-filter	crates/ritk-filter/Cargo.toml	normal	no	*	0.10.2				std_tls,eunomia	False
+mnemosyne	mnemosyne-memory	ritk	ritk-segmentation	crates/ritk-segmentation/Cargo.toml	normal	no	*	0.10.2				std_tls,eunomia	False
+mnemosyne	mnemosyne-memory	ritk	ritk-snap	crates/ritk-snap/Cargo.toml	normal	no	*	0.10.2				std_tls,eunomia	False
+mnemosyne	mnemosyne-memory	ritk	xtask	xtask/Cargo.toml	normal	no	*	0.10.2				std_tls,eunomia	False
+mnemosyne	mnemosyne-memory	tyche	tyche-core	crates/tyche-core/Cargo.toml	dev	no	*	0.10.0	https://github.com/ryancinsight/Mnemosyne				False
+mnemosyne	mnemosyne-memory-core	kwavers	kwavers-core	crates/kwavers-core/Cargo.toml	normal	no	*	0.3.0					""
+mnemosyne	mnemosyne-memory-core	moirai	moirai-gpu	moirai-gpu/Cargo.toml	normal	no	*	0.3.0	https://github.com/ryancinsight/Mnemosyne.git				False
+moirai	moirai-async	coeus	coeus-dist	crates/coeus-dist/Cargo.toml	normal	no	*	0.12.0	https://github.com/ryancinsight/Moirai.git				""
+moirai	moirai-async	consus	consus-hdf5	crates/consus-hdf5/Cargo.toml	dev	no	*	0.12.0					False
+moirai	moirai-async	consus	consus-hdf5	crates/consus-hdf5/Cargo.toml	normal	yes	*	0.12.0					False
+moirai	moirai-async	metis	metis-app	crates/metis-app/Cargo.toml	normal	no	*	0.12.0	https://github.com/ryancinsight/Moirai.git				False
+moirai	moirai-async	metis	metis-backend	crates/metis-backend/Cargo.toml	normal	no	"cfg(not(target_arch = ""wasm32""))"	0.12.0	https://github.com/ryancinsight/Moirai.git				False
+moirai	moirai-async	metis	metis-ipc	crates/metis-ipc/Cargo.toml	normal	no	"cfg(not(target_arch = ""wasm32""))"	0.12.0	https://github.com/ryancinsight/Moirai.git				False
+moirai	moirai-async	metis	metis-platform	crates/metis-platform/Cargo.toml	normal	no	*	0.12.0	https://github.com/ryancinsight/Moirai.git				False
+moirai	moirai-core	metis	metis-backend	crates/metis-backend/Cargo.toml	normal	no	*	0.12.0	https://github.com/ryancinsight/Moirai.git			std	False
+moirai	moirai-core	metis	metis-cli	crates/metis-cli/Cargo.toml	normal	no	*	0.12.0	https://github.com/ryancinsight/Moirai.git			std	False
+moirai	moirai-core	metis	metis-ui	Cargo.toml	dev	no	*	0.12.0	https://github.com/ryancinsight/Moirai.git			std	False
+moirai	moirai-core	tyche	tyche-moirai	crates/tyche-moirai/Cargo.toml	normal	no	*	0.12.0	https://github.com/ryancinsight/Moirai				""
+moirai	moirai-crypto	metis	metis-backend	crates/metis-backend/Cargo.toml	normal	no	*	0.12.1	https://github.com/ryancinsight/Moirai.git				False
+moirai	moirai-crypto	metis	metis-cli	crates/metis-cli/Cargo.toml	normal	no	*	0.12.1	https://github.com/ryancinsight/Moirai.git				False
+moirai	moirai-crypto	metis	metis-core	crates/metis-core/Cargo.toml	normal	no	*	0.12.1	https://github.com/ryancinsight/Moirai.git				False
+moirai	moirai-crypto	metis	metis-ui	Cargo.toml	dev	no	*	0.12.1	https://github.com/ryancinsight/Moirai.git				False
+moirai	moirai-executor	metis	metis-app	crates/metis-app/Cargo.toml	normal	no	*	0.12.0	https://github.com/ryancinsight/Moirai.git				False
+moirai	moirai-executor	metis	metis-backend	crates/metis-backend/Cargo.toml	normal	no	*	0.12.0	https://github.com/ryancinsight/Moirai.git				False
+moirai	moirai-executor	metis	metis-cli	crates/metis-cli/Cargo.toml	normal	no	*	0.12.0	https://github.com/ryancinsight/Moirai.git				False
+moirai	moirai-executor	metis	metis-ipc	crates/metis-ipc/Cargo.toml	normal	no	"cfg(not(target_arch = ""wasm32""))"	0.12.0	https://github.com/ryancinsight/Moirai.git				False
+moirai	moirai-executor	metis	metis-platform	crates/metis-platform/Cargo.toml	dev	no	*	0.12.0	https://github.com/ryancinsight/Moirai.git				False
+moirai	moirai-executor	metis	metis-ui	Cargo.toml	dev	no	*	0.12.0	https://github.com/ryancinsight/Moirai.git				False
+moirai	moirai-executor	tyche	tyche-moirai	crates/tyche-moirai/Cargo.toml	normal	no	*	0.12.0	https://github.com/ryancinsight/Moirai				""
+moirai	moirai-http	metis	metis-app	crates/metis-app/Cargo.toml	normal	no	*	0.12.0	https://github.com/ryancinsight/Moirai.git				False
+moirai	moirai-http	metis	metis-backend	crates/metis-backend/Cargo.toml	normal	no	"cfg(not(target_arch = ""wasm32""))"	0.12.0	https://github.com/ryancinsight/Moirai.git				False
+moirai	moirai-http	metis	metis-cli	crates/metis-cli/Cargo.toml	normal	no	*	0.12.0	https://github.com/ryancinsight/Moirai.git				False
+moirai	moirai-http	metis	metis-ipc	crates/metis-ipc/Cargo.toml	normal	no	"cfg(not(target_arch = ""wasm32""))"	0.12.0	https://github.com/ryancinsight/Moirai.git				False
+moirai	moirai-http	metis	metis-platform	crates/metis-platform/Cargo.toml	normal	no	"cfg(not(target_arch = ""wasm32""))"	0.12.0	https://github.com/ryancinsight/Moirai.git				False
+moirai	moirai-pal	metis	metis-ipc	crates/metis-ipc/Cargo.toml	normal	no	"cfg(target_arch = ""wasm32"")"	0.12.0	https://github.com/ryancinsight/Moirai.git				False
+moirai	moirai-pal	metis	metis-platform	crates/metis-platform/Cargo.toml	normal	no	*	0.12.0	https://github.com/ryancinsight/Moirai.git				False
+moirai	moirai-pal	metis	metis-platform	crates/metis-platform/Cargo.toml	normal	no	cfg(windows)	0.12.0	https://github.com/ryancinsight/Moirai.git			webview2	False
+moirai	moirai-pal	metis	metis-starter	crates/metis-starter/Cargo.toml	normal	no	"cfg(target_arch = ""wasm32"")"	0.12.0	https://github.com/ryancinsight/Moirai.git				False
+moirai	moirai-pal	metis	metis-web	crates/metis-web/Cargo.toml	normal	no	"cfg(target_arch = ""wasm32"")"	0.12.0	https://github.com/ryancinsight/Moirai.git				False
+moirai	moirai-pal	metis	metis-webview-page	crates/metis-webview-page/Cargo.toml	normal	no	"cfg(target_arch = ""wasm32"")"	0.12.0	https://github.com/ryancinsight/Moirai.git				False
+moirai	moirai-pal	ritk	ritk-dicom	crates/ritk-dicom/Cargo.toml	normal	no	*	0.12.0					False
+moirai	moirai-pal	ritk	ritk-snap	crates/ritk-snap/Cargo.toml	normal	no	"cfg(target_arch = ""wasm32"")"	0.12.0					False
+moirai	moirai-parallel	helios	helios-simulation	crates/helios-simulation/Cargo.toml	normal	no	*	0.12.0				parallel	False
+moirai	moirai-parallel	kwavers	kwavers	crates/kwavers/Cargo.toml	normal	no	*	0.12.0				parallel	False
+moirai	moirai-parallel	kwavers	kwavers-analysis	crates/kwavers-analysis/Cargo.toml	normal	no	*	0.12.0				parallel	False
+moirai	moirai-parallel	kwavers	kwavers-core	crates/kwavers-core/Cargo.toml	normal	no	*	0.12.0				parallel	False
+moirai	moirai-parallel	kwavers	kwavers-diagnostics	crates/kwavers-diagnostics/Cargo.toml	normal	no	*	0.12.0				parallel	False
+moirai	moirai-parallel	kwavers	kwavers-gpu	crates/kwavers-gpu/Cargo.toml	normal	yes	*	0.12.0				parallel	False
+moirai	moirai-parallel	kwavers	kwavers-grid	crates/kwavers-grid/Cargo.toml	normal	no	*	0.12.0				parallel	False
+moirai	moirai-parallel	kwavers	kwavers-math	crates/kwavers-math/Cargo.toml	normal	no	*	0.12.0				parallel	False
+moirai	moirai-parallel	kwavers	kwavers-medium	crates/kwavers-medium/Cargo.toml	normal	no	*	0.12.0				parallel	False
+moirai	moirai-parallel	kwavers	kwavers-physics	crates/kwavers-physics/Cargo.toml	normal	no	*	0.12.0				parallel	False
+moirai	moirai-parallel	kwavers	kwavers-receiver	crates/kwavers-receiver/Cargo.toml	normal	no	*	0.12.0				parallel	False
+moirai	moirai-parallel	kwavers	kwavers-simulation	crates/kwavers-simulation/Cargo.toml	normal	no	*	0.12.0				parallel	False
+moirai	moirai-parallel	kwavers	kwavers-solver	crates/kwavers-solver/Cargo.toml	normal	no	*	0.12.0				parallel	False
+moirai	moirai-parallel	kwavers	kwavers-source	crates/kwavers-source/Cargo.toml	normal	no	*	0.12.0				parallel	False
+moirai	moirai-parallel	kwavers	kwavers-therapy	crates/kwavers-therapy/Cargo.toml	normal	no	*	0.12.0				parallel	False
+moirai	moirai-parallel	kwavers	kwavers-transducer	crates/kwavers-transducer/Cargo.toml	normal	no	*	0.12.0				parallel	False
+moirai	moirai-quic	metis	metis-backend	crates/metis-backend/Cargo.toml	normal	no	"cfg(not(target_arch = ""wasm32""))"	0.12.0	https://github.com/ryancinsight/Moirai.git				""
+moirai	moirai-quic	metis	metis-ipc	crates/metis-ipc/Cargo.toml	normal	no	"cfg(not(target_arch = ""wasm32""))"	0.12.0	https://github.com/ryancinsight/Moirai.git				""
+moirai	moirai-runtime	CFDrs	cfd-2d	crates/cfd-2d/Cargo.toml	normal	no	*	0.12.0				parallel,mnemosyne-memory,melinoe	False
+moirai	moirai-runtime	CFDrs	cfd-3d	crates/cfd-3d/Cargo.toml	normal	no	*	0.12.0				parallel,mnemosyne-memory,melinoe	False
+moirai	moirai-runtime	CFDrs	cfd-core	crates/cfd-core/Cargo.toml	normal	no	*	0.12.0				parallel,mnemosyne-memory,melinoe	False
+moirai	moirai-runtime	CFDrs	cfd-math	crates/cfd-math/Cargo.toml	normal	no	*	0.12.0				parallel,mnemosyne-memory,melinoe	False
+moirai	moirai-runtime	CFDrs	cfd-optim	crates/cfd-optim/Cargo.toml	normal	no	*	0.12.0				parallel,mnemosyne-memory,melinoe	False
+moirai	moirai-runtime	CFDrs	cfd-validation	crates/cfd-validation/Cargo.toml	normal	no	*	0.12.0				parallel,mnemosyne-memory,melinoe	False
+moirai	moirai-runtime	apollo	apollo-czt	crates/apollo-czt/Cargo.toml	normal	no	*	0.12.0	https://github.com/ryancinsight/Moirai.git			melinoe	""
+moirai	moirai-runtime	apollo	apollo-dctdst	crates/apollo-dctdst/Cargo.toml	normal	no	*	0.12.0	https://github.com/ryancinsight/Moirai.git			melinoe	""
+moirai	moirai-runtime	apollo	apollo-dht	crates/apollo-dht/Cargo.toml	normal	no	*	0.12.0	https://github.com/ryancinsight/Moirai.git			melinoe	""
+moirai	moirai-runtime	apollo	apollo-fft	crates/apollo-fft/Cargo.toml	normal	no	*	0.12.0	https://github.com/ryancinsight/Moirai.git			melinoe	""
+moirai	moirai-runtime	apollo	apollo-frft	crates/apollo-frft/Cargo.toml	normal	no	*	0.12.0	https://github.com/ryancinsight/Moirai.git			melinoe	""
+moirai	moirai-runtime	apollo	apollo-fwht	crates/apollo-fwht/Cargo.toml	normal	no	*	0.12.0	https://github.com/ryancinsight/Moirai.git			melinoe	""
+moirai	moirai-runtime	apollo	apollo-gft	crates/apollo-gft/Cargo.toml	normal	no	*	0.12.0	https://github.com/ryancinsight/Moirai.git			melinoe	""
+moirai	moirai-runtime	apollo	apollo-hilbert	crates/apollo-hilbert/Cargo.toml	normal	no	*	0.12.0	https://github.com/ryancinsight/Moirai.git			melinoe	""
+moirai	moirai-runtime	apollo	apollo-mellin	crates/apollo-mellin/Cargo.toml	normal	no	*	0.12.0	https://github.com/ryancinsight/Moirai.git			melinoe	""
+moirai	moirai-runtime	apollo	apollo-ntt	crates/apollo-ntt/Cargo.toml	normal	no	*	0.12.0	https://github.com/ryancinsight/Moirai.git			melinoe	""
+moirai	moirai-runtime	apollo	apollo-nufft	crates/apollo-nufft/Cargo.toml	normal	no	*	0.12.0	https://github.com/ryancinsight/Moirai.git			melinoe	""
+moirai	moirai-runtime	apollo	apollo-qft	crates/apollo-qft/Cargo.toml	normal	no	*	0.12.0	https://github.com/ryancinsight/Moirai.git			melinoe	""
+moirai	moirai-runtime	apollo	apollo-radon	crates/apollo-radon/Cargo.toml	normal	no	*	0.12.0	https://github.com/ryancinsight/Moirai.git			melinoe	""
+moirai	moirai-runtime	apollo	apollo-sdft	crates/apollo-sdft/Cargo.toml	normal	no	*	0.12.0	https://github.com/ryancinsight/Moirai.git			melinoe	""
+moirai	moirai-runtime	apollo	apollo-sft	crates/apollo-sft/Cargo.toml	normal	no	*	0.12.0	https://github.com/ryancinsight/Moirai.git			melinoe	""
+moirai	moirai-runtime	apollo	apollo-sht	crates/apollo-sht/Cargo.toml	normal	no	*	0.12.0	https://github.com/ryancinsight/Moirai.git			melinoe	""
+moirai	moirai-runtime	apollo	apollo-stft	crates/apollo-stft/Cargo.toml	normal	no	*	0.12.0	https://github.com/ryancinsight/Moirai.git			melinoe	""
+moirai	moirai-runtime	apollo	apollo-validation	crates/apollo-validation/Cargo.toml	normal	no	*	0.12.0	https://github.com/ryancinsight/Moirai.git			melinoe	""
+moirai	moirai-runtime	apollo	apollo-wavelet	crates/apollo-wavelet/Cargo.toml	normal	no	*	0.12.0	https://github.com/ryancinsight/Moirai.git			melinoe	""
+moirai	moirai-runtime	coeus	coeus-core	crates/coeus-core/Cargo.toml	normal	no	*	0.12.0	https://github.com/ryancinsight/Moirai.git			melinoe	""
+moirai	moirai-runtime	coeus	coeus-dist	crates/coeus-dist/Cargo.toml	normal	no	*	0.12.0	https://github.com/ryancinsight/Moirai.git			melinoe	""
+moirai	moirai-runtime	coeus	coeus-python	crates/coeus-python/Cargo.toml	normal	no	*	0.12.0	https://github.com/ryancinsight/Moirai.git			melinoe	""
+moirai	moirai-runtime	consus	consus	crates/consus/Cargo.toml	normal	no	*	0.12.0					""
+moirai	moirai-runtime	consus	consus-hdf5	crates/consus-hdf5/Cargo.toml	normal	yes	*	0.12.0					""
+moirai	moirai-runtime	gaia	gaia-mesh	Cargo.toml	dev	no	*	0.12.0	https://github.com/ryancinsight/Moirai.git			parallel	False
+moirai	moirai-runtime	gaia	gaia-mesh	Cargo.toml	normal	no	*	0.12.0	https://github.com/ryancinsight/Moirai.git			parallel	False
+moirai	moirai-runtime	helios	helios-simulation	crates/helios-simulation/Cargo.toml	normal	no	*	0.12.0					""
+moirai	moirai-runtime	leto	leto-ops	crates/leto-ops/Cargo.toml	normal	yes	*	0.12.0	https://github.com/ryancinsight/Moirai.git			async,iter,parallel,local,melinoe	False
+moirai	moirai-runtime	ritk	ritk-filter	crates/ritk-filter/Cargo.toml	dev	no	*	0.12.0				melinoe	""
+moirai	moirai-runtime	ritk	ritk-filter	crates/ritk-filter/Cargo.toml	normal	no	*	0.12.0				melinoe	""
+moirai	moirai-runtime	ritk	ritk-io	crates/ritk-io/Cargo.toml	normal	no	*	0.12.0				melinoe	""
+moirai	moirai-runtime	ritk	ritk-registration	crates/ritk-registration/Cargo.toml	normal	no	*	0.12.0				melinoe	""
+moirai	moirai-runtime	ritk	ritk-segmentation	crates/ritk-segmentation/Cargo.toml	normal	no	*	0.12.0				melinoe	""
+moirai	moirai-runtime	ritk	ritk-snap	crates/ritk-snap/Cargo.toml	normal	no	*	0.12.0				melinoe	""
+moirai	moirai-runtime	ritk	ritk-statistics	crates/ritk-statistics/Cargo.toml	normal	no	*	0.12.0				melinoe	""
+moirai	moirai-sync	hephaestus	hephaestus-cuda	crates/hephaestus-cuda/Cargo.toml	normal	no	*	0.12.0					""
+moirai	moirai-sync	hephaestus	hephaestus-wgpu	crates/hephaestus-wgpu/Cargo.toml	normal	no	*	0.12.0					""
+moirai	moirai-transport	metis	metis-backend	crates/metis-backend/Cargo.toml	normal	no	*	0.12.0	https://github.com/ryancinsight/Moirai.git				False
+moirai	moirai-transport	metis	metis-cli	crates/metis-cli/Cargo.toml	normal	no	*	0.12.0	https://github.com/ryancinsight/Moirai.git				False
+moirai	moirai-transport	metis	metis-platform	crates/metis-platform/Cargo.toml	normal	no	*	0.12.0	https://github.com/ryancinsight/Moirai.git				False
+moirai	moirai-webview	metis	metis-cli	crates/metis-cli/Cargo.toml	normal	no	*	0.12.0	https://github.com/ryancinsight/Moirai.git				""
+moirai	moirai-webview	metis	metis-host	crates/metis-host/Cargo.toml	normal	no	"cfg(any(target_os = ""macos"", target_os = ""ios""))"	0.12.0	https://github.com/ryancinsight/Moirai.git				""
+proteus	proteus-mat	CFDrs	cfd-core	crates/cfd-core/Cargo.toml	normal	no	*	0.3.0					""
+proteus	proteus-mat	ares	ares-coupling	crates/ares-coupling/Cargo.toml	dev	no	*	0.3.0					False
+proteus	proteus-mat	ares	ares-operator	crates/ares-operator/Cargo.toml	normal	no	*	0.3.0					False
+proteus	proteus-mat	ares	ares-solid	crates/ares/Cargo.toml	normal	no	*	0.3.0					False
+proteus	proteus-mat	helios	helios-physics	crates/helios-physics/Cargo.toml	dev	no	*	0.3.0					""
+proteus	proteus-mat	helios	helios-solver	crates/helios-solver/Cargo.toml	normal	no	*	0.3.0					""
+proteus	proteus-mat	hyperion	hyperion	Cargo.toml	normal	no	*	0.3.0					False
+proteus	proteus-mat	kwavers	kwavers-medium	crates/kwavers-medium/Cargo.toml	normal	no	*	0.3.0					""
+proteus	proteus-mat	kwavers	kwavers-physics	crates/kwavers-physics/Cargo.toml	normal	no	*	0.3.0					""
+proteus	proteus-mat	kwavers	kwavers-solver	crates/kwavers-solver/Cargo.toml	dev	no	*	0.3.0					""
+ritk	ritk-block-matching	kwavers	kwavers-physics	crates/kwavers-physics/Cargo.toml	normal	no	*	0.2.0					""
+ritk	ritk-core	kwavers	kwavers	crates/kwavers/Cargo.toml	normal	no	*	0.12.0					""
+ritk	ritk-dicom	helios	helios-domain	crates/helios-domain/Cargo.toml	normal	yes	*	0.6.0					""
+ritk	ritk-image	kwavers	kwavers	crates/kwavers/Cargo.toml	dev	no	*	0.6.0					""
+ritk	ritk-image	kwavers	kwavers-imaging	crates/kwavers-imaging/Cargo.toml	normal	no	*	0.6.0					""
+ritk	ritk-image	kwavers	kwavers-python	crates/kwavers-python/Cargo.toml	normal	no	*	0.6.0					""
+ritk	ritk-io	kwavers	kwavers	crates/kwavers/Cargo.toml	normal	no	*	0.7.0					""
+ritk	ritk-io	kwavers	kwavers-imaging	crates/kwavers-imaging/Cargo.toml	normal	no	*	0.7.0					""
+ritk	ritk-io	kwavers	kwavers-python	crates/kwavers-python/Cargo.toml	normal	no	*	0.7.0					""
+ritk	ritk-registration	helios	helios-imaging	crates/helios-imaging/Cargo.toml	normal	no	*	0.57.0					""
+ritk	ritk-registration	kwavers	kwavers	crates/kwavers/Cargo.toml	normal	no	*	0.57.0					""
+ritk	ritk-registration	kwavers	kwavers-core	crates/kwavers-core/Cargo.toml	normal	yes	*	0.57.0					""
+ritk	ritk-registration	kwavers	kwavers-diagnostics	crates/kwavers-diagnostics/Cargo.toml	normal	no	*	0.57.0					""
+ritk	ritk-registration	kwavers	kwavers-imaging	crates/kwavers-imaging/Cargo.toml	normal	no	*	0.57.0					""
+ritk	ritk-registration	kwavers	kwavers-physics	crates/kwavers-physics/Cargo.toml	normal	yes	*	0.57.0					""
+ritk	ritk-spatial	kwavers	kwavers	crates/kwavers/Cargo.toml	dev	no	*	0.6.0					""
+ritk	ritk-spatial	kwavers	kwavers-analysis	crates/kwavers-analysis/Cargo.toml	normal	no	*	0.6.0					""
+ritk	ritk-spatial	kwavers	kwavers-imaging	crates/kwavers-imaging/Cargo.toml	normal	no	*	0.6.0					""
+ritk	ritk-vtk	CFDrs	cfd-io	crates/cfd-io/Cargo.toml	normal	yes	*	0.5.0					""
+themis	themis-topology	CFDrs	cfd-core	crates/cfd-core/Cargo.toml	normal	no	*	0.11.5					""
+themis	themis-topology	apollo	apollo-bench	crates/apollo-bench/Cargo.toml	normal	no	*	0.11.1				std	False
+themis	themis-topology	apollo	apollo-fft	crates/apollo-fft/Cargo.toml	dev	no	*	0.11.1				std	False
+themis	themis-topology	coeus	coeus-accelerator	crates/coeus-accelerator/Cargo.toml	normal	no	*	0.11.0					""
+themis	themis-topology	coeus	coeus-core	crates/coeus-core/Cargo.toml	normal	no	*	0.11.0					""
+themis	themis-topology	coeus	coeus-cuda	crates/coeus-cuda/Cargo.toml	normal	yes	*	0.11.0					""
+themis	themis-topology	coeus	coeus-wgpu	crates/coeus-wgpu/Cargo.toml	normal	no	*	0.11.0					""
+themis	themis-topology	consus	consus	crates/consus/Cargo.toml	normal	yes	*	0.11.0	https://github.com/ryancinsight/themis			std	False
+themis	themis-topology	helios	helios-gpu	crates/helios-gpu/Cargo.toml	normal	no	*	0.11.5					""
+themis	themis-topology	helios	helios-simulation	crates/helios-simulation/Cargo.toml	normal	no	*	0.11.5					""
+themis	themis-topology	hephaestus	hephaestus-core	crates/hephaestus-core/Cargo.toml	normal	no	*	0.11.5				std	False
+themis	themis-topology	hephaestus	hephaestus-cuda	crates/hephaestus-cuda/Cargo.toml	normal	no	*	0.11.5				std	False
+themis	themis-topology	hephaestus	hephaestus-host	crates/hephaestus-host/Cargo.toml	normal	no	*	0.11.5				std	False
+themis	themis-topology	hephaestus	hephaestus-metal	crates/hephaestus-metal/Cargo.toml	normal	no	*	0.11.5				std	False
+themis	themis-topology	hephaestus	hephaestus-rocm	crates/hephaestus-rocm/Cargo.toml	normal	no	*	0.11.5				std	False
+themis	themis-topology	hephaestus	hephaestus-wgpu	crates/hephaestus-wgpu/Cargo.toml	normal	no	*	0.11.5				std	False
+themis	themis-topology	hermes	hermes-simd	crates/hermes-simd/Cargo.toml	normal	no	*	0.11.1	https://github.com/ryancinsight/themis				False
+themis	themis-topology	hermes	hermes-simd-core	crates/hermes-simd-core/Cargo.toml	normal	no	*	0.11.1	https://github.com/ryancinsight/themis				False
+themis	themis-topology	kwavers	kwavers-core	crates/kwavers-core/Cargo.toml	normal	no	*	0.11.5				std	False
+themis	themis-topology	leto	leto-ops	crates/leto-ops/Cargo.toml	normal	yes	*	0.11.1	https://github.com/ryancinsight/themis				False
+themis	themis-topology	mnemosyne	mnemosyne-arena	crates/mnemosyne-arena/Cargo.toml	normal	no	*	0.11.1	https://github.com/ryancinsight/themis			std	False
+themis	themis-topology	mnemosyne	mnemosyne-benchmarks	crates/mnemosyne-benchmarks/Cargo.toml	normal	no	*	0.11.1	https://github.com/ryancinsight/themis			std	False
+themis	themis-topology	mnemosyne	mnemosyne-heap	crates/mnemosyne-heap/Cargo.toml	normal	no	*	0.11.1	https://github.com/ryancinsight/themis			std	False
+themis	themis-topology	mnemosyne	mnemosyne-local	crates/mnemosyne-local/Cargo.toml	normal	no	*	0.11.1	https://github.com/ryancinsight/themis			std	False
+themis	themis-topology	moirai	moirai-core	moirai-core/Cargo.toml	normal	yes	*	0.11.1	https://github.com/ryancinsight/themis			std	False
+themis	themis-topology	moirai	moirai-executor	moirai-executor/Cargo.toml	normal	no	*	0.11.1	https://github.com/ryancinsight/themis			std	False
+themis	themis-topology	moirai	moirai-gpu	moirai-gpu/Cargo.toml	normal	no	*	0.11.1	https://github.com/ryancinsight/themis			std	False
+themis	themis-topology	moirai	moirai-iter	moirai-iter/Cargo.toml	normal	no	*	0.11.1	https://github.com/ryancinsight/themis			std	False
+themis	themis-topology	moirai	moirai-parallel	moirai-parallel/Cargo.toml	normal	no	*	0.11.1	https://github.com/ryancinsight/themis			std	False
+tyche	tyche-core	CFDrs	cfd-optim	crates/cfd-optim/Cargo.toml	normal	no	*	0.5.0					""
+tyche	tyche-core	helios	helios-imaging	crates/helios-imaging/Cargo.toml	normal	no	*	0.5.0					""
+tyche	tyche-core	kwavers	kwavers-analysis	crates/kwavers-analysis/Cargo.toml	normal	no	*	0.5.0					""
+tyche	tyche-core	kwavers	kwavers-grid	crates/kwavers-grid/Cargo.toml	normal	no	*	0.5.0					""
+tyche	tyche-core	kwavers	kwavers-solver	crates/kwavers-solver/Cargo.toml	normal	no	*	0.5.0					""

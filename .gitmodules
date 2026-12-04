@@ -19,6 +19,10 @@
 	path = repos/CFDrs
 	url = https://github.com/ryancinsight/CFDrs
 	active = true
+[submodule "repos/electra"]
+	path = repos/electra
+	url = https://github.com/ryancinsight/electra.git
+	active = true
 [submodule "repos/coeus"]
 	path = repos/coeus
 	url = https://github.com/ryancinsight/coeus

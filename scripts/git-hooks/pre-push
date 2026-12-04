@@ -567,6 +567,7 @@ pushed_tip=""
 gate_tip=""
 gate_range_base=""
 gate_budget_base=""
+gate_remote_sha=""
 if [ "${#content_lines[@]}" -eq 1 ]; then
   touches_dependency_state=no
   while read -r _local_ref local_sha _remote_ref remote_sha; do
@@ -635,6 +636,7 @@ if [ "${#content_lines[@]}" -eq 1 ]; then
     if [ -z "$gate_tip" ]; then
       gate_tip="$local_sha"
       gate_range_base="$base"
+      [ "$remote_sha" = "$zero" ] || gate_remote_sha="$remote_sha"
       # The budget ratchet compares against the branch's default-branch base,
       # not a previous tip that may already sit behind mainline: a board that
       # shrank against main must not be refused for growing against the last
@@ -1230,6 +1232,29 @@ else
   echo "pre-push: artifact-budget checker not reachable from this clone; CI enforces it" >&2
 fi
 mark_step budget
+
+# Review budget (git_discipline: Cadence): each commit this push adds that the
+# fetched default branch does not reach stays inside the changed-line budget.
+# The remote tip the push extends, not `range_base` (which becomes the default
+# tip when the push merges it), bounds what the push adds, so a merge of the
+# default does not recheck commits an earlier push already carried.
+review_checker="${stack_scripts:+$stack_scripts/atlas-review-budget.py}"
+if [ -f "$review_checker" ] && [ -n "$python_bin" ]; then
+  review_args=(--rev "$range_rev")
+  [ -n "$gate_remote_sha" ] && review_args+=(--base "$gate_remote_sha")
+  review_default="$(default_branch_tip || true)"
+  [ -n "$review_default" ] && review_args+=(--default "$review_default")
+  if [ -z "$gate_remote_sha" ] && [ -z "$review_default" ]; then
+    # With neither bound the counter would walk the whole history of a new branch.
+    echo "pre-push: review budget not counted: no remote tip to extend and no origin/HEAD or origin/main; CI enforces it" >&2
+  elif ! "$python_bin" "$review_checker" --root "$repo_root" "${review_args[@]}"; then
+    echo "pre-push: BLOCKED -- a pushed commit exceeds the review budget; split it, or give a mechanical transform its Transform: trailer." >&2
+    exit 1
+  fi
+else
+  echo "pre-push: review-budget checker not reachable from this clone; CI enforces it" >&2
+fi
+mark_step review-budget
 
 # Credentials: every commit the pushed range introduces, scanned before it
 # leaves the machine (scripts/atlas-secret-scan.py). A secret that reaches a

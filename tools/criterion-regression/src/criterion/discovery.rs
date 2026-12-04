@@ -1,6 +1,6 @@
-use std::collections::{BTreeMap, BTreeSet};
 use std::ffi::OsStr;
-use std::fs;
+use std::fs::{self, File};
+use std::io::Read;
 use std::path::{Component, Path, PathBuf};
 
 use super::error::CheckError;
@@ -9,15 +9,48 @@ use super::model::RelativeMedianChange;
 
 const ESTIMATES_FILE: &str = "estimates.json";
 
-pub(super) struct ComparisonSet {
-    pub(super) benchmarks: BTreeSet<PathBuf>,
-    pub(super) changes: BTreeMap<PathBuf, RelativeMedianChange>,
+pub(super) struct Comparison {
+    pub(super) benchmark: PathBuf,
+    pub(super) change: Option<RelativeMedianChange>,
 }
 
 pub(super) fn discover(
     criterion_root: &Path,
     baseline_name: &str,
-) -> Result<ComparisonSet, CheckError> {
+) -> Result<Vec<Comparison>, CheckError> {
+    comparisons(criterion_root, baseline_name)?.collect()
+}
+
+pub(super) fn count_baselines(
+    criterion_root: &Path,
+    baseline_name: &str,
+) -> Result<usize, CheckError> {
+    comparisons(criterion_root, baseline_name)?
+        .try_fold(0, |count, comparison| comparison.map(|_| count + 1))
+}
+
+fn comparisons<'root>(
+    criterion_root: &'root Path,
+    baseline_name: &str,
+) -> Result<impl Iterator<Item = Result<Comparison, CheckError>> + use<'root>, CheckError> {
+    let directories = baseline_dirs(criterion_root, baseline_name)?;
+    let mut path = PathBuf::new();
+    let mut buffer = Vec::new();
+    Ok(directories.into_iter().map(move |benchmark| {
+        path.clear();
+        path.push(criterion_root);
+        path.push(&benchmark);
+        path.push("change");
+        path.push(ESTIMATES_FILE);
+        let change = path
+            .is_file()
+            .then(|| read_estimate(&path, &mut buffer))
+            .transpose()?;
+        Ok(Comparison { benchmark, change })
+    }))
+}
+
+fn baseline_dirs(criterion_root: &Path, baseline_name: &str) -> Result<Vec<PathBuf>, CheckError> {
     validate_baseline_name(baseline_name)?;
     if !criterion_root.is_dir() {
         return Err(CheckError::MissingCriterionRoot(
@@ -27,7 +60,8 @@ pub(super) fn discover(
 
     let mut benchmark_dirs = Vec::new();
     collect_baselines(
-        criterion_root,
+        &mut criterion_root.to_path_buf(),
+        &mut PathBuf::new(),
         OsStr::new(baseline_name),
         &mut benchmark_dirs,
     )?;
@@ -40,24 +74,7 @@ pub(super) fn discover(
         });
     }
 
-    let mut benchmarks = BTreeSet::new();
-    let mut changes = BTreeMap::new();
-    for benchmark_dir in benchmark_dirs {
-        let benchmark = benchmark_dir
-            .strip_prefix(criterion_root)
-            .map_or_else(|_| benchmark_dir.clone(), Path::to_path_buf);
-        benchmarks.insert(benchmark.clone());
-
-        let change_path = benchmark_dir.join("change").join(ESTIMATES_FILE);
-        if change_path.is_file() {
-            changes.insert(benchmark, read_estimate(&change_path)?);
-        }
-    }
-
-    Ok(ComparisonSet {
-        benchmarks,
-        changes,
-    })
+    Ok(benchmark_dirs)
 }
 
 pub(crate) fn validate_baseline_name(name: &str) -> Result<(), CheckError> {
@@ -73,18 +90,19 @@ pub(crate) fn validate_baseline_name(name: &str) -> Result<(), CheckError> {
 }
 
 fn collect_baselines(
-    directory: &Path,
+    directory: &mut PathBuf,
+    relative: &mut PathBuf,
     baseline_name: &OsStr,
     benchmark_dirs: &mut Vec<PathBuf>,
 ) -> Result<(), CheckError> {
-    let entries = fs::read_dir(directory).map_err(|source| CheckError::Io {
-        path: directory.to_path_buf(),
+    let entries = fs::read_dir(&*directory).map_err(|source| CheckError::Io {
+        path: directory.clone(),
         source,
     })?;
 
     for entry in entries {
         let entry = entry.map_err(|source| CheckError::Io {
-            path: directory.to_path_buf(),
+            path: directory.clone(),
             source,
         })?;
         let file_type = entry.file_type().map_err(|source| CheckError::Io {
@@ -96,24 +114,38 @@ fn collect_baselines(
             continue;
         }
 
-        if entry.file_name() == baseline_name && entry.path().join(ESTIMATES_FILE).is_file() {
-            benchmark_dirs.push(directory.to_path_buf());
-            continue;
+        let name = entry.file_name();
+        directory.push(&name);
+        if name == baseline_name {
+            directory.push(ESTIMATES_FILE);
+            let has_estimates = directory.is_file();
+            directory.pop();
+            if has_estimates {
+                directory.pop();
+                benchmark_dirs.push(relative.clone());
+                continue;
+            }
         }
-
-        collect_baselines(&entry.path(), baseline_name, benchmark_dirs)?;
+        relative.push(name);
+        let result = collect_baselines(directory, relative, baseline_name, benchmark_dirs);
+        relative.pop();
+        directory.pop();
+        result?;
     }
 
     Ok(())
 }
 
-fn read_estimate(path: &Path) -> Result<RelativeMedianChange, CheckError> {
-    let contents = fs::read(path).map_err(|source| CheckError::Io {
-        path: path.to_path_buf(),
-        source,
-    })?;
+fn read_estimate(path: &Path, buffer: &mut Vec<u8>) -> Result<RelativeMedianChange, CheckError> {
+    buffer.clear();
+    File::open(path)
+        .and_then(|mut file| file.read_to_end(buffer))
+        .map_err(|source| CheckError::Io {
+            path: path.to_path_buf(),
+            source,
+        })?;
     let estimate: EstimateSet =
-        serde_json::from_slice(&contents).map_err(|source| CheckError::Json {
+        serde_json::from_slice(buffer).map_err(|source| CheckError::Json {
             path: path.to_path_buf(),
             source,
         })?;

@@ -21,6 +21,7 @@
   "athena": "03e179c36372d0a24d66104e3e2c914c072a63ff",
   "coeus": "c279b69e96d5aab29465c725504770243c555328",
   "consus": "2596ff5138c9116edf5890a811a300f3a071573e",
+  "electra": "0014a4a90f0623fbb023a3d5847dc383ced7bd0e",
   "eunomia": "9931fc1f18279a205802127ba86b1b3775df1e38",
   "gaia": "654351464b02d700613ecb9a60ba2e3018b4fa27",
   "harmonia": "49611f78738bb4b787282fd184f7234a1780d417",
@@ -127,6 +128,15 @@
    "consus-python": 10,
    "consus-raster": 26,
    "consus-zarr": 79
+  },
+  "electra": {
+   "electra-board": 36,
+   "electra-circuit": 2,
+   "electra-leto-direct": 3,
+   "electra-metis-probe": 8,
+   "electra-network": 1,
+   "electra-place-study": 4,
+   "electra-schematic": 2
   },
   "eunomia": {
    "eunomia": 205

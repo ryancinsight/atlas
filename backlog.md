@@ -45,7 +45,7 @@
 <a id="atlas-lockfile-checker-single-source"></a>- [ATLAS-LOCKFILE-CHECKER-SINGLE-SOURCE](backlog/atlas-lockfile-checker-single-source.md) — Delete the member lockfile.py copies the hooks no longer run [patch] — todo
 <a id="atlas-leto-cast-row-001"></a>- [ATLAS-LETO-CAST-ROW-001](backlog/atlas-leto-cast-row-001.md) — The kwavers-math cast row is below the count at its pin [tightening][patch] — todo
 <a id="mnemosyne-pin-campaign-stranded"></a>- [ATLAS-MNEMOSYNE-PIN-CAMPAIGN-STRANDED-2026-09-06](backlog/mnemosyne-pin-campaign-stranded.md) — A provider-pin campaign stalled undelivered in five members [patch] — todo
-<a id="atlas-modality-003"></a>- [ATLAS-MODALITY-003](backlog/atlas-modality-003.md) — Optical-transport and RF/EM promotion watchpoint [arch] — blocked
+<a id="atlas-modality-003"></a>- [ATLAS-MODALITY-003](backlog/atlas-modality-003.md) — Spatial optical diffusion and RF/EM promotion watchpoint [arch] — blocked
 <a id="atlas-moirai-accelerator-route-2026-08-21"></a>- [ATLAS-MOIRAI-ACCELERATOR-ROUTE-2026-08-21](backlog/atlas-moirai-accelerator-route-2026-08-21.md) — Execute accelerator routes [major] [arch] — todo
 <a id="atlas-moirai-seqcst-002"></a>- [ATLAS-MOIRAI-SEQCST-002](backlog/atlas-moirai-seqcst-002.md) — Weakest-ordering audit for Moirai atomics [patch] — todo
 <a id="atlas-multiphysics-adoption-100"></a>- [ATLAS-MULTIPHYSICS-ADOPTION-100](backlog/atlas-multiphysics-adoption-100.md) — CFDrs/Kwavers/Helios provider adoption and suite closure [major] [arch] — todo
@@ -55,6 +55,7 @@
 <a id="atlas-process-tree-job-creation-001"></a>- [ATLAS-PROCESS-TREE-JOB-CREATION-001](backlog/atlas-process-tree-job-creation-001.md) — Close the caller-death gap before job assignment [correctness] — blocked
 <a id="prometheus-promotion"></a>- [ATLAS-PROMETHEUS-PROMOTION-2026-09-03](backlog/prometheus-promotion.md) — Create and register `prometheus` (species mass balance) [arch][minor] — blocked
 <a id="atlas-provider-chain-quality-2026-08-27"></a>- [ATLAS-PROVIDER-CHAIN-QUALITY-2026-08-27](backlog/atlas-provider-chain-quality-2026-08-27.md) — Perf/memory/stability/safety audit + fix wave: apollo provider chain [patch]..[minor] — todo
+<a id="atlas-apollo-dctdst-fast-kinds"></a>- [ATLAS-APOLLO-DCTDST-FAST-KINDS](backlog/atlas-apollo-dctdst-fast-kinds.md) — Pin fast-vs-direct differentials for DCT/DST kinds I and IV [patch] — todo
 <a id="atlas-pub-003"></a>- [ATLAS-PUB-003](backlog/atlas-pub-003.md) — Register trusted publishers and remove the unused PyPI token [chore] — todo
 <a id="atlas-pub-005"></a>- [ATLAS-PUB-005](backlog/atlas-pub-005.md) — Flip `mdbook-test` per book as samples become compilable [patch] — todo
 <a id="atlas-pub-006"></a>- [ATLAS-PUB-006](backlog/atlas-pub-006.md) — Stand up one facade crate per package [minor] — todo
@@ -117,7 +118,7 @@
 <a id="atlas-push-lock-stale-reclaim"></a>- [ATLAS-PUSH-LOCK-STALE-RECLAIM](backlog/atlas-push-lock-stale-reclaim.md) — Serialize stale push-lock reclamation [patch] — blocked
 <a id="atlas-sec-chrono-advisory"></a>- [ATLAS-SEC-CHRONO-ADVISORY](backlog/atlas-sec-chrono-advisory.md) — Clear the chrono advisory from every member's audited graph [patch] — todo
 <a id="atlas-lock-restore-proof"></a>- [ATLAS-LOCK-RESTORE-PROOF](backlog/atlas-lock-restore-proof.md) — Restore only proven overlay lock rewrites [patch] — todo
-<a id="atlas-stable-stack-001"></a>- [ATLAS-STABLE-STACK-001](backlog/atlas-stable-stack-001.md) — Qualify every member at a stable major [major] — todo
+<a id="atlas-stable-stack-001"></a>- [ATLAS-STABLE-STACK-001](backlog/atlas-stable-stack-001.md) — Qualify the Atlas v1 stack and its member release handoffs [major] — todo
 <a id="atlas-pin-compile-step-bound"></a>- [ATLAS-PIN-COMPILE-STEP-BOUND](backlog/atlas-pin-compile-step-bound.md) — The pin-compile and pin-drift step bounds sit below their scripts' deadline sums [verification] [patch] — todo
 <a id="atlas-aequitas-scalar-aliases"></a>- [ATLAS-AEQUITAS-SCALAR-ALIASES](backlog/atlas-aequitas-scalar-aliases.md) — Report and then schedule module-level primitive scalar aliases [tightening] [patch] — todo
 <a id="atlas-semver-pr-probe-guard"></a>- [ATLAS-SEMVER-PR-PROBE-GUARD](backlog/atlas-semver-pr-probe-guard.md) — The import-probe deadline test runs only on POSIX hosted runners, where a bare `subprocess.run` passes it [verification] [patch] — todo

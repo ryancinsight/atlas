@@ -1,12 +1,12 @@
-use std::collections::BTreeSet;
 use std::path::{Path, PathBuf};
 
-use super::discovery::{ComparisonSet, discover};
+use super::discovery::{Comparison, count_baselines, discover};
 use super::error::CheckError;
 use super::model::{
     Audit, InsufficientConfidence, MeasurementOrder, MissingComparison, Regression,
     UniverseMismatch,
 };
+use super::ordered::{Alignment, align};
 
 const FAMILY_WISE_ERROR_RATE: f64 = 0.05;
 
@@ -40,13 +40,12 @@ pub fn required_confidence_level(
     criterion_root: &Path,
     baseline_name: &str,
 ) -> Result<f64, CheckError> {
-    let comparisons = discover(criterion_root, baseline_name)?;
-    confidence_for_count(comparisons.benchmarks.len())
+    confidence_for_count(count_baselines(criterion_root, baseline_name)?)
 }
 
 pub(super) struct CounterbalancedAudit {
     pub(super) audit: Audit,
-    pub(super) benchmarks: BTreeSet<PathBuf>,
+    pub(super) benchmarks: Vec<PathBuf>,
 }
 
 pub(super) fn audit_counterbalanced(
@@ -56,89 +55,82 @@ pub(super) fn audit_counterbalanced(
 ) -> Result<CounterbalancedAudit, CheckError> {
     let baseline_first = discover(baseline_first_root, baseline_name)?;
     let candidate_first = discover(candidate_first_root, baseline_name)?;
-    classify(&baseline_first, &candidate_first)
+    classify(baseline_first, candidate_first)
 }
 
 fn classify(
-    baseline_first: &ComparisonSet,
-    candidate_first: &ComparisonSet,
+    baseline_first: Vec<Comparison>,
+    candidate_first: Vec<Comparison>,
 ) -> Result<CounterbalancedAudit, CheckError> {
-    let benchmarks: BTreeSet<_> = baseline_first
-        .benchmarks
-        .union(&candidate_first.benchmarks)
-        .cloned()
-        .collect();
-    let required_confidence_level = confidence_for_count(benchmarks.len())?;
+    let benchmark_count = align(&baseline_first, &candidate_first, |left, right| {
+        left.benchmark.cmp(&right.benchmark)
+    })
+    .count();
+    let required_confidence_level = confidence_for_count(benchmark_count)?;
 
-    let universe_mismatches = baseline_first
-        .benchmarks
-        .symmetric_difference(&candidate_first.benchmarks)
-        .map(|benchmark| UniverseMismatch {
-            benchmark: benchmark.clone(),
-            present_in: if baseline_first.benchmarks.contains(benchmark) {
-                MeasurementOrder::BaselineFirst
-            } else {
-                MeasurementOrder::CandidateFirst
-            },
-        })
-        .collect();
-
+    let mut benchmarks = Vec::with_capacity(benchmark_count);
+    let mut universe_mismatches = Vec::new();
     let mut missing_comparisons = Vec::new();
     let mut insufficient_confidence = Vec::new();
     let mut regressions = Vec::new();
     let mut comparisons = 0;
-
-    for benchmark in baseline_first
-        .benchmarks
-        .intersection(&candidate_first.benchmarks)
-    {
-        let forward = baseline_first.changes.get(benchmark);
-        let reverse = candidate_first.changes.get(benchmark);
-
-        record_missing(
-            &mut missing_comparisons,
-            benchmark,
-            MeasurementOrder::BaselineFirst,
-            forward.is_none(),
-        );
-        record_missing(
-            &mut missing_comparisons,
-            benchmark,
-            MeasurementOrder::CandidateFirst,
-            reverse.is_none(),
-        );
-
-        let (Some(forward), Some(reverse)) = (forward, reverse) else {
-            continue;
+    for row in align(baseline_first, candidate_first, |left, right| {
+        left.benchmark.cmp(&right.benchmark)
+    }) {
+        let (benchmark, changes) = match row {
+            Alignment::Left(row) => (row.benchmark, Err(MeasurementOrder::BaselineFirst)),
+            Alignment::Right(row) => (row.benchmark, Err(MeasurementOrder::CandidateFirst)),
+            Alignment::Both(left, right) => (left.benchmark, Ok((left.change, right.change))),
         };
-        comparisons += 1;
-
-        record_confidence(
-            &mut insufficient_confidence,
-            benchmark,
-            MeasurementOrder::BaselineFirst,
-            forward.confidence_level,
-            required_confidence_level,
-        );
-        record_confidence(
-            &mut insufficient_confidence,
-            benchmark,
-            MeasurementOrder::CandidateFirst,
-            reverse.confidence_level,
-            required_confidence_level,
-        );
-
-        if forward.confidence_level >= required_confidence_level
-            && reverse.confidence_level >= required_confidence_level
-            && forward.lower_bound > 0.0
-            && reverse.upper_bound < 0.0
-        {
-            regressions.push(Regression {
+        match changes {
+            Err(order) => universe_mismatches.push(UniverseMismatch {
                 benchmark: benchmark.clone(),
-                baseline_first: *forward,
-                candidate_first: *reverse,
-            });
+                present_in: order,
+            }),
+            Ok((forward, reverse)) => {
+                record_missing(
+                    &mut missing_comparisons,
+                    &benchmark,
+                    MeasurementOrder::BaselineFirst,
+                    forward.is_none(),
+                );
+                record_missing(
+                    &mut missing_comparisons,
+                    &benchmark,
+                    MeasurementOrder::CandidateFirst,
+                    reverse.is_none(),
+                );
+                if let (Some(forward), Some(reverse)) = (forward, reverse) {
+                    comparisons += 1;
+                    record_confidence(
+                        &mut insufficient_confidence,
+                        &benchmark,
+                        MeasurementOrder::BaselineFirst,
+                        forward.confidence_level,
+                        required_confidence_level,
+                    );
+                    record_confidence(
+                        &mut insufficient_confidence,
+                        &benchmark,
+                        MeasurementOrder::CandidateFirst,
+                        reverse.confidence_level,
+                        required_confidence_level,
+                    );
+                    if forward.confidence_level >= required_confidence_level
+                        && reverse.confidence_level >= required_confidence_level
+                        && forward.lower_bound > 0.0
+                        && reverse.upper_bound < 0.0
+                    {
+                        regressions.push(Regression {
+                            benchmark: benchmark.clone(),
+                            baseline_first: forward,
+                            candidate_first: reverse,
+                        });
+                    }
+                }
+            }
         }
+        benchmarks.push(benchmark);
     }
 
     Ok(CounterbalancedAudit {

@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- [minor] Registered CT/MR verification runner 0.2.0 supports direct 684-emitter Pro transport and six tissue refractive indices. First-entry and depth tallies require a positive path or local deposition.
+
+- [patch] Verify the nine Kwavers registry packages used in the Physics 6 release and retire the Kwavers pin-age waiver. A clean consumer of the published optical adapter reproduces the analytical vacuum track length. [Release record](backlog/atlas-modality-003.md)
+
+- [arch] Share optical packet transport between Kwavers and a standalone laser study. Add a monochromatic and broadband optical deposition benchmark, including sensitizer-specific initial singlet oxygen production. [ADR 0032](docs/adr/0032-modality-transport-and-therapy-boundaries.md)
+
 - [patch] Reconcile Hephaestus, Horae and Proteus with their published versions and verify six consumer migrations. Metal and ROCm 0.32.0 complete the shared Hephaestus Core version in Coeus. [Release and CI evidence](gap_audit.md#provider-reconciliation-and-consumer-verification).
 
 - [patch] Link all 29 merged planning PRs and record the Kwavers 5.2.0 and Moirai Crypto 0.12.1 registry verifications in the [stack audit](gap_audit.md#stable-stack-baseline).

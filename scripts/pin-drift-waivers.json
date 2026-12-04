@@ -2,7 +2,7 @@
   "<meta>": {
     "guard": "scripts/atlas-pin-drift.py",
     "purpose": "Pins held back on purpose. A gitlink more than `--max-behind` commits behind its member's default branch is reported by the guard as drift; an entry here explains one instead. A held pin is a debt with an owner, not a steady state.",
-    "required": "Every entry needs `member` (the name under repos/), `reason` (why advancing the pin is currently wrong -- name the regression and the filed fix), and `reopen` (the observable event that retires the waiver). An entry missing any of them fails the check, so a waiver cannot decay into an unexplained hold.",
+    "required": "Every entry needs `member` (the name under repos/), `reason` (why advancing the pin is currently wrong -- name the regression and the filed fix), and `reopen` (the observable event that retires the waiver). An entry missing any of them fails the check, so a waiver cannot decay into an unexplained hold. A bounded entry may additionally require lowercase 40-hex `gitlink`, lowercase 40-hex `tip_tree`, and non-negative integer `max_commits`; all three are required together and bind the waiver to one reviewed pin and default tree.",
     "scope": "Waivers cover drift only. A pin AHEAD of the member default -- a commit the member does not publish -- is reported as OFF-DEFAULT and is never waivable: it is not a pin held back, it is a pin pointing off the branch.",
     "example": {
       "member": "example",
@@ -13,9 +13,12 @@
   },
   "waivers": [
     {
-      "member": "kwavers",
-      "reason": "ATLAS-HELD-PINS-CONFORMANCE-20261127: kwavers default 711b3f262add raises 10 debt classes above the committed conformance baseline, which the ratchet rejects: oversized_files 103 -> 110, manifest_implementation 273 -> 276, allow_sites 297 -> 306, existence_only_assertions 0 -> 7, type_suffixed_fns 5 -> 7, reexport_shims 6 -> 7, orphan_modules 0 -> 1, pm_lines_over_budget 3366 -> 3391, scattered_containers 45 -> 55, items_over_budget 0 -> 2 (measured 2026-11-27 against the baseline at atlas 911e10461a6f: `atlas-conformance.py check --repo kwavers --member-path repos/kwavers --member-revision 711b3f262add`, 10 regression(s)).",
-      "reopen": "`python scripts/atlas-conformance.py check --repo kwavers --member-path repos/kwavers --member-revision <default tip>`, run from the atlas root, exits 0 (kwavers's default tip passes the conformance check), then advance the gitlink and delete this entry"
+      "member": "electra",
+      "reason": "ATLAS-ELECTRA-DOCS-20261201: Electra PR #111 and #110 change only four Markdown paths in two commits after Atlas #872's published provider and consumer-lock pin; advancing the gitlink would replace the exact published artifact identity before the documentation review is landed.",
+      "reopen": "Electra PR #111 lands and the next verified provider plus both exact consumer locks are aligned; advance repos/electra and delete this bounded waiver.",
+      "gitlink": "b17666d830a6e36337ff692e75d5f791e130ac29",
+      "tip_tree": "8d2288a95c22e01845378fb779aaa491d29f7b17",
+      "max_commits": 2
     }
   ]
 }

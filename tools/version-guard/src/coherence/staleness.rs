@@ -6,11 +6,12 @@
 //! performs the separate published-state audit.
 
 use std::path::Path;
-use std::process::Command;
 
 use serde::Serialize;
 
 use crate::error::Error;
+
+use super::git::query;
 
 /// A member whose working tree is behind the branch it tracks.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -23,22 +24,6 @@ pub struct StaleMember {
     pub behind: usize,
     /// The upstream commit observed when measuring the gap, when known.
     pub upstream_commit: Option<String>,
-}
-
-fn git(repo: &Path, args: &[&str]) -> Result<Option<String>, Error> {
-    let output = Command::new("git")
-        .arg("--no-pager")
-        .arg("-C")
-        .arg(repo)
-        .args(args)
-        .output()?;
-    if output.status.success() {
-        Ok(Some(
-            String::from_utf8_lossy(&output.stdout).trim().to_owned(),
-        ))
-    } else {
-        Ok(None)
-    }
 }
 
 /// Report every member whose tree is behind its tracked branch.
@@ -58,7 +43,7 @@ pub(crate) fn stale_members(
 ) -> Result<Vec<StaleMember>, Error> {
     let mut stale = Vec::new();
     for member in members {
-        let Some(upstream) = git(
+        let Some(upstream) = query(
             member,
             &["symbolic-ref", "-q", "--short", "refs/remotes/origin/HEAD"],
         )?
@@ -68,7 +53,7 @@ pub(crate) fn stale_members(
         if upstream.is_empty() {
             continue;
         }
-        let Some(count) = git(
+        let Some(count) = query(
             member,
             &["rev-list", "--count", &format!("HEAD..{upstream}")],
         )?
@@ -77,7 +62,7 @@ pub(crate) fn stale_members(
         };
         let behind: usize = count.parse().unwrap_or(0);
         if behind > 0 {
-            let upstream_commit = git(
+            let upstream_commit = query(
                 member,
                 &["rev-parse", "--verify", &format!("{upstream}^{{commit}}")],
             )?;

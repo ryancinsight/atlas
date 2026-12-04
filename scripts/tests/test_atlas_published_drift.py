@@ -12,6 +12,7 @@ stand in for remote URLs, which is what `ls-remote` reads) and a real
 from __future__ import annotations
 
 import contextlib
+import hashlib
 import importlib.util
 import io
 import json
@@ -46,10 +47,6 @@ def make_crate(name: str, version: str, files: dict[str, bytes]) -> bytes:
     return buffer.getvalue()
 
 
-def index_body(name: str, versions: list[str]) -> bytes:
-    return "".join(json.dumps({"name": name, "vers": v}) + "\n" for v in versions).encode()
-
-
 OWNERS_URL = "https://crates.io/api/v1/crates/{name}/owners"
 
 
@@ -64,6 +61,8 @@ class Registry:
                  owners: dict[str, list[str]] | None = None) -> None:
         self.index, self.crates, self.status, self.asked = index, crates or {}, status or {}, []
         self.owners = {name: [tool.DEFAULT_OWNER] for name in index} | (owners or {})
+        self.yanked: set[tuple[str, str]] = set()
+        self.checksums: dict[tuple[str, str], str] = {}
 
     def __call__(self, url: str) -> tuple[int, bytes]:
         self.asked.append(url)
@@ -76,7 +75,14 @@ class Registry:
             path = url.removeprefix("https://index.crates.io/")
             for name, versions in self.index.items():
                 if tool.crates_pending.index_path(name) == path:
-                    return 200, index_body(name, versions)
+                    rows = []
+                    for version in versions:
+                        key = (name, version)
+                        digest = hashlib.sha256(self.crates.get(key, b"")).hexdigest()
+                        rows.append(json.dumps({"name": name, "vers": version,
+                                                "cksum": self.checksums.get(key, digest),
+                                                "yanked": key in self.yanked}))
+                    return 200, "\n".join(rows).encode()
             return 404, b""
         for (name, version), body in self.crates.items():
             if url == tool.CRATE_URL.format(name=name, version=version):
@@ -243,6 +249,31 @@ class MeasureCrateTestCase(unittest.TestCase):
         with self.assertRaisesRegex(tool.RegistryError, "unreadable"):
             tool.measure_crate("demo", "0.1.0", "Cargo.toml", self.package, [], registry)
 
+    def test_checksum_mismatch_fails_before_comparing_valid_archive(self) -> None:
+        self.write_tree(SOURCE)
+        crate = make_crate("demo", "0.1.0", self.published())
+        registry = Registry({"demo": ["0.1.0"]}, {("demo", "0.1.0"): crate})
+        registry.checksums[("demo", "0.1.0")] = "0" * 64
+        with self.assertRaisesRegex(tool.RegistryError, "checksum differs"):
+            tool.measure_crate("demo", "0.1.0", "Cargo.toml", self.package, [], registry)
+
+    def test_duplicate_index_versions_are_rejected(self) -> None:
+        registry = Registry({"demo": ["0.1.0", "0.1.0"]})
+        with self.assertRaisesRegex(tool.RegistryError, "duplicate sparse-index release"):
+            tool.measure_crate("demo", "0.1.0", "Cargo.toml", self.package, [], registry)
+
+    def test_chunk_bound_preserves_split_crlf_and_final_cr(self) -> None:
+        size = tool.DIGEST_CHUNK_BYTES
+        data = b"x" * (size - 1) + b"\r\n" + b"y" * size + b"\r"
+        expected = hashlib.sha256(data.replace(b"\r\n", b"\n")).hexdigest()
+        self.write_tree({"src/lib.rs": data})
+        crate = make_crate("demo", "0.1.0", {
+            "src/lib.rs": data, "Cargo.toml.orig": MANIFEST, "Cargo.toml": MANIFEST,
+        })
+        self.assertEqual(tool.source_digests(self.package)["src/lib.rs"], expected)
+        self.assertEqual(tool.read_published_crate(crate, "demo", "0.1.0").digests["src/lib.rs"],
+                         expected)
+
     def test_crate_entry_outside_its_directory_fails(self) -> None:
         self.write_tree(SOURCE)
         wrong = make_crate("other", "0.1.0", {"src/lib.rs": b""})
@@ -372,9 +403,9 @@ class ReverseEdgesTestCase(unittest.TestCase):
 
 class VersionOrderTestCase(unittest.TestCase):
     def test_numeric_components_order_numerically_and_prereleases_sort_below(self) -> None:
-        versions = ["0.9.0", "0.10.0", "0.10.0-rc.1", "0.2.15"]
+        versions = ["0.9.0", "0.10.0", "0.10.0-rc.2", "0.10.0-rc.10", "0.2.15"]
         self.assertEqual(sorted(versions, key=tool.version_key),
-                         ["0.2.15", "0.9.0", "0.10.0-rc.1", "0.10.0"])
+                         ["0.2.15", "0.9.0", "0.10.0-rc.2", "0.10.0-rc.10", "0.10.0"])
 
 
 def git(repo: Path, *args: str) -> str:
@@ -464,7 +495,8 @@ class StackTestCase(unittest.TestCase):
         self.commit_files(origins["alpha"], {"src/lib.rs": "pub fn one() -> u32 { 11 }\n"})
         tip = git(origins["alpha"], "rev-parse", "HEAD")
 
-        status, out, err = self.run_tool(self.alpha_registry("pub fn one() -> u32 { 1 }\n"))
+        registry = self.alpha_registry("pub fn one() -> u32 { 1 }\n")
+        status, out, err = self.run_tool(registry)
 
         self.assertEqual((status, err), (1, ""))
         document = json.loads(out)
@@ -476,6 +508,8 @@ class StackTestCase(unittest.TestCase):
             [{
                 "name": "alpha", "version": "0.1.0", "manifest": "Cargo.toml",
                 "status": "published-drifted", "published": True, "latest_published": "0.1.0",
+                "latest_unyanked": "0.1.0", "registry_yanked": False,
+                "registry_sha256": hashlib.sha256(registry.crates[("alpha", "0.1.0")]).hexdigest(),
                 "drift": {"changed": ["src/lib.rs"], "added": [], "removed": [],
                           "dependencies": []},
                 "dependents": [{"member": "beta", "crate": "beta", "requirement": "^0.1",
@@ -486,19 +520,20 @@ class StackTestCase(unittest.TestCase):
             [{
                 "name": "beta", "version": "0.2.0", "manifest": "crates/beta/Cargo.toml",
                 "status": "never-published", "published": False, "latest_published": None,
+                "latest_unyanked": None, "registry_yanked": None, "registry_sha256": None,
                 "drift": None, "dependents": [],
             }])
         self.assertEqual(
             document["summary"],
             {"crates": 2, "never_published": 1, "foreign_name": 0, "unpublished_version": 0,
-             "published_current": 0, "published_drifted": 1, "drifted": 1, "findings": 1,
+             "published_current": 0, "published_drifted": 1, "drifted": 1, "yanked": 0, "findings": 1,
              "by_member": {
                  "alpha": {"crates": 1, "never_published": 0, "foreign_name": 0,
                            "unpublished_version": 0, "published_current": 0,
-                           "published_drifted": 1, "drifted": 1, "findings": 1},
+                           "published_drifted": 1, "drifted": 1, "yanked": 0, "findings": 1},
                  "beta": {"crates": 1, "never_published": 1, "foreign_name": 0,
                           "unpublished_version": 0, "published_current": 0,
-                          "published_drifted": 0, "drifted": 0, "findings": 0}}})
+                          "published_drifted": 0, "drifted": 0, "yanked": 0, "findings": 0}}})
 
     def test_a_clean_stack_exits_zero_and_renders_the_markdown_table(self) -> None:
         origins = self.build_stack({"alpha": self.ALPHA, "beta": self.BETA})
@@ -511,8 +546,24 @@ class StackTestCase(unittest.TestCase):
         self.assertIn("2 publishable crates, 0 drifted, 0 on a name another account owns, "
                       "1 never published", out)
         self.assertIn("| alpha | 1 | 0 | 0 | 0 | 0 | 1 |", out)
-        self.assertIn("| alpha | alpha | 0.1.0 | published-current | 0.1.0 | 0 | 0 | 0 | "
+        self.assertIn("| alpha | alpha | 0.1.0 | published-current |  | 0.1.0 | 0 | 0 | 0 | "
                       " | beta: beta as a `^0.1` |", out)
+
+    def test_a_yanked_archive_is_still_identified_and_fails_release_evidence(self) -> None:
+        self.build_stack({"alpha": self.ALPHA})
+        registry = self.alpha_registry(self.ALPHA["src/lib.rs"])
+        registry.index["alpha"].insert(0, "0.0.9")
+        registry.yanked.add(("alpha", "0.1.0"))
+        status, out, err = self.run_tool(registry)
+        self.assertEqual((status, err), (1, ""))
+        document = json.loads(out)
+        (crate,) = document["members"][0]["crates"]
+        self.assertTrue(crate["published"])
+        self.assertIs(crate["registry_yanked"], True)
+        self.assertEqual(crate["latest_published"], "0.1.0")
+        self.assertEqual(crate["latest_unyanked"], "0.0.9")
+        self.assertEqual(document["summary"]["yanked"], 1)
+        self.assertEqual(document["summary"]["findings"], 1)
 
     def test_an_index_outage_fails_the_tool_with_status_two(self) -> None:
         self.build_stack({"alpha": self.ALPHA})
@@ -534,10 +585,12 @@ class StackTestCase(unittest.TestCase):
             [{
                 "name": "alpha", "version": "0.1.0", "manifest": "Cargo.toml",
                 "status": "foreign-name", "published": False, "latest_published": None,
+                "latest_unyanked": None, "registry_yanked": None, "registry_sha256": None,
                 "drift": None, "dependents": [],
             }])
         counts = {"crates": 1, "never_published": 0, "foreign_name": 1, "unpublished_version": 0,
-                  "published_current": 0, "published_drifted": 0, "drifted": 0, "findings": 1}
+                  "published_current": 0, "published_drifted": 0, "drifted": 0, "yanked": 0,
+                  "findings": 1}
         self.assertEqual(document["summary"], {**counts, "by_member": {"alpha": counts}})
         self.assertEqual(registry.asked, ["https://index.crates.io/al/ph/alpha",
                                           OWNERS_URL.format(name="alpha")])
@@ -611,7 +664,7 @@ class StackTestCase(unittest.TestCase):
         self.build_stack({"gamma": self.GAMMA})
         status, out, _ = self.run_tool(self.gamma_registry("0.8"), "--format", "md")
         self.assertEqual(status, 1)
-        self.assertIn("| gamma | gamma | 0.3.0 | published-drifted | 0.3.0 | 0 | 0 | 0 | "
+        self.assertIn("| gamma | gamma | 0.3.0 | published-drifted |  | 0.3.0 | 0 | 0 | 0 | "
                       "eunomia: req 0.8 -> ^0.9 |  |", out)
 
     def test_resolved_requirements_equal_to_the_source_exit_zero(self) -> None:

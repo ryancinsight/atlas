@@ -114,7 +114,6 @@ pub(crate) fn dependency_specs_from_sections(
                 dotted_workspace || table.get("workspace").is_some_and(|v| v.trim() == "true");
             let path = table.get("path").and_then(|v| parse_string(v));
             let git = table.get("git").and_then(|v| parse_string(v));
-            let first_party_source = path.is_some() || git.is_some();
             result.push(DependencySpec {
                 key,
                 package,
@@ -122,8 +121,6 @@ pub(crate) fn dependency_specs_from_sections(
                 path,
                 git,
                 workspace,
-                first_party_source,
-                declared_at: None,
             });
         }
     }
@@ -187,7 +184,10 @@ mod tests {
         let deps = dependency_specs_from_sections(&sections, true);
         assert_eq!(deps[0].package.as_deref(), Some("mnemosyne-memory"));
         assert_eq!(deps[0].version.as_deref(), Some("0.6.0"));
-        assert!(deps[0].first_party_source);
+        assert_eq!(
+            deps[0].git.as_deref(),
+            Some("https://example.invalid/mnemosyne")
+        );
     }
 
     #[test]
@@ -202,7 +202,7 @@ mod tests {
         assert!(deps.iter().any(|dep| {
             dep.package.as_deref() == Some("provider-core")
                 && dep.version.as_deref() == Some("0.1.0")
-                && dep.first_party_source
+                && dep.path.as_deref() == Some("../provider")
         }));
     }
 
@@ -210,6 +210,6 @@ mod tests {
     fn version_only_name_collision_is_not_first_party() {
         let sections = sections("[dependencies]\nprovider = \"0.1.0\"\n");
         let deps = dependency_specs_from_sections(&sections, false);
-        assert!(!deps[0].first_party_source);
+        assert!(deps[0].path.is_none() && deps[0].git.is_none());
     }
 }

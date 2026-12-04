@@ -8,6 +8,7 @@
 
 | Date | ID | One-line summary | Status | Class | Driver(s) | Relates to |
 |------|----|------------------|--------|-------|-----------|------------|
+| 2026-12-02 | [Atlas v1 release coordination](v1-release/README.md) | Versioned sprint exits and provider/consumer acceptance at the crate boundary | Proposed | [minor] | Atlas and member release owners | ADR 0060, ADR 0072 |
 | 2026-07-06 | `2026-07-06-eunomia-csr-scalar-phantom-blocker` | Eunomia `csr.rs` non-sealed `Scalar` trait coordination ask reframed: eunomia-side `[patch]` ALREADY LANDED at HEAD `57d7789` per ADR 0006 Path B (additive `ComplexField::zero()`/`::one()` defaults in `crates/eunomia/src/traits/field.rs:149,158`); the residual Phase-1B is kwavers-side (csr.rs swap + kwavers-boundary num_complex→eunomia::Complex64 migration + manifest cleanup) — owned by kwavers claim stream per disjoint-scope (ADR 0011 §Leg 2 ABSOLUTE). ADR 0008 §Decision §0 reframed accordingly. | Reconciled — eunomia-side `[patch]` CLOSED at HEAD `57d7789`; residual Phase-1B back to kwavers claim stream. | `[patch]` coordination note | eunomia (CLOSED retroactively per ADR 0006 Path B) + kwavers (residual Phase-1B owner per disjoint-scope) | ADR 0006, ADR 0008, ADR 0011, ADR 0010 |
 
 ## Folder convention

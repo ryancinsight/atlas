@@ -1,0 +1,11 @@
+<a id="atlas-apollo-dctdst-fast-kinds"></a>
+## ATLAS-APOLLO-DCTDST-FAST-KINDS — Pin fast-vs-direct differentials for DCT/DST kinds I and IV [patch] — todo
+- outcome: kinds I and IV carry the same fast-plan-vs-direct differential pinning that kinds II and III have, and the stale always-direct doc comments match the landed dispatch; the dispatch itself stays as landed unless measurement says otherwise.
+- evidence 2026-12-02 (apollo origin/main 34ce5cd6): `large_plan_path_matches_direct_kernels_for_remaining_kinds` added to `verification/one_dimensional.rs`, mirroring the II differential at the same 1e-12 bound for all of DctI/DstI/DctIV/DstIV at N=32; `cargo nextest run --profile ci -p apollo-dctdst --all-features` → 80 passed, 0 failed (no tolerance change needed); always-direct claims corrected in `forward.rs`, `inverse.rs` (×2), `plan/dctdst.rs`, and the `fast.rs` module header. An earlier revision of this lane also split #744's `bluestein.rs` test module; #748 already landed the maintainer's own split, so the pushed branch is dctdst-only. PR #749 open.
+- evidence (apollo origin/main 19749ca5): `2b1b842a` gives every kind an O(N log N) path and dispatches all of them at `N >= FAST_THRESHOLD` (`forward.rs`, `inverse.rs`); roundtrip properties cover I/IV at n in [1,32]; but `verification/one_dimensional.rs` has no fast-vs-direct differential for I, IV, DST-I, or DST-IV (only II/III: `dct2_fast`/`dst2_fast`/`dct2_dst2_fast`, the DCT-III boundary test, and `large_plan_path_matches_direct_kernels`); the `fast.rs` module doc still names only II/III and the plan docs in `forward.rs`/`inverse.rs`/`dctdst.rs` still say I/IV "always use the direct O(N^2) kernel", contradicting the dispatch.
+- oracle: new differential tests mirroring `large_plan_path_matches_direct_kernels` for DCT-I/DST-I/DCT-IV/DST-IV at N >= 16 green under `cargo nextest run --locked --profile ci -p apollo-dctdst --all-features`; the always-direct comments corrected; no public API change.
+- priority: verification
+- scope: `repos/apollo/crates/apollo-dctdst` (`verification/`, `plan/dctdst/`, kernel docs).
+- needs: none (was: apollo#744 merge — landed; lane rebased onto 34ce5cd6).
+- next: review and merge PR #749; close this item when it lands.
+- basis: apollo origin/main 34ce5cd6 (2026-11-30, includes #744 and #748)
