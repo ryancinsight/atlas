@@ -839,9 +839,10 @@ def exported_cargo_config(root: Path) -> dict[str, object] | None:
 def _same_toml(left: object, right: object) -> bool:
     """Whether two parsed TOML values have the same types and values at every depth.
 
-    Python equality equates `True` with `1` and `4` with `4.0`; Cargo reads
-    each pair as a different value (`debug = true` is full debuginfo, `1` is
-    limited). Tables compare by key set, so key order is free.
+    Python equality equates `True` with `1` and `4` with `4.0`, but Cargo
+    can read such a pair differently: `debug = true` is `2` (full debuginfo)
+    and `debug = 1` is limited, per the Cargo profiles reference. Tables
+    compare by key set, so key order is free.
     """
     if type(left) is not type(right):
         return False

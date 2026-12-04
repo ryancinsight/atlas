@@ -159,7 +159,7 @@ def test_a_change_that_reaches_cargo_is_a_change(tmp_path: pathlib.Path, name: s
 def test_a_value_that_changes_only_its_type_is_a_change(
     tmp_path: pathlib.Path, before: str, after: str
 ) -> None:
-    """Python equates `True` with `1` and `4` with `4.0`; Cargo reads each pair differently."""
+    """Python equates `True` with `1` and `4` with `4.0`; Cargo reads `debug = true` and `1` differently."""
     base, tip = export(tmp_path / "base", before + "\n"), export(tmp_path / "tip", after + "\n")
 
     assert not source.cargo_config_unchanged(base, tip)
