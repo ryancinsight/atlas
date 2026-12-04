@@ -693,7 +693,13 @@ def _seed_process_tree(stack: pathlib.Path) -> None:
     destination = stack / "scripts"
     destination.mkdir(parents=True, exist_ok=True)
     for name in (
+        "atlas_build_lease.py",
+        "atlas_build_lock.py",
+        "atlas_build_queue.py",
+        "atlas_build_source.py",
+        "atlas_cargo_home.py",
         "atlas_cargo_inputs.py",
+        "atlas_claim_log.py",
         "pre_push_gate.py",
         "process_tree.py",
         "windows_process.py",
@@ -1732,7 +1738,19 @@ class MetaRootCargoGateTestCase(unittest.TestCase):
         "version-guard",
     )
 
-    def _fixture(self, temp: str) -> tuple[GateFixture, pathlib.Path, pathlib.Path]:
+    def _fixture(
+        self,
+        temp: str,
+        default_files: dict[str, str] | None = None,
+        gitlinks: tuple[str, ...] = (),
+        omit_scripts: tuple[str, ...] = (),
+    ) -> tuple[GateFixture, pathlib.Path, pathlib.Path]:
+        """A meta stack on `feat`; `default_files` are already on its fetched default.
+
+        `gitlinks` are members registered in `.gitmodules` and committed as
+        gitlinks, which an export holds as empty directories. `omit_scripts`
+        are stack scripts the fetched default lacks.
+        """
         stack = pathlib.Path(temp)
         fixture = GateFixture(stack, layout="meta")
         fixture.stack = stack
@@ -1763,12 +1781,49 @@ class MetaRootCargoGateTestCase(unittest.TestCase):
             executable=True,
         )
         _write(stack / "scripts" / "atlas_stack.py", "ROOT = None  # honours ATLAS_STACK_ROOT\n")
-        _publish_stack_scripts(stack)
+        _publish_stack_scripts(stack, omit=omit_scripts)
+        if default_files or gitlinks:
+            for path, text in (default_files or {}).items():
+                _write(stack / path, text)
+            if gitlinks:
+                _write(
+                    stack / ".gitmodules",
+                    "".join(
+                        f'[submodule "{name}"]\n\tpath = repos/{name}\n\turl = ./{name}\n'
+                        for name in ("member", *gitlinks)
+                    ),
+                )
+                for name in gitlinks:
+                    _git(
+                        stack, "update-index", "--add", "--cacheinfo",
+                        f"160000,{_git(stack, 'rev-parse', 'HEAD')},repos/{name}",
+                    )
+                _git(stack, "add", ".gitmodules")
+            subprocess.run(
+                ["git", "-C", str(stack), *_IDENT, "add", "--", *(default_files or {})],
+                check=True,
+            )
+            subprocess.run(
+                ["git", "-C", str(stack), *_IDENT, "commit", "-q", "-m", "default files"],
+                check=True,
+            )
+            _git(stack, "update-ref", "refs/remotes/origin/main", _git(stack, "rev-parse", "HEAD"))
         subprocess.run(
             ["git", "-C", str(stack), *_IDENT, "checkout", "-q", "-b", "feat"],
             check=True,
         )
         return fixture, content_log, identity_log
+
+    @staticmethod
+    def _gated_workspaces(identity_log: pathlib.Path) -> set[str]:
+        """The `tools/` workspaces whose source-identity sequence ran."""
+        if not identity_log.exists():
+            return set()
+        invocations = [json.loads(line) for line in identity_log.read_text(encoding="utf-8").splitlines()]
+        return {
+            pathlib.Path(item["argv"][item["argv"].index("--manifest") + 1]).parent.name
+            for item in invocations
+        }
 
     @staticmethod
     def _commit(fixture: GateFixture, *paths: str) -> None:
@@ -1927,6 +1982,68 @@ class MetaRootCargoGateTestCase(unittest.TestCase):
                 for item in invocations
             }
             self.assertEqual(manifests, set(self.workspaces))
+
+    _LETO = '[patch."https://github.com/ryancinsight/leto"]\nleto = { path = "repos/leto" }\n'
+    _GAIA = '[patch."https://github.com/ryancinsight/gaia"]\ngaia = { path = "repos/gaia" }\n'
+    _SURVIVOR = _LETO.replace('}', ', package = "leto-core" }')
+
+    def _overlay_push(
+        self,
+        tip_patch: str,
+        *extra: str,
+        omit_scripts: tuple[str, ...] = (),
+        profiles: tuple[str, str] = ("", ""),
+    ) -> tuple[int, str, set[str]]:
+        """Push a `.cargo/config.toml` whose overlay is `tip_patch` over one patching `repos/leto`.
+
+        `profiles` is the `[profile]` text of the base and of the tip.
+        """
+        shared = '[build]\ntarget-dir = "target"\n\n'
+        with tempfile.TemporaryDirectory(prefix="atlas-meta-gate-") as temp:
+            fixture, _, identity_log = self._fixture(
+                temp,
+                {".cargo/config.toml": shared + profiles[0] + self._LETO},
+                gitlinks=("leto", "gaia"),
+                omit_scripts=omit_scripts,
+            )
+            _write(fixture.root / ".cargo" / "config.toml", shared + profiles[1] + tip_patch)
+            for name in extra:
+                _write(fixture.root / name, "[build]\nincremental = false\n")
+            self._commit(fixture, ".cargo/config.toml", *extra)
+            code, stderr = fixture.run_hook(fixture.push_line_new_branch())
+            return code, stderr, self._gated_workspaces(identity_log)
+
+    def test_overlay_edit_of_stripped_entries_gates_no_workspace(self) -> None:
+        """The a7c85d55f..a60ffb6eb shape: every differing entry is stripped from the export."""
+        code, stderr, gated = self._overlay_push(self._LETO + "\n" + self._GAIA)
+
+        self.assertEqual(code, 0, stderr)
+        self.assertIn("native gate not applicable", stderr)
+        self.assertEqual(gated, set())
+
+    def _assert_gates_all_four(self, *args: object, **options: object) -> None:
+        code, stderr, gated = self._overlay_push(*args, **options)
+
+        self.assertEqual(code, 0, stderr)
+        self.assertEqual(gated, set(self.workspaces))
+
+    def test_an_overlay_entry_that_survives_the_export_gates_all_four_workspaces(self) -> None:
+        self._assert_gates_all_four(self._SURVIVOR)
+
+    def test_a_second_file_under_cargo_gates_all_four_workspaces(self) -> None:
+        self._assert_gates_all_four(self._LETO + "\n" + self._GAIA, ".cargo/config")
+
+    def test_a_stack_default_without_the_comparison_gates_all_four_workspaces(self) -> None:
+        self._assert_gates_all_four(
+            self._LETO + "\n" + self._GAIA, omit_scripts=("atlas_build_source.py",)
+        )
+
+    def test_a_value_that_changes_only_its_type_gates_all_four_workspaces(self) -> None:
+        """`debug = true` is full debuginfo and `1` is limited; Python equality equates them."""
+        profile = "[profile.dev]\ndebug = {}\n\n"
+        self._assert_gates_all_four(
+            self._LETO, profiles=(profile.format("true"), profile.format("1"))
+        )
 
     def test_two_workspaces_run_before_a_later_stage_failure_propagates(self) -> None:
         with tempfile.TemporaryDirectory(prefix="atlas-meta-gate-") as temp:

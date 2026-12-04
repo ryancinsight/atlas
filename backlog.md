@@ -42,7 +42,10 @@
 <a id="atlas-kwavers-real-compute-028"></a>- [ATLAS-KWAVERS-REAL-COMPUTE-028](backlog/atlas-kwavers-real-compute-028.md) — Remove Kwavers production identity paths [major] [arch] — todo
 <a id="atlas-kwavers-swe3d-baseline-regression-2026-08-26"></a>- [ATLAS-KWAVERS-SWE3D-BASELINE-REGRESSION-2026-08-26](backlog/atlas-kwavers-swe3d-baseline-regression-2026-08-26.md) — integration oracle regression on main [major] — todo
 <a id="atlas-lane-sprawl-222"></a>- [ATLAS-LANE-SPRAWL-222](backlog/atlas-lane-sprawl-222.md) — Lane directories exceed the two-trees-per-repo bound and the canonical root [patch] — todo
+<a id="atlas-lock-duplicates-001"></a>- [ATLAS-LOCK-DUPLICATES-001](backlog/atlas-lock-duplicates-001.md) — Unify duplicate crate versions across member locks [tightening] [patch] — todo
 <a id="atlas-lockfile-checker-single-source"></a>- [ATLAS-LOCKFILE-CHECKER-SINGLE-SOURCE](backlog/atlas-lockfile-checker-single-source.md) — Delete the member lockfile.py copies the hooks no longer run [patch] — todo
+<a id="atlas-member-default-conformance-001"></a>- [ATLAS-MEMBER-DEFAULT-CONFORMANCE-001](backlog/atlas-member-default-conformance-001.md) — Cure the five member defaults that regress the conformance ratchet [patch] — todo
+<a id="atlas-member-dirt-rescue-001"></a>- [ATLAS-MEMBER-DIRT-RESCUE-001](backlog/atlas-member-dirt-rescue-001.md) — Rescue authored member dirt, then advance their stack pins [patch] — todo
 <a id="atlas-leto-cast-row-001"></a>- [ATLAS-LETO-CAST-ROW-001](backlog/atlas-leto-cast-row-001.md) — The kwavers-math cast row is below the count at its pin [tightening][patch] — todo
 <a id="mnemosyne-pin-campaign-stranded"></a>- [ATLAS-MNEMOSYNE-PIN-CAMPAIGN-STRANDED-2026-09-06](backlog/mnemosyne-pin-campaign-stranded.md) — A provider-pin campaign stalled undelivered in five members [patch] — todo
 <a id="atlas-modality-003"></a>- [ATLAS-MODALITY-003](backlog/atlas-modality-003.md) — Spatial optical diffusion and RF/EM promotion watchpoint [arch] — blocked
@@ -74,6 +77,7 @@
 <a id="atlas-standalone-crates-build"></a>- [ATLAS-STANDALONE-CRATES-BUILD](backlog/atlas-standalone-crates-build.md) — Make the five unbuildable standalone crates compile [patch] — todo
 <a id="atlas-substrate-004"></a>- [ATLAS-SUBSTRATE-004](backlog/atlas-substrate-004.md) — Generic plan/execution layer for Apollo [arch] — todo
 <a id="atlas-target-001"></a>- [ATLAS-TARGET-001](backlog/atlas-target-001.md) — One build cache, one debug budget [patch] — todo
+<a id="atlas-unlanded-branch-sweep-001"></a>- [ATLAS-UNLANDED-BRANCH-SWEEP-001](backlog/atlas-unlanded-branch-sweep-001.md) — Push or release the five unlanded member branches with no PRs [patch] — todo
 <a id="atlas-test-tempdir-leaks"></a>- [ATLAS-TEST-TEMPDIR-LEAKS](backlog/atlas-test-tempdir-leaks.md) — Atlas Python tests leave temp directories behind [tightening] [patch] — todo
 <a id="atlas-us-capability-023"></a>- [ATLAS-US-CAPABILITY-023](backlog/atlas-us-capability-023.md) — ITKUltrasound capability parity [arch] — todo
 <a id="atlas-usct-fwi-024"></a>- [ATLAS-USCT-FWI-024](backlog/atlas-usct-fwi-024.md) — Transmission-USCT FWI parity [minor] — todo
@@ -102,7 +106,7 @@
 <a id="atlas-hook-rename-row-strength"></a>- [ATLAS-HOOK-RENAME-ROW-STRENGTH](backlog/atlas-hook-rename-row-strength.md) — The `src/lib.rs` to `backlog/lib.rs` rename row no longer tests rename handling [patch] — todo
 <a id="atlas-semver-pr-job-wiring-strength"></a>- [ATLAS-SEMVER-PR-JOB-WIRING-STRENGTH](backlog/atlas-semver-pr-job-wiring-strength.md) — The PR SemVer job's wiring test passes mutants that void the comparison [patch] — todo
 <a id="atlas-cast-gate-standalone-owners-caller"></a>- [ATLAS-CAST-GATE-STANDALONE-OWNERS-CALLER](backlog/atlas-cast-gate-standalone-owners-caller.md) — `new-standalone-owners` and `--zero-base-package` have no hook caller [patch] — todo
-<a id="atlas-semver-nightly-pin-sources"></a>- [ATLAS-SEMVER-NIGHTLY-PIN-SOURCES](backlog/atlas-semver-nightly-pin-sources.md) — The SemVer rustdoc nightly pin is written in four files [patch] — todo
+<a id="atlas-semver-nightly-pin-sources"></a>- [ATLAS-SEMVER-NIGHTLY-PIN-SOURCES](backlog/atlas-semver-nightly-pin-sources.md) — The SemVer rustdoc nightly pin has no owner file [patch] — todo
 <a id="atlas-semver-pr-step-bounds"></a>- [ATLAS-SEMVER-PR-STEP-BOUNDS](backlog/atlas-semver-pr-step-bounds.md) — The `semver-pr` job's `tool` and `atlas` steps carry no bound and its job bound has no derivation [patch] — todo
 <a id="atlas-cast-gate-cfg-clippy"></a>- [ATLAS-CAST-GATE-CFG-CLIPPY](backlog/atlas-cast-gate-cfg-clippy.md) — The cast gate exits 0 on code it cannot see: `cfg(not(clippy))` and a second crate target [patch] — todo
 <a id="atlas-export-tree-freshness-residuals"></a>- [ATLAS-EXPORT-TREE-FRESHNESS-RESIDUALS](backlog/atlas-export-tree-freshness-residuals.md) — Four residuals of the fresh-export fix: a chance-passing test, an unstamped auditor export, a peel rule in two places, a peer build that still masks a failing SemVer side [verification] — todo
@@ -125,6 +129,8 @@
 <a id="atlas-workflow-bound-sources"></a>- [ATLAS-WORKFLOW-BOUND-SOURCES](backlog/atlas-workflow-bound-sources.md) — Run-sourced timeout bounds name runs outside their stated window, and pytest-fast's inner deadline equals its job bound [verification] [patch] — todo
 <a id="atlas-conformance-installed-state"></a>- [ATLAS-CONFORMANCE-INSTALLED-STATE](backlog/atlas-conformance-installed-state.md) — The conformance scan asserts no installed state: hook path, config include, target dir [verification] [patch] — todo
 <a id="atlas-semver-foreign-supertrait"></a>- [ATLAS-SEMVER-FOREIGN-SUPERTRAIT](backlog/atlas-semver-foreign-supertrait.md) — The SemVer gate reports no break when a published trait drops a foreign supertrait [verification] [patch] — todo
+<a id="atlas-lock-duplicates-report"></a>- [ATLAS-LOCK-DUPLICATES-REPORT](backlog/atlas-lock-duplicates-report.md) — No command reports crate versions duplicated across member locks [verification] [patch] — todo
+<a id="atlas-tool-pin-manifest"></a>- [ATLAS-TOOL-PIN-MANIFEST](backlog/atlas-tool-pin-manifest.md) — Gate tool versions are written at their install sites, not in one manifest [verification] [patch] — todo
 <a id="atlas-registry-identity-tail"></a>- [ATLAS-REGISTRY-IDENTITY-TAIL](backlog/atlas-registry-identity-tail.md) — Bind expected crate artifacts, gate tags on registry identity, and hold the pin mechanics [minor] — todo
 <a id="atlas-registry-slice-006"></a>- [ATLAS-REGISTRY-SLICE-006](backlog/atlas-registry-slice-006.md) — Require a strict owner schema [patch] — todo
 <a id="atlas-registry-transport-tail"></a>- [ATLAS-REGISTRY-TRANSPORT-TAIL](backlog/atlas-registry-transport-tail.md) — Strict registry transport and the drift reader [patch] — todo

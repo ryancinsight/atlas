@@ -4,8 +4,9 @@ use std::borrow::Cow;
 use std::fmt;
 
 use semver::{Version, VersionReq};
-use serde::de::{SeqAccess, Visitor};
-use serde::{Deserialize, Deserializer, Serialize};
+use serde::de::{self, SeqAccess, Visitor};
+use serde::ser::SerializeSeq;
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use serde_json::value::RawValue;
 
 /// One requirement evaluation requested by a batch caller.
@@ -35,9 +36,9 @@ pub enum RequirementOutcome {
 
 /// One ordered requirement evaluation result.
 #[derive(Debug, Serialize)]
-pub struct RequirementOutput {
+pub struct RequirementOutput<Id = Box<RawValue>> {
     /// Caller-owned identity copied from the input row.
-    pub id: Box<RawValue>,
+    pub id: Id,
     /// Typed semantic result.
     pub outcome: RequirementOutcome,
     /// Parser diagnostic for an invalid version or requirement.
@@ -78,41 +79,79 @@ pub fn evaluate_requirements(rows: Vec<RequirementInput>) -> Vec<RequirementOutp
 pub fn evaluate_requirements_json(
     input: &str,
 ) -> Result<Vec<RequirementOutput>, serde_json::Error> {
-    let mut decoder = serde_json::Deserializer::from_str(input);
-    let results = decoder.deserialize_seq(RequirementBatch)?;
-    decoder.end()?;
+    let mut results = Vec::new();
+    visit_requirement_batch(input, |row| {
+        results.push(evaluate_row(
+            row.id.to_owned(),
+            &row.version,
+            &row.requirement,
+        ));
+        Ok(())
+    })?;
     Ok(results)
 }
 
-struct RequirementBatch;
+/// Encode a complete JSON batch result and indicate whether any row has invalid semver.
+///
+/// # Errors
+///
+/// Returns a JSON error if the input is not exactly one array of requirement rows.
+pub fn encode_requirement_batch(input: &str) -> Result<(Vec<u8>, bool), serde_json::Error> {
+    // Stage the output until the decoder validates the closing bracket and EOF.
+    let mut buffer = Vec::with_capacity(input.len());
+    let mut serializer = serde_json::Serializer::new(&mut buffer);
+    let mut output = serializer.serialize_seq(None)?;
+    let mut invalid_semver = false;
+    visit_requirement_batch(input, |row| {
+        let result = evaluate_row(row.id, &row.version, &row.requirement);
+        invalid_semver |= result.error.is_some();
+        output.serialize_element(&result)
+    })?;
+    output.end()?;
+    Ok((buffer, invalid_semver))
+}
+
+fn visit_requirement_batch<'a>(
+    input: &'a str,
+    visit: impl FnMut(BorrowedRequirement<'a>) -> Result<(), serde_json::Error>,
+) -> Result<(), serde_json::Error> {
+    let mut decoder = serde_json::Deserializer::from_str(input);
+    decoder.deserialize_seq(RequirementBatch(visit))?;
+    decoder.end()
+}
 
 #[derive(Deserialize)]
 #[serde(rename = "RequirementInput", expecting = "struct RequirementInput")]
-struct BatchRow<'a> {
-    id: Box<RawValue>,
+struct BorrowedRequirement<'a> {
+    #[serde(borrow)]
+    id: &'a RawValue,
     #[serde(borrow)]
     version: Cow<'a, str>,
     #[serde(borrow)]
     requirement: Cow<'a, str>,
 }
 
-impl<'de> Visitor<'de> for RequirementBatch {
-    type Value = Vec<RequirementOutput>;
+struct RequirementBatch<F>(F);
+
+impl<'de, F> Visitor<'de> for RequirementBatch<F>
+where
+    F: FnMut(BorrowedRequirement<'de>) -> Result<(), serde_json::Error>,
+{
+    type Value = ();
 
     fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         formatter.write_str("a sequence")
     }
 
-    fn visit_seq<A: SeqAccess<'de>>(self, mut rows: A) -> Result<Self::Value, A::Error> {
-        let mut results = Vec::new();
-        while let Some(row) = rows.next_element::<BatchRow<'de>>()? {
-            results.push(evaluate_row(row.id, &row.version, &row.requirement));
+    fn visit_seq<A: SeqAccess<'de>>(mut self, mut rows: A) -> Result<(), A::Error> {
+        while let Some(row) = rows.next_element()? {
+            (self.0)(row).map_err(de::Error::custom)?;
         }
-        Ok(results)
+        Ok(())
     }
 }
 
-fn evaluate_row(id: Box<RawValue>, version: &str, requirement: &str) -> RequirementOutput {
+fn evaluate_row<Id>(id: Id, version: &str, requirement: &str) -> RequirementOutput<Id> {
     let (outcome, error) = match matches_requirement(requirement, version) {
         Ok(true) => (RequirementOutcome::Satisfied, None),
         Ok(false) => (RequirementOutcome::Unsatisfied, None),
@@ -189,6 +228,32 @@ mod tests {
             assert_eq!(row.id.get(), expected);
             assert!(output.contains(&format!(r#""id":{expected}"#)));
         }
+    }
+
+    #[test]
+    fn batch_encoding_preserves_the_vector_contract() {
+        let input = r#"[{"id": {"values": [1.20e+400, 2]}, "version":"1.2.3","requirement":"^1"},[null,"\u0031.2.3","\u005e2"],{"id":18446744073709551618,"version":"bad","requirement":"bad"},{"id":true,"version":"1.2.3","requirement":"bad"}]"#;
+        let rows = serde_json::from_str(input).expect("fixture must decode");
+        let expected = serde_json::to_vec(&evaluate_requirements(rows)).expect("rows must encode");
+        assert_eq!(
+            encode_requirement_batch(input).expect("batch must encode"),
+            (expected, true)
+        );
+        assert_eq!(
+            encode_requirement_batch(" [] \n").expect("empty batch must encode"),
+            (b"[]".to_vec(), false)
+        );
+        assert!(encode_requirement_batch(&format!("{input} []")).is_err());
+        let rows = input.trim_end_matches(']');
+        let malformed = format!("{rows},null]");
+        assert_eq!(
+            serde_json::from_str::<Vec<RequirementInput>>(&malformed)
+                .expect_err("null is not a requirement row")
+                .to_string(),
+            encode_requirement_batch(&malformed)
+                .expect_err("null is not a batch row")
+                .to_string(),
+        );
     }
 
     #[test]

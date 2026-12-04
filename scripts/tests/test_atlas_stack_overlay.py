@@ -352,7 +352,8 @@ class CanonicalOverlayDiscoveryTestCase(unittest.TestCase):
             ), patch.object(
                 _overlay, "registered_member_names", return_value={"registered"}
             ):
-                drift = _overlay.check_locks(packages, False)
+                _, locks = _overlay.read_inputs(False, with_locks=True)
+                drift = _overlay.check_locks(packages, locks)
 
             self.assertEqual(
                 drift,
@@ -374,7 +375,7 @@ class CanonicalOverlayDiscoveryTestCase(unittest.TestCase):
             with patch.object(_overlay, "ATLAS_ROOT", root), patch.object(
                 _overlay, "REPOS", root / "repos"
             ), patch.object(_overlay, "registered_member_names", return_value={"provider"}):
-                manifests = _overlay.read_manifests(False)
+                manifests, _ = _overlay.read_inputs(False)
                 packages = _overlay.load_packages(manifests)
 
             self.assertEqual(packages["provider"], (Path("repos/provider"), "1.2.3"))
@@ -398,7 +399,7 @@ class CanonicalOverlayDiscoveryTestCase(unittest.TestCase):
             with patch.object(_overlay, "ATLAS_ROOT", root), patch.object(
                 _overlay, "REPOS", root / "repos"
             ), patch.object(_overlay, "registered_member_names", return_value={"provider", "consumer"}):
-                manifests = _overlay.read_manifests(False)
+                manifests, _ = _overlay.read_inputs(False)
                 packages = _overlay.load_packages(manifests)
                 dependencies = _overlay.collect_first_party_deps(manifests)
 
@@ -465,7 +466,7 @@ class CanonicalOverlayDiscoveryTestCase(unittest.TestCase):
             ), patch.object(
                 _overlay, "registered_member_names", return_value={"provider"}
             ):
-                manifests = _overlay.read_manifests(False)
+                manifests, _ = _overlay.read_inputs(False)
                 packages = _overlay.load_packages(manifests)
 
             self.assertEqual(packages["provider"], (Path("repos/provider"), "1.0.0"))
@@ -518,7 +519,7 @@ class PinnedAndTipsSourceTestCase(unittest.TestCase):
             )
 
             class _FakeGitlinks:
-                def __call__(self) -> dict[str, str]:
+                def __call__(self, _root: Path) -> dict[str, str]:
                     return {"provider": pinned}
 
             with patch.object(_overlay, "ATLAS_ROOT", root), patch.object(
@@ -526,7 +527,7 @@ class PinnedAndTipsSourceTestCase(unittest.TestCase):
             ), patch.object(
                 _overlay, "registered_member_names", return_value={"provider"}
             ), patch.object(_overlay, "member_pins", _FakeGitlinks()):
-                manifests = _overlay.read_manifests(True)
+                manifests, _ = _overlay.read_inputs(True)
                 packages = _overlay.load_packages(manifests)
 
             self.assertEqual(packages["provider"], (Path("repos/provider"), "1.0.0"))
@@ -547,7 +548,7 @@ class PinnedAndTipsSourceTestCase(unittest.TestCase):
             )
 
             class _FakeGitlinks:
-                def __call__(self) -> dict[str, str]:
+                def __call__(self, _root: Path) -> dict[str, str]:
                     return {"provider": "0" * 40}
 
             with patch.object(_overlay, "ATLAS_ROOT", root), patch.object(
@@ -556,7 +557,7 @@ class PinnedAndTipsSourceTestCase(unittest.TestCase):
                 _overlay, "registered_member_names", return_value={"provider"}
             ), patch.object(_overlay, "member_pins", _FakeGitlinks()):
                 with self.assertRaises(SystemExit) as raised:
-                    _overlay.read_manifests(True)
+                    _overlay.read_inputs(True)
 
             self.assertIn("provider", str(raised.exception))
 
@@ -586,7 +587,7 @@ class PinnedAndTipsSourceTestCase(unittest.TestCase):
             ), patch.object(
                 _overlay, "registered_member_names", return_value={"provider"}
             ), patch.object(_overlay, "member_tips", _FakeTips()):
-                manifests = _overlay.read_manifests(False, True)
+                manifests, _ = _overlay.read_inputs(False, True)
                 packages = _overlay.load_packages(manifests)
 
             self.assertEqual(packages["provider"], (Path("repos/provider"), "2.0.0"))
@@ -703,14 +704,10 @@ class OverlayFreshnessTestCase(unittest.TestCase):
 
 
 class CheckWiringTestCase(unittest.TestCase):
-    """`check` must pass its own pinned flag to the lock scan.
+    """The lock scan consumes exactly the locks supplied by the snapshot reader."""
 
-    The function receives `pinned` as a parameter; referring to the CLI
-    parser's `args` there raises NameError before any drift is reported, so
-    the CI gate failed as a traceback rather than as its measured verdict.
-    """
-
-    def test_check_passes_pinned_to_check_locks(self) -> None:
+    def test_check_passes_selected_locks_to_check_locks(self) -> None:
+        selected = [(Path("repos/example/Cargo.lock"), "version = 3")]
         with patch.object(
             _overlay, "collect_first_party_deps", return_value=[]
         ), patch.object(
@@ -718,10 +715,10 @@ class CheckWiringTestCase(unittest.TestCase):
         ), patch.object(
             _overlay, "check_locks", return_value=[]
         ) as locks:
-            result = _overlay.check({}, [], True)
+            result = _overlay.check({}, [], selected, verify_overlay=True)
 
         self.assertEqual(result, 0)
-        locks.assert_called_once_with({}, True)
+        locks.assert_called_once_with({}, selected)
 
 
 class RequirementSatisfactionTestCase(unittest.TestCase):
@@ -844,7 +841,7 @@ class RequirementSatisfactionTestCase(unittest.TestCase):
         deps = [("p", "https://github.com/ryancinsight/p", "1.2-alpha", Path("m"), False)]
         packages = {"p": (Path("repos/p"), "1.2.3")}
         stderr = io.StringIO()
-        with patch.object(_overlay, "read_manifests", return_value=[]), patch.object(
+        with patch.object(_overlay, "read_inputs", return_value=([], [])), patch.object(
             _overlay, "load_packages", return_value=packages
         ), patch.object(
             _overlay, "collect_first_party_deps", return_value=deps

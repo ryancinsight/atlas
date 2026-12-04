@@ -147,7 +147,7 @@ strip = "symbols"
 # never commit it. Release and CI resolution is verified with `--locked` from a
 # clean checkout, where this overlay does not apply.
 #
-# Regenerate:  python scripts/atlas-stack-overlay.py generate
+# Regenerate:  python scripts/atlas-stack-overlay.py generate --pinned
 # Check lag:   python scripts/atlas-stack-overlay.py check
 
 [patch."https://github.com/ryancinsight/apollo"]
