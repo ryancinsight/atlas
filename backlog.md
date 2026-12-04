@@ -42,7 +42,10 @@
 <a id="atlas-kwavers-real-compute-028"></a>- [ATLAS-KWAVERS-REAL-COMPUTE-028](backlog/atlas-kwavers-real-compute-028.md) — Remove Kwavers production identity paths [major] [arch] — todo
 <a id="atlas-kwavers-swe3d-baseline-regression-2026-08-26"></a>- [ATLAS-KWAVERS-SWE3D-BASELINE-REGRESSION-2026-08-26](backlog/atlas-kwavers-swe3d-baseline-regression-2026-08-26.md) — integration oracle regression on main [major] — todo
 <a id="atlas-lane-sprawl-222"></a>- [ATLAS-LANE-SPRAWL-222](backlog/atlas-lane-sprawl-222.md) — Lane directories exceed the two-trees-per-repo bound and the canonical root [patch] — todo
+<a id="atlas-lock-duplicates-001"></a>- [ATLAS-LOCK-DUPLICATES-001](backlog/atlas-lock-duplicates-001.md) — Unify duplicate crate versions across member locks [tightening] [patch] — todo
 <a id="atlas-lockfile-checker-single-source"></a>- [ATLAS-LOCKFILE-CHECKER-SINGLE-SOURCE](backlog/atlas-lockfile-checker-single-source.md) — Delete the member lockfile.py copies the hooks no longer run [patch] — todo
+<a id="atlas-member-default-conformance-001"></a>- [ATLAS-MEMBER-DEFAULT-CONFORMANCE-001](backlog/atlas-member-default-conformance-001.md) — Cure the five member defaults that regress the conformance ratchet [patch] — todo
+<a id="atlas-member-dirt-rescue-001"></a>- [ATLAS-MEMBER-DIRT-RESCUE-001](backlog/atlas-member-dirt-rescue-001.md) — Rescue authored member dirt, then advance their stack pins [patch] — todo
 <a id="atlas-leto-cast-row-001"></a>- [ATLAS-LETO-CAST-ROW-001](backlog/atlas-leto-cast-row-001.md) — The kwavers-math cast row is below the count at its pin [tightening][patch] — todo
 <a id="mnemosyne-pin-campaign-stranded"></a>- [ATLAS-MNEMOSYNE-PIN-CAMPAIGN-STRANDED-2026-09-06](backlog/mnemosyne-pin-campaign-stranded.md) — A provider-pin campaign stalled undelivered in five members [patch] — todo
 <a id="atlas-modality-003"></a>- [ATLAS-MODALITY-003](backlog/atlas-modality-003.md) — Spatial optical diffusion and RF/EM promotion watchpoint [arch] — blocked
@@ -74,6 +77,7 @@
 <a id="atlas-standalone-crates-build"></a>- [ATLAS-STANDALONE-CRATES-BUILD](backlog/atlas-standalone-crates-build.md) — Make the five unbuildable standalone crates compile [patch] — todo
 <a id="atlas-substrate-004"></a>- [ATLAS-SUBSTRATE-004](backlog/atlas-substrate-004.md) — Generic plan/execution layer for Apollo [arch] — todo
 <a id="atlas-target-001"></a>- [ATLAS-TARGET-001](backlog/atlas-target-001.md) — One build cache, one debug budget [patch] — todo
+<a id="atlas-unlanded-branch-sweep-001"></a>- [ATLAS-UNLANDED-BRANCH-SWEEP-001](backlog/atlas-unlanded-branch-sweep-001.md) — Push or release the five unlanded member branches with no PRs [patch] — todo
 <a id="atlas-test-tempdir-leaks"></a>- [ATLAS-TEST-TEMPDIR-LEAKS](backlog/atlas-test-tempdir-leaks.md) — Atlas Python tests leave temp directories behind [tightening] [patch] — todo
 <a id="atlas-us-capability-023"></a>- [ATLAS-US-CAPABILITY-023](backlog/atlas-us-capability-023.md) — ITKUltrasound capability parity [arch] — todo
 <a id="atlas-usct-fwi-024"></a>- [ATLAS-USCT-FWI-024](backlog/atlas-usct-fwi-024.md) — Transmission-USCT FWI parity [minor] — todo
