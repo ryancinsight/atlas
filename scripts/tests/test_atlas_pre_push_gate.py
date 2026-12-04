@@ -1988,18 +1988,25 @@ class MetaRootCargoGateTestCase(unittest.TestCase):
     _SURVIVOR = _LETO.replace('}', ', package = "leto-core" }')
 
     def _overlay_push(
-        self, tip_patch: str, *extra: str, omit_scripts: tuple[str, ...] = ()
+        self,
+        tip_patch: str,
+        *extra: str,
+        omit_scripts: tuple[str, ...] = (),
+        profiles: tuple[str, str] = ("", ""),
     ) -> tuple[int, str, set[str]]:
-        """Push a `.cargo/config.toml` whose overlay is `tip_patch` over one patching `repos/leto`."""
+        """Push a `.cargo/config.toml` whose overlay is `tip_patch` over one patching `repos/leto`.
+
+        `profiles` is the `[profile]` text of the base and of the tip.
+        """
         shared = '[build]\ntarget-dir = "target"\n\n'
         with tempfile.TemporaryDirectory(prefix="atlas-meta-gate-") as temp:
             fixture, _, identity_log = self._fixture(
                 temp,
-                {".cargo/config.toml": shared + self._LETO},
+                {".cargo/config.toml": shared + profiles[0] + self._LETO},
                 gitlinks=("leto", "gaia"),
                 omit_scripts=omit_scripts,
             )
-            _write(fixture.root / ".cargo" / "config.toml", shared + tip_patch)
+            _write(fixture.root / ".cargo" / "config.toml", shared + profiles[1] + tip_patch)
             for name in extra:
                 _write(fixture.root / name, "[build]\nincremental = false\n")
             self._commit(fixture, ".cargo/config.toml", *extra)
@@ -2014,19 +2021,29 @@ class MetaRootCargoGateTestCase(unittest.TestCase):
         self.assertIn("native gate not applicable", stderr)
         self.assertEqual(gated, set())
 
-    def test_a_change_cargo_can_see_gates_all_four_workspaces(self) -> None:
-        both = self._LETO + "\n" + self._GAIA
-        cases = {
-            "an overlay entry that survives the export strip": (self._SURVIVOR, (), ()),
-            "a second file under .cargo/": (both, (".cargo/config",), ()),
-            "a stack default without the comparison": (both, (), ("atlas_build_source.py",)),
-        }
-        for name, (patch, extra, omit) in cases.items():
-            with self.subTest(name):
-                code, stderr, gated = self._overlay_push(patch, *extra, omit_scripts=omit)
+    def _assert_gates_all_four(self, *args: object, **options: object) -> None:
+        code, stderr, gated = self._overlay_push(*args, **options)
 
-                self.assertEqual(code, 0, stderr)
-                self.assertEqual(gated, set(self.workspaces))
+        self.assertEqual(code, 0, stderr)
+        self.assertEqual(gated, set(self.workspaces))
+
+    def test_an_overlay_entry_that_survives_the_export_gates_all_four_workspaces(self) -> None:
+        self._assert_gates_all_four(self._SURVIVOR)
+
+    def test_a_second_file_under_cargo_gates_all_four_workspaces(self) -> None:
+        self._assert_gates_all_four(self._LETO + "\n" + self._GAIA, ".cargo/config")
+
+    def test_a_stack_default_without_the_comparison_gates_all_four_workspaces(self) -> None:
+        self._assert_gates_all_four(
+            self._LETO + "\n" + self._GAIA, omit_scripts=("atlas_build_source.py",)
+        )
+
+    def test_a_value_that_changes_only_its_type_gates_all_four_workspaces(self) -> None:
+        """`debug = true` is full debuginfo and `1` is limited; Python equality equates them."""
+        profile = "[profile.dev]\ndebug = {}\n\n"
+        self._assert_gates_all_four(
+            self._LETO, profiles=(profile.format("true"), profile.format("1"))
+        )
 
     def test_two_workspaces_run_before_a_later_stage_failure_propagates(self) -> None:
         with tempfile.TemporaryDirectory(prefix="atlas-meta-gate-") as temp:
