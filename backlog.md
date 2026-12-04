@@ -111,7 +111,6 @@
 <a id="atlas-cast-gate-cfg-clippy"></a>- [ATLAS-CAST-GATE-CFG-CLIPPY](backlog/atlas-cast-gate-cfg-clippy.md) — The cast gate exits 0 on code it cannot see: `cfg(not(clippy))` and a second crate target [patch] — todo
 <a id="atlas-export-tree-freshness-residuals"></a>- [ATLAS-EXPORT-TREE-FRESHNESS-RESIDUALS](backlog/atlas-export-tree-freshness-residuals.md) — Four residuals of the fresh-export fix: a chance-passing test, an unstamped auditor export, a peel rule in two places, a peer build that still masks a failing SemVer side [verification] — todo
 <a id="atlas-cast-check-member-ci"></a>- [ATLAS-CAST-CHECK-MEMBER-CI](backlog/atlas-cast-check-member-ci.md) — The cast `check` verdict runs only in the pre-push hook [verification] [patch] — todo
-<a id="atlas-conformance-landed-rows"></a>- [ATLAS-CONFORMANCE-LANDED-ROWS](backlog/atlas-conformance-landed-rows.md) — Conformance baseline rows sit above the counts that landed members measure [tightening] [patch] — todo
 <a id="atlas-hook-commit-msg"></a>- [ATLAS-HOOK-COMMIT-MSG](backlog/atlas-hook-commit-msg.md) — No commit-msg hook is installed anywhere in the stack [verification] [patch] — todo
 <a id="atlas-hook-provider-bump-gate"></a>- [ATLAS-HOOK-PROVIDER-BUMP-GATE](backlog/atlas-hook-provider-bump-gate.md) — A provider-bump push gates every workspace member, cold-builds each export, and runs past the 600 s deadline [tightening] [patch] — todo
 <a id="atlas-hook-released-gate-changes"></a>- [ATLAS-HOOK-RELEASED-GATE-CHANGES](backlog/atlas-hook-released-gate-changes.md) — Replay released hook changes [patch] — todo
@@ -131,6 +130,7 @@
 <a id="atlas-semver-foreign-supertrait"></a>- [ATLAS-SEMVER-FOREIGN-SUPERTRAIT](backlog/atlas-semver-foreign-supertrait.md) — The SemVer gate reports no break when a published trait drops a foreign supertrait [verification] [patch] — todo
 <a id="atlas-lock-duplicates-report"></a>- [ATLAS-LOCK-DUPLICATES-REPORT](backlog/atlas-lock-duplicates-report.md) — No command reports crate versions duplicated across member locks [verification] [patch] — todo
 <a id="atlas-tool-pin-manifest"></a>- [ATLAS-TOOL-PIN-MANIFEST](backlog/atlas-tool-pin-manifest.md) — Gate tool versions are written at their install sites, not in one manifest [verification] [patch] — todo
+<a id="atlas-judge-status-workflow"></a>- [ATLAS-JUDGE-STATUS-WORKFLOW](backlog/atlas-judge-status-workflow.md) — No stack workflow posts the `judge` commit status [verification] [patch] — todo
 <a id="atlas-registry-identity-tail"></a>- [ATLAS-REGISTRY-IDENTITY-TAIL](backlog/atlas-registry-identity-tail.md) — Bind expected crate artifacts, gate tags on registry identity, and hold the pin mechanics [minor] — todo
 <a id="atlas-registry-slice-006"></a>- [ATLAS-REGISTRY-SLICE-006](backlog/atlas-registry-slice-006.md) — Require a strict owner schema [patch] — todo
 <a id="atlas-registry-transport-tail"></a>- [ATLAS-REGISTRY-TRANSPORT-TAIL](backlog/atlas-registry-transport-tail.md) — Strict registry transport and the drift reader [patch] — todo
