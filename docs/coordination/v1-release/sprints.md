@@ -58,6 +58,17 @@ The [pinned Keras replay](../../parity/reference/torch-tensorflow-notes.md#decem
 matched all 1,732 exported names and module records in the frozen TensorFlow
 snapshot. Broader public-surface reconciliation remains open.
 
+The [installed-wheel runtime census](../../parity/reference/census/README.md)
+reconciles all four inventories against the exact released wheels. Only 2
+NumPy, 8 JAX and 170 PyTorch Python declarations are absent at runtime. The
+rest resolve or have underscored names that the census does not enumerate.
+Platform, optional-dependency and instance-attribute cases explain the
+NumPy and PyTorch absences. With legacy Keras routing, 37 TensorFlow
+declarations remain absent. Scope counts only unique TensorFlow, Keras and
+Torch components, so the Keras 3 route is the denominator and the legacy
+`tf_keras` duplicates are out of scope. Close v0.1.5 by admitting or
+rejecting the runtime-only candidates under the public-scope policy.
+
 ## v0.2.x · Freeze the first provider contracts
 
 - [ ] **v0.2.0** Complete WP-003/004 semantic mapping and provider decisions for the [first consumer slice](../../parity/execution.md#wp-003004-first-consumer-slice).

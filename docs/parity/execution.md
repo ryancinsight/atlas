@@ -57,6 +57,8 @@ Run `python3 scripts/atlas-parity.py reference-inventory` from the Atlas root. T
 
 All four frozen inventories still declare incomplete public surfaces. WP-001 remains open for the [public scope](reference/public-scope/README.md) and independent denominator review.
 
+The [installed-wheel runtime census](reference/census/README.md) is the independent denominator check. It imports each exact release and walks its reachable public names, then `atlas-parity.py check` joins the result against these inventories. Symbols absent from every runtime configuration: NumPy 2, JAX 8, PyTorch 170 and TensorFlow 37. The TensorFlow goldens follow legacy Keras routing. Under the default Keras 3 runtime, 4,168 golden symbols are absent. Following the unique-components scope decision, the 4,131 reached only through the duplicate legacy `tf_keras` route are out of scope. The 7,347–77,446 runtime-only rows per census are extraction-gap candidates, not denominator additions.
+
 ## DAG and critical path
 
 ```mermaid
