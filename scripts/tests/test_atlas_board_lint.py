@@ -1081,6 +1081,15 @@ class LadderLintTestCase(unittest.TestCase):
         counts = self._repo(board, '[workspace.package]\nversion = "0.4.0"\n')
         self.assertEqual((counts["versions_repeated"], counts["versions_reached"]), (1, 0))
 
+    def test_pre_release_stages_of_one_core_version_are_distinct_targets(self) -> None:
+        board = (self._block("alpha", "1.0.0-alpha.1") + self._block("beta", "1.0.0-beta.1")
+                 + self._block("rc", "1.0.0-rc.1") + self._block("final", "1.0.0")
+                 + self._block("again", "1.0.0-rc.1"))
+        counts = self._repo(board, '[workspace.package]\nversion = "0.6.0"\n')
+        self.assertEqual((counts["versions_repeated"], counts["versions_reached"]), (1, 0))
+        released = self._repo(board, '[workspace.package]\nversion = "1.0.0"\n')
+        self.assertEqual(released["versions_reached"], 5)
+
     def test_a_planned_version_the_manifest_reaches_is_counted_but_not_a_later_one(self) -> None:
         board = self._block("a", "0.4.0") + self._block("b", "0.5.0") + self._block("final", "1.0.0")
         counts = self._repo(board, '[workspace.package]\nversion = "0.4.0"\n')
