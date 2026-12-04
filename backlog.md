@@ -70,6 +70,7 @@
 <a id="atlas-published-git-dep-rot-001"></a>- [ATLAS-PUBLISHED-GIT-DEP-ROT-001](backlog/atlas-published-git-dep-rot-001.md) — Published members carry floating git deps that rot every fresh resolution [arch] — todo
 <a id="python-pipeline-pin-divergence"></a>- [ATLAS-PYTHON-PIPELINE-PINS-2026-09-04](backlog/python-pipeline-pin-divergence.md) — The conformance scan does not count distinct `python-wheels.yml` pins [patch] — todo
 <a id="atlas-python-wheels-floor"></a>- [ATLAS-PYTHON-WHEELS-FLOOR](backlog/atlas-python-wheels-floor.md) — Shared wheel workflow admits a Python floor its test step cannot install [verification] — todo
+<a id="atlas-root-scratch-bulk-001"></a>- [ATLAS-ROOT-SCRATCH-BULK-001](backlog/atlas-root-scratch-bulk-001.md) — Triage the meta-root scratch directories (.tmp, tmp, .scratch) [tightening] [patch] — todo
 <a id="atlas-ritk-fssurf-013"></a>- [ATLAS-RITK-FSSURF-013](backlog/atlas-ritk-fssurf-013.md) — FreeSurfer surface formats and label table [minor] — todo
 <a id="sibling-named-crates"></a>- [ATLAS-SIBLING-NAMED-CRATES-2026-09-04](backlog/sibling-named-crates.md) — Six crates are named after a sibling member, not a concern [arch] [major] — todo
 <a id="atlas-stack-leto-churn-017"></a>- [ATLAS-STACK-LETO-CHURN-017](backlog/atlas-stack-leto-churn-017.md) — Upstream working-tree churn blocks consumer verification — todo
@@ -111,7 +112,6 @@
 <a id="atlas-cast-gate-cfg-clippy"></a>- [ATLAS-CAST-GATE-CFG-CLIPPY](backlog/atlas-cast-gate-cfg-clippy.md) — The cast gate exits 0 on code it cannot see: `cfg(not(clippy))` and a second crate target [patch] — todo
 <a id="atlas-export-tree-freshness-residuals"></a>- [ATLAS-EXPORT-TREE-FRESHNESS-RESIDUALS](backlog/atlas-export-tree-freshness-residuals.md) — Four residuals of the fresh-export fix: a chance-passing test, an unstamped auditor export, a peel rule in two places, a peer build that still masks a failing SemVer side [verification] — todo
 <a id="atlas-cast-check-member-ci"></a>- [ATLAS-CAST-CHECK-MEMBER-CI](backlog/atlas-cast-check-member-ci.md) — The cast `check` verdict runs only in the pre-push hook [verification] [patch] — todo
-<a id="atlas-conformance-landed-rows"></a>- [ATLAS-CONFORMANCE-LANDED-ROWS](backlog/atlas-conformance-landed-rows.md) — Conformance baseline rows sit above the counts that landed members measure [tightening] [patch] — todo
 <a id="atlas-hook-commit-msg"></a>- [ATLAS-HOOK-COMMIT-MSG](backlog/atlas-hook-commit-msg.md) — No commit-msg hook is installed anywhere in the stack [verification] [patch] — todo
 <a id="atlas-hook-provider-bump-gate"></a>- [ATLAS-HOOK-PROVIDER-BUMP-GATE](backlog/atlas-hook-provider-bump-gate.md) — A provider-bump push gates every workspace member, cold-builds each export, and runs past the 600 s deadline [tightening] [patch] — todo
 <a id="atlas-hook-released-gate-changes"></a>- [ATLAS-HOOK-RELEASED-GATE-CHANGES](backlog/atlas-hook-released-gate-changes.md) — Replay released hook changes [patch] — todo
@@ -131,6 +131,8 @@
 <a id="atlas-semver-foreign-supertrait"></a>- [ATLAS-SEMVER-FOREIGN-SUPERTRAIT](backlog/atlas-semver-foreign-supertrait.md) — The SemVer gate reports no break when a published trait drops a foreign supertrait [verification] [patch] — todo
 <a id="atlas-lock-duplicates-report"></a>- [ATLAS-LOCK-DUPLICATES-REPORT](backlog/atlas-lock-duplicates-report.md) — No command reports crate versions duplicated across member locks [verification] [patch] — todo
 <a id="atlas-tool-pin-manifest"></a>- [ATLAS-TOOL-PIN-MANIFEST](backlog/atlas-tool-pin-manifest.md) — Gate tool versions are written at their install sites, not in one manifest [verification] [patch] — todo
+<a id="atlas-judge-status-workflow"></a>- [ATLAS-JUDGE-STATUS-WORKFLOW](backlog/atlas-judge-status-workflow.md) — No stack workflow posts the `judge` commit status [verification] [patch] — todo
 <a id="atlas-registry-identity-tail"></a>- [ATLAS-REGISTRY-IDENTITY-TAIL](backlog/atlas-registry-identity-tail.md) — Bind expected crate artifacts, gate tags on registry identity, and hold the pin mechanics [minor] — todo
 <a id="atlas-registry-slice-006"></a>- [ATLAS-REGISTRY-SLICE-006](backlog/atlas-registry-slice-006.md) — Require a strict owner schema [patch] — todo
 <a id="atlas-registry-transport-tail"></a>- [ATLAS-REGISTRY-TRANSPORT-TAIL](backlog/atlas-registry-transport-tail.md) — Strict registry transport and the drift reader [patch] — todo
+<a id="atlas-literal-let-bound"></a>- [ATLAS-LITERAL-LET-BOUND](backlog/atlas-literal-let-bound.md) — Count a let-bound float literal that reaches from_f64 [patch] — todo
