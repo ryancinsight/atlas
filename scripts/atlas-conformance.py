@@ -320,9 +320,16 @@ COMMENTED_CODE = re.compile(
     r"|assert(?:_eq|_ne)?!\s*\("                                     # assert!(
     r")"
 )
+# Rust use trees contain identifiers, paths, braces, wildcards and aliases.
+# The semicolon terminates the entire item, including nested groups.
+MANIFEST_USE = re.compile(
+    r"(?<![\w#])(?:pub(?:\s*\(\s*(?:crate|self|super|in\s+[\w:#\s]+)\s*\))?\s+)?"
+    r"use\b(?P<tree>[\w$#:{},*\s]+);"
+)
+USE_TREE_TOKEN = re.compile(r"::|r#[^\W\d]\w*|\$crate\b|[^\W\d]\w*|[^\s]")
 MANIFEST_PASSTHROUGH = re.compile(
-    r"^\s*(?:$|//|#\[|#!\[|pub\s+use\b|use\b|pub\s+mod\b|mod\b"
-    r"|pub\(crate\)\s+(?:use|mod)\b|extern\s+crate\b|\}|\{)"
+    r"^\s*(?:$|//|#\[|#!\[|pub\s+mod\b|mod\b"
+    r"|pub\(crate\)\s+mod\b|extern\s+crate\b|\}|\{)"
 )
 
 CLASSES = [
@@ -1431,8 +1438,11 @@ _STRIP_NEXT = re.compile(r"[/rb\"']")
 _BLOCK_DELIM = re.compile(r"/\*|\*/")
 
 
-def strip_comments(text: str) -> str:
+def strip_comments(text: str, *, mask_literals: bool = False) -> str:
     """Blank every Rust comment in `text`, keeping every offset and newline.
+
+    Set `mask_literals` to replace literal contents with opaque tokens when
+    scanning for Rust items. Each occupied line remains occupied.
 
     Two properties are load-bearing and both are why this is not a regex
     substitution or a line filter.
@@ -1484,6 +1494,7 @@ def strip_comments(text: str) -> str:
             break
         i = match.start()
         char = text[i]
+        fill = " "
         if char == "/":
             if text.startswith("//", i):
                 end = text.find("\n", i)
@@ -1513,20 +1524,62 @@ def strip_comments(text: str) -> str:
             if (raw_end := _raw_string_end(text, i)) is None:
                 i += 1
                 continue
-            i = raw_end
-            continue
+            if not mask_literals:
+                i = raw_end
+                continue
+            end, fill = raw_end, "@"
         else:
             lit_end = _literal_end(text, i)
-            if lit_end <= i:
-                i += 1
+            if lit_end <= i or not mask_literals:
+                i = max(i + 1, lit_end)
                 continue
-            i = lit_end
-            continue
+            end, fill = lit_end, "@"
         for k in range(i, min(end, n)):
             if out[k] != "\n":
-                out[k] = " "
+                out[k] = fill
         i = end
     return "".join(out)
+
+
+def _manifest_use(match: re.Match[str]) -> str:
+    """Remove one complete use tree, leaving malformed text available to the audit."""
+    depth = 0
+    state = "tree"
+    for token_match in USE_TREE_TOKEN.finditer(match["tree"]):
+        token = token_match[0]
+        identifier = token.isidentifier() or token.startswith("r#") or token == "$crate"
+        if state == "tree" and token == "::":
+            state = "segment"
+        elif state in ("tree", "segment") and token == "{":
+            depth += 1
+            state = "tree"
+        elif state in ("tree", "segment") and token == "*":
+            state = "end"
+        elif state in ("tree", "segment") and identifier:
+            state = "path"
+        elif state == "path" and token == "::":
+            state = "segment"
+        elif state == "path" and token == "as":
+            state = "alias"
+        elif state == "alias" and identifier:
+            state = "end"
+        elif depth and state in ("path", "end") and token == ",":
+            state = "tree"
+        elif depth and state in ("tree", "path", "end") and token == "}":
+            depth -= 1
+            state = "end"
+        else:
+            return match[0]
+    if depth or state not in ("path", "end"):
+        return match[0]
+    return "\n" * match[0].count("\n")
+
+
+def manifest_body_lines(text: str) -> int:
+    """Count implementation lines independently of how Rust use trees wrap."""
+    source = strip_comments(text, mask_literals=True)
+    body = MANIFEST_USE.sub(_manifest_use, source)
+    return sum(not MANIFEST_PASSTHROUGH.match(line) for line in body.splitlines())
 
 
 def _walk_mods(root: Path, seen: set[Path]) -> None:
@@ -2302,10 +2355,7 @@ def scan_repo(
         if lines > 500:
             c["oversized_files"] += 1
         if path.name in ("lib.rs", "mod.rs"):
-            body = sum(
-                1 for ln in text.splitlines() if not MANIFEST_PASSTHROUGH.match(ln)
-            )
-            if body > 20 and not production_testish:
+            if not production_testish and manifest_body_lines(text) > 20:
                 c["manifest_implementation"] += 1
             if path.name == "lib.rs" and "deny(missing_docs" not in text \
                     and "forbid(missing_docs" not in text and not production_testish:
@@ -2822,11 +2872,16 @@ def render_baseline(results: dict[str, dict[str, int]]) -> str:
     return json.dumps(results, indent=2, sort_keys=True) + "\n"
 
 
+# The artifact checker reports per-item overages for guidance only. Keep
+# the raw count in reports without giving it a debt ceiling or a ratchet row.
+ADVISORY_COUNT_CLASSES = frozenset({"items_over_budget"})
+
+
 def baseline_raises(
     previous: dict[str, dict[str, int]],
     current: dict[str, dict[str, int]],
 ) -> list[tuple[str, str, int, int]]:
-    """Every (repo, class, was, now) where `current` exceeds `previous`.
+    """Every gated (repo, class, was, now) with an increased count.
 
     A repo or class absent from `previous` is not a raise: it has no recorded
     value to exceed, so a newly measured repo or a newly added detector class
@@ -2835,6 +2890,8 @@ def baseline_raises(
     raises = []
     for repo, counts in sorted(current.items()):
         for cls, value in sorted(counts.items()):
+            if cls in ADVISORY_COUNT_CLASSES:
+                continue
             was = previous.get(repo, {}).get(cls)
             if was is not None and value > was:
                 raises.append((repo, cls, was, value))
@@ -2913,6 +2970,8 @@ def ratchet_delta(
     regressions, host, tightenings = [], [], []
     for repo, counts in results.items():
         for class_name, value in counts.items():
+            if class_name in ADVISORY_COUNT_CLASSES:
+                continue
             previous = baseline.get(repo, {}).get(class_name, 0)
             if value > previous:
                 row = f"{repo}/{class_name}: {previous} -> {value}"
@@ -3202,6 +3261,10 @@ def main() -> int:
             "incomplete_stores": incomplete,
         }, indent=1, sort_keys=True))
         return 1 if failed else 0
+    for repo, counts in sorted(results.items()):
+        for cls in sorted(ADVISORY_COUNT_CLASSES):
+            if value := counts.get(cls, 0):
+                print(f"INFO: {repo}/{cls}={value} (report only)")
     if ungated:
         print(not_gated_line(ungated, incomplete))
     for t in tightenings:

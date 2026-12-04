@@ -139,6 +139,14 @@ class ViolationPredicateTestCase(unittest.TestCase):
         found = lockfile.violations(STRIPPED, {"member", "eunomia"}, self.DEPS)
         self.assertTrue(all("eunomia" not in problem for problem in found))
 
+    def test_a_registry_copy_does_not_mask_a_matching_git_source(self) -> None:
+        mixed = STRIPPED + (
+            '\n[[package]]\nname = "eunomia"\nversion = "0.8.1"\n'
+            'source = "git+https://github.com/ryancinsight/eunomia#abc123"\n'
+        )
+        found = lockfile.violations(mixed, self.LOCAL, self.DEPS)
+        self.assertTrue(all("eunomia" not in problem for problem in found), found)
+
     def test_an_unparseable_lock_is_a_violation(self) -> None:
         found = lockfile.violations("[[package\n", self.LOCAL, self.DEPS)
         self.assertEqual(len(found), 1)
@@ -177,6 +185,30 @@ class DependencyTablesTestCase(unittest.TestCase):
                 manifest = {"features": {"bundle": [reference], "inside": ["dep:inside", "dep:outside"]}}
                 active, forwarded = lockfile.active_dependencies(manifest, dependencies, {"bundle"})
                 self.assertEqual((active, forwarded), (expected, {"inside": {"extra"}}))
+
+    def test_late_feature_request_revisits_an_excluded_path_dependency(self) -> None:
+        manifests = {
+            "Cargo.toml": '[workspace]\nmembers = ["app", "relay"]\nexclude = ["dep"]\n',
+            "app/Cargo.toml": (
+                '[package]\nname = "app"\n[dependencies]\n'
+                'dep = { path = "../dep", default-features = false }\n'
+            ),
+            "relay/Cargo.toml": (
+                '[package]\nname = "relay"\n[dependencies]\n'
+                'dep = { path = "../dep", features = ["loop-a"] }\n'
+            ),
+            "dep/Cargo.toml": (
+                '[package]\nname = "dep"\n[dependencies]\n'
+                'provider = { git = "https://github.com/ryancinsight/provider", optional = true }\n'
+                '[dev-dependencies]\n'
+                'unowned-dev = { git = "https://github.com/ryancinsight/unowned-dev" }\n'
+                '[features]\nloop-a = ["loop-b"]\nloop-b = ["loop-a", "dep:provider"]\n'
+            ),
+        }
+        facts = lockfile.workspace_facts(manifests, ROOT_WORKSPACE, [])
+        self.assertIn("dep", facts.local)
+        self.assertNotIn("dep/Cargo.toml", facts.owned_manifests)
+        self.assertEqual(facts.git_dependencies, {"provider"})
 
     def test_a_renamed_dependency_is_declared_under_its_package_name(self) -> None:
         manifest = (

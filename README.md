@@ -116,13 +116,20 @@ the recorded stack. They are local work until they independently satisfy the
 [promotion gate](#promotion-gate) and enter Atlas through a reviewed submodule
 addition.
 
+Run `python3 scripts/atlas-pin-drift.py --rev HEAD --json` for a release
+drift report. It records the Atlas commit and the advertised commit and
+tree for each measured default branch. A scan with missing pins, remotes
+or incomplete history exits with status 2 unless a definite drift
+finding or malformed waiver takes precedence.
+
 ## Current stack
 
-At this revision, [`.gitmodules`](.gitmodules) records 28 packages.
+At this revision, [`.gitmodules`](.gitmodules) records 29 packages.
 
 | Layer | Repository | Canonical role |
 | --- | --- | --- |
 | Integrator | [`CFDrs`](repos/CFDrs) | Computational fluid dynamics, coupled flow simulation, validation, and scientific output. |
+| Integrator | [`electra`](repos/electra) | Typed electrical-network, schematic, PCB, fabrication and field-coupling workflows. |
 | Integrator | [`helios`](repos/helios) | Radiation-therapy dose, planning, imaging, and delivery simulation. |
 | Integrator | [`kwavers`](repos/kwavers) | Acoustic, ultrasound, therapy, imaging, and coupled wave simulation. |
 | Integrator | [`metis`](repos/metis) | Rust desktop presentation and isolated backend sessions over Moirai execution/process transport and Iris rendering contracts; native windows and OS permission restriction remain under development. |
@@ -645,18 +652,13 @@ photon and optical law, Proteus owns materials, Asclepius owns biological
 response, and Aequitas owns quantities. A package "similar to Helios" is
 therefore an integrator decision, independent of who owns transport.
 
-A source audit at the ADR revision finds Kwavers the sole consumer of the
-diffusion and Monte-Carlo radiative-transfer optical solvers — CFDrs has no
-radiative, optical, or photon module, ritk has none, and Helios consumes
-Hyperion in the MeV regime. Gate conditions 1, 4, and 6 are unmet, so no
-`optics` package is admitted. When a second consumer appears, transport lands
-as a second crate in a promoted Hyperion workspace, keeping the `no_std` law
-crate free of an array substrate:
-
-```text
-crates/hyperion            law, no_std   (aequitas, eunomia, proteus)
-crates/hyperion-transport  solvers       (+ leto, hephaestus, moirai, athena)
-```
+The Hyperion workspace owns optical photon Monte Carlo transport in
+`hyperion-photon-mc`. Kwavers supplies acoustic coupling. A standalone light
+application supplies its own laser or LED source, anatomy and tallies.
+The [registered CT/MR example](verification/ct-optical-transport/) and Kwavers depend on the same packet transport. The published optical-law crate
+retains the registry name `hyperion-transport`. The [laser and LED
+benchmark](verification/photomedicine/README.md) runs the planar optical,
+thermal-equivalent and initial photochemical calculations outside Kwavers.
 
 Every modality shares one pipeline and differs only in the transport stage:
 
@@ -676,9 +678,9 @@ rather than an architectural judgment, and is tracked as `ATLAS-MODALITY-002`.
 | Track | Decision | Current evidence | Required consolidation result |
 | --- | --- | --- | --- |
 | Chromophore spectra | Assigned to Hyperion. | 514 LOC of validated wavelength-dependent extinction data sits in the `kwavers-optics` integrator leaf crate while Hyperion owns optical coefficients. | Gate condition 1, second clause. Whole-crate deletion ledger; differential test at every tabulated wavelength. |
-| Optical transport | Deferred; gate 1/4/6 unmet. | Kwavers is the sole consumer of the diffusion and MC-RTE solvers. | Reopen when a second production consumer deletes a matching transport implementation in the extraction change; target is `hyperion-transport`, not a new package. |
+| Optical transport | Shared photon Monte Carlo in Hyperion. | Kwavers and the independent CT/MR laser case consume the same flight kernel. | Spatial diffusion is tracked separately. |
 | RF / electromagnetics | Deferred; gate unmet. | Kwavers owns 2 835 LOC of electromagnetics across physics, FDTD solver, and sources. No RF integrator and no second consumer exist. | Consolidate Kwavers electromagnetics behind the deposition-spine contract (SAR → volumetric power → bioheat) first. |
-| Photomedicine integrator | Deferred; demand-gated, not duplication-gated. | 295 LOC of laser/LED/fiber source models; no photomedicine planning exists. Kwavers `therapy` is acoustic-therapy workflow. | Reopen when photomedicine planning exists and is large enough that Kwavers is the wrong home. |
+| Photomedicine integrator | Deferred; demand-gated, not duplication-gated. | Standalone laser/LED deposition and initial PDT verification exist; planning is open. Kwavers `therapy` is acoustic-therapy workflow. | Reopen when photomedicine planning exists and is large enough that Kwavers is the wrong home. |
 
 Sonoluminescence (3 006 LOC, bubble-driven emission) and photoacoustics
 (653 LOC, an acousto-optic coupling) are Kwavers-intrinsic and are excluded from
@@ -784,7 +786,7 @@ future, only after the P2-B promotion trigger (ADR 0055 decomposition axis):
 aequitas + eunomia + leto + horae + proteus ── prometheus ── CFDrs / kwavers
 
 future, only after a second transport consumer appears (ADR 0032):
-hyperion + leto + hephaestus ── hyperion-transport ── kwavers / <second consumer>
+hyperion-photon-mc ── kwavers / standalone CT–MR optical transport
 
 neuroimaging inside the ritk workspace, no new package (ADR 0036):
 coeus + aequitas ── ritk-diffusion ── ritk-tractography ── ritk-connectome
@@ -1349,29 +1351,24 @@ it by hand:
 python3 scripts/publish-order.py           # wave-partitioned publish order
 python3 scripts/publish-order.py --json    # machine-readable
 python3 scripts/publish-order.py --exact-gitlinks --json  # committed Atlas state
+python3 scripts/publish-order.py --exact-gitlinks --atlas-revision <commit> --json
 ```
 
-The default publish scan reads current provider worktrees for development
-inspection. `--exact-gitlinks` reads manifests from the provider commits
-recorded by the current Atlas `HEAD`, so dirty nested worktrees cannot change a
-release-graph claim.
+The default scan reads current provider worktrees for development inspection.
+Exact mode resolves an Atlas commit once, defaults to `HEAD`, and reads each
+member's recorded commit from its local Git object store. Its JSON snapshot
+records the Atlas commit, the registered member gitlinks and the Git blob IDs
+of Atlas and member Cargo manifests. The publish waves cover member packages.
+An incomplete exact scan exits with status 2 and reports skipped inputs when
+it can produce a partial report. Use the snapshot to reproduce the inventory
+before qualifying registry archives and consumer feature combinations.
 
-The script builds the first-party graph over normal and build dependencies,
-separates dev-dependency edges (which do not constrain order and legally form
-cycles), and fails when one registry name is claimed by more than one manifest.
-At this revision it reports 185 publishable crates across 14 waves, and **no
-total order**: 61 packages sit in a cycle.
-
-That cycle appeared when the script stopped dropping edges rather than when the
-manifests changed. It previously resolved a `package = "x"` rename written at
-a use site but not one inherited through `[workspace.dependencies]`, so any
-member writing `dep.workspace = true` against a renamed root entry lost that
-edge silently — `ares-solid` was placed a wave ahead of `proteus-mat`, which it
-depends on. Restoring those edges revealed a cycle that closes **entirely
-through optional dependencies**; the required-only graph is acyclic, which is
-why cargo builds fine. Whether an optional dependency constrains publish order
-is an open decision, tracked at `#publish-order-optional-edges`, and it gates
-any first publication of the stack.
+Required normal and build edges constrain publication order. The planner reports
+dev edges separately and identifies optional cycles under [ADR 0060](docs/adr/0060-publish-order-optional-dependencies.md).
+Required cycles and contested registry names exit with status 1. The
+`blocked_by_unpublishable` report identifies provider crates with publication
+disabled that require a distribution decision. Validate enabled feature paths
+and package availability when selecting a release cohort.
 
 For crates.io, under the crate's **Settings → Trusted Publishing**:
 

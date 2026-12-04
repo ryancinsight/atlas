@@ -54,6 +54,7 @@ REMAINING = {
     "conformance-guard.yml": (5,),
     "crates-publish-pending.yml": (45, 30),
     "crates-publish.yml": (30, 30),
+    "crates-validate-pending.yml": (45,),
     "lockfile-guard.yml": (5,),
     "python-wheels.yml": (30, 30, 30, 30, 30),
     "semver-gate.yml": (30, 25, 10, 20),

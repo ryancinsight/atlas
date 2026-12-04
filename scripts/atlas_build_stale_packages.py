@@ -135,6 +135,7 @@ def _stale_packages(
         execution_root,
         tuple(sorted(scope)),
         owners,
+        include_missing=False,
     )
     stale |= scope if changed is None else changed
     return tuple(sorted(stale))

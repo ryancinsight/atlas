@@ -9,7 +9,11 @@ from dataclasses import dataclass
 from pathlib import Path
 from typing import Callable, Sequence
 
-from atlas_build_artifacts import UNVERIFIED, recorded_artifact_identity
+from atlas_build_artifacts import (
+    UNVERIFIED,
+    ArtifactObservation,
+    available_recorded_artifact_identity,
+)
 from atlas_build_lease import BuildIdentityError
 from atlas_build_lock import SHARING_RETRY_ATTEMPTS, retry_sharing_violation
 from atlas_build_source import SourceIdentity, _sha256_bytes
@@ -308,7 +312,10 @@ def _sibling_record(
 
 
 def _recorded_artifact(
-    existing: dict[str, object], target_dir: Path, artifact_paths: Sequence[Path]
+    existing: dict[str, object],
+    target_dir: Path,
+    artifact_paths: Sequence[Path],
+    observed: dict[str, ArtifactObservation] | None = None,
 ) -> dict[str, object] | None:
     """The record's artifacts as they are now, or None when one cannot be read.
 
@@ -324,7 +331,7 @@ def _recorded_artifact(
     }:
         return None
     try:
-        return recorded_artifact_identity(target_dir, names)
+        return available_recorded_artifact_identity(target_dir, names, observed)
     except BuildIdentityError:
         return None
 

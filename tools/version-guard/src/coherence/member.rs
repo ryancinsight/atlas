@@ -1,8 +1,6 @@
+use serde::Serialize;
 use std::fs;
 use std::path::{Component, Path, PathBuf};
-use std::process::Command;
-
-use serde::Serialize;
 
 use crate::error::Error;
 
@@ -92,53 +90,6 @@ pub(crate) fn lexically_under(base: &Path, candidate: &Path) -> bool {
     normalize_lexically(candidate).starts_with(normalize_lexically(base))
 }
 
-/// List a member's `Cargo.toml` paths as recorded at `commit`.
-///
-/// The returned paths are rooted at the member's own directory so the caller
-/// can reuse the same manifest reader and report path as the working-tree scan.
-/// Build and run-output trees are excluded by the same predicate the working
-/// tree walk uses, so a `target/`-resident manifest cannot be read from a tree
-/// either.
-///
-/// # Errors
-///
-/// Returns [`Error::Git`] when `git ls-tree` cannot be executed or fails.
-pub(crate) fn remote_manifest_paths(member: &Member, commit: &str) -> Result<Vec<PathBuf>, Error> {
-    let output = Command::new("git")
-        .arg("--no-pager")
-        .arg("-C")
-        .arg(&member.path)
-        .args(["ls-tree", "-r", "--name-only", commit])
-        .output()?;
-    if !output.status.success() {
-        return Err(Error::Git {
-            command: format!(
-                "git -C {} ls-tree -r --name-only {commit}",
-                member.path.display()
-            ),
-            stderr: String::from_utf8_lossy(&output.stderr).into_owned(),
-        });
-    }
-    let stdout = String::from_utf8_lossy(&output.stdout);
-    let mut paths = Vec::new();
-    for line in stdout.lines() {
-        let relative = Path::new(line.trim());
-        if relative.file_name().and_then(|name| name.to_str()) != Some("Cargo.toml") {
-            continue;
-        }
-        let skipped = relative.components().any(|component| match component {
-            Component::Normal(name) => name.to_str().is_some_and(is_not_source_tree),
-            _ => false,
-        });
-        if skipped {
-            continue;
-        }
-        paths.push(member.path.join(relative));
-    }
-    paths.sort();
-    Ok(paths)
-}
-
 /// A directory the manifest walk could not read.
 ///
 /// Build and run-output trees carry directories the scanning user cannot
@@ -157,7 +108,7 @@ pub struct UnreadableDir {
 
 /// True for a directory that cannot contain a package manifest: a build or
 /// run-output tree, or any dotted directory (`.git`, `.venv`, tool caches).
-fn is_not_source_tree(name: &str) -> bool {
+pub(super) fn is_not_source_tree(name: &str) -> bool {
     name.starts_with('.') || matches!(name, "target" | "output" | "outputs" | "test_output")
 }
 
@@ -241,6 +192,7 @@ mod tree_tests {
     #![allow(clippy::unwrap_used)]
 
     use super::*;
+    use crate::coherence::remote::read_manifests;
     use std::fs;
     use std::process::Command;
 
@@ -279,15 +231,15 @@ mod tree_tests {
     }
 
     #[test]
-    fn remote_manifest_paths_takes_cargo_manifests_and_skips_output_trees() {
+    fn remote_manifest_reader_preserves_paths_and_skips_output_trees() {
         let root = std::env::temp_dir().join(format!("version-guard-tree-{}", std::process::id()));
         let _ = fs::remove_dir_all(&root);
-        fs::create_dir_all(root.join("crates/x")).unwrap();
+        fs::create_dir_all(root.join("crates/café")).unwrap();
         fs::create_dir_all(root.join("target")).unwrap();
         fs::create_dir_all(root.join("output")).unwrap();
         fs::write(root.join("Cargo.toml"), "[workspace]\n").unwrap();
         fs::write(
-            root.join("crates/x/Cargo.toml"),
+            root.join("crates/café/Cargo.toml"),
             "[package]\nname = \"x\"\n",
         )
         .unwrap();
@@ -302,15 +254,26 @@ mod tree_tests {
         git(&root, &["commit", "-m", "fixture"]);
         let commit = git_stdout(&root, &["rev-parse", "HEAD"]);
 
-        let member = Member {
-            path: root.clone(),
-            url: String::new(),
-        };
-        let paths = remote_manifest_paths(&member, &commit).unwrap();
+        let mut manifests = Vec::new();
+        read_manifests(&root, &commit, &root, &mut manifests).unwrap();
+        let paths: Vec<_> = manifests
+            .into_iter()
+            .map(|manifest| manifest.path)
+            .collect();
         assert_eq!(
             paths,
-            vec![root.join("Cargo.toml"), root.join("crates/x/Cargo.toml")]
+            vec![root.join("Cargo.toml"), root.join("crates/café/Cargo.toml")]
         );
+
+        // The selected tree still names the object after it disappears.
+        // Verify that even a readable worktree copy cannot stand in for it.
+        let blob = git_stdout(&root, &["rev-parse", "HEAD:crates/café/Cargo.toml"]);
+        let (prefix, suffix) = blob.split_at(2);
+        fs::remove_file(root.join(".git/objects").join(prefix).join(suffix)).unwrap();
+        assert!(root.join("crates/café/Cargo.toml").is_file());
+        let error = read_manifests(&root, &commit, &root, &mut Vec::new()).unwrap_err();
+        assert!(matches!(error, Error::Manifest { path, message }
+            if path.ends_with("Cargo.toml") && message.contains(&blob) && message.contains("missing")));
         let _ = fs::remove_dir_all(&root);
     }
 }

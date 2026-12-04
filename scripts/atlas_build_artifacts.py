@@ -4,6 +4,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import os
 import re
 import shutil
 import time
@@ -32,6 +33,119 @@ ARTIFACT_SUFFIXES = frozenset(
 )
 # A live 20-file moirai-utils census took 16.5383022 s; three charges are 49.6149066 s.
 ARTIFACT_CENSUS_SECONDS = 60.0
+_ArtifactState = tuple[int, int, int, int, int]
+ArtifactObservation = tuple[str, _ArtifactState]
+
+
+if os.name == "nt":
+    import ctypes
+    from ctypes import wintypes
+
+    class _FileBasicInfo(ctypes.Structure):
+        _fields_ = (
+            ("creation_time", ctypes.c_longlong),
+            ("last_access_time", ctypes.c_longlong),
+            ("last_write_time", ctypes.c_longlong),
+            ("change_time", ctypes.c_longlong),
+            ("file_attributes", wintypes.DWORD),
+        )
+
+    class _ByHandleFileInfo(ctypes.Structure):
+        _fields_ = (
+            ("file_attributes", wintypes.DWORD),
+            ("creation_time", wintypes.FILETIME),
+            ("last_access_time", wintypes.FILETIME),
+            ("last_write_time", wintypes.FILETIME),
+            ("volume_serial_number", wintypes.DWORD),
+            ("file_size_high", wintypes.DWORD),
+            ("file_size_low", wintypes.DWORD),
+            ("number_of_links", wintypes.DWORD),
+            ("file_index_high", wintypes.DWORD),
+            ("file_index_low", wintypes.DWORD),
+        )
+
+    _FILE_READ_ATTRIBUTES = 0x0080
+    _FILE_SHARE_ALL = 0x0001 | 0x0002 | 0x0004
+    _OPEN_EXISTING = 3
+    _FILE_BASIC_INFO_CLASS = 0
+    _KERNEL32 = ctypes.WinDLL("kernel32", use_last_error=True)
+    _KERNEL32.CreateFileW.argtypes = (
+        wintypes.LPCWSTR,
+        wintypes.DWORD,
+        wintypes.DWORD,
+        wintypes.LPVOID,
+        wintypes.DWORD,
+        wintypes.DWORD,
+        wintypes.HANDLE,
+    )
+    _KERNEL32.CreateFileW.restype = wintypes.HANDLE
+    _KERNEL32.GetFileInformationByHandle.argtypes = (
+        wintypes.HANDLE,
+        ctypes.POINTER(_ByHandleFileInfo),
+    )
+    _KERNEL32.GetFileInformationByHandle.restype = wintypes.BOOL
+    _KERNEL32.GetFileInformationByHandleEx.argtypes = (
+        wintypes.HANDLE,
+        ctypes.c_int,
+        wintypes.LPVOID,
+        wintypes.DWORD,
+    )
+    _KERNEL32.GetFileInformationByHandleEx.restype = wintypes.BOOL
+    _KERNEL32.CloseHandle.argtypes = (wintypes.HANDLE,)
+    _KERNEL32.CloseHandle.restype = wintypes.BOOL
+
+
+def _windows_artifact_state(path: Path) -> _ArtifactState:
+    """Read stable file identity and Windows change time from one handle."""
+    handle = _KERNEL32.CreateFileW(
+        str(path),
+        _FILE_READ_ATTRIBUTES,
+        _FILE_SHARE_ALL,
+        None,
+        _OPEN_EXISTING,
+        0,
+        None,
+    )
+    if handle == wintypes.HANDLE(-1).value:
+        raise ctypes.WinError(ctypes.get_last_error())
+    try:
+        basic = _FileBasicInfo()
+        identity = _ByHandleFileInfo()
+        if not _KERNEL32.GetFileInformationByHandle(handle, ctypes.byref(identity)):
+            raise ctypes.WinError(ctypes.get_last_error())
+        if not _KERNEL32.GetFileInformationByHandleEx(
+            handle,
+            _FILE_BASIC_INFO_CLASS,
+            ctypes.byref(basic),
+            ctypes.sizeof(basic),
+        ):
+            raise ctypes.WinError(ctypes.get_last_error())
+        file_id = (identity.file_index_high << 32) | identity.file_index_low
+        file_size = (identity.file_size_high << 32) | identity.file_size_low
+        write_time = (
+            identity.last_write_time.dwHighDateTime << 32
+        ) | identity.last_write_time.dwLowDateTime
+        return (
+            identity.volume_serial_number,
+            file_id,
+            file_size,
+            write_time,
+            basic.change_time,
+        )
+    finally:
+        _KERNEL32.CloseHandle(handle)
+
+
+def _artifact_state(path: Path) -> _ArtifactState:
+    try:
+        # Windows exposes creation, not mutation, through `st_ctime_ns`.
+        # FILE_BASIC_INFO.ChangeTime detects same-inode, preserved-mtime writes.
+        if os.name == "nt":
+            return _windows_artifact_state(path)
+        state = path.stat()
+    except OSError as error:
+        raise BuildIdentityError(f"cannot inspect artifact {path}: {error}") from error
+    return (state.st_dev, state.st_ino, state.st_size, state.st_mtime_ns, state.st_ctime_ns)
 
 
 def _file_digest(path: Path, deadline_ns: int | None = None) -> str:
@@ -109,6 +223,7 @@ def artifact_identities(
     metadata_cwd: Path | None = None,
     owners: dict[str, frozenset[str]] | None = None, *, deadline_ns: int | None = None,
     listed: dict[str, Iterable[str]] | None = None,
+    census_files: dict[str, tuple[str, _ArtifactState]] | None = None,
 ) -> dict[str, dict[str, object]]:
     """Prove stable artifact closures before returning their shared census.
 
@@ -128,7 +243,9 @@ def artifact_identities(
         else:
             owners = _workspace_artifact_owners(manifest, metadata_cwd)
     required: set[Path] | None = None
-    previous: tuple[dict[str, set[Path]], dict[Path, str]] | None = None
+    previous: tuple[
+        dict[str, set[Path]], dict[Path, str], dict[Path, _ArtifactState]
+    ] | None = None
     requested = frozenset(
         owner for package, related in packages.items() for owner in (package, *related)
     )
@@ -167,22 +284,36 @@ def artifact_identities(
             if added:
                 raise BuildIdentityError(f"artifact appeared after the first census: {min(added)}")
         digests: dict[Path, str] = {}
+        states: dict[Path, _ArtifactState] = {}
         restart = False
         for path in sorted(paths):
             try:
+                before = _artifact_state(path)
                 digests[path] = _file_digest(path, deadline_ns)
+                after = _artifact_state(path)
             except BuildIdentityError as error:
                 retired_diagnostic = _optional_diagnostic(path, target_dir)
-                if retired_diagnostic and isinstance(error.__cause__, FileNotFoundError):
+                if isinstance(error.__cause__, FileNotFoundError):
                     restart = True
                     break
                 raise
+            if before != after:
+                restart = True
+                break
+            states[path] = after
         if restart:
             continue
-        snapshot = (selected, digests)
+        snapshot = (selected, digests, states)
         if snapshot == previous:
             if time.monotonic_ns() >= deadline_ns:
                 raise BuildIdentityError("artifact census did not converge before its deadline")
+            if census_files is not None:
+                census_files.update(
+                    {
+                        path.relative_to(target_dir).as_posix(): (digest, states[path])
+                        for path, digest in digests.items()
+                    }
+                )
             return {package: _identity_from_digests(target_dir, values, digests) for package, values in selected.items()}
         previous = snapshot
 
@@ -201,21 +332,58 @@ def _optional_diagnostic(path: Path, target_dir: Path) -> bool:
     return ".fingerprint" in parts and len(parts) == parts.index(".fingerprint") + 3 and path.name.startswith("output-")
 
 
-def recorded_artifact_identity(target_dir: Path, relative_paths: Iterable[str]) -> dict[str, object]:
-    """Hash exactly the named artifacts, without discovering others.
-
-    A shared reader compares a dependency against the files its record
-    names: a variant another reader's build writes beside them is not part
-    of that comparison, so it cannot tear it. A missing or unreadable file
-    raises.
-    """
+def _recorded_artifact_paths(
+    target_dir: Path,
+    relative_paths: Iterable[str],
+) -> Iterable[tuple[str, Path]]:
+    """Yield validated recorded paths inside the shared target."""
     target_dir = _canonical(target_dir)
-    files = {}
     for relative in sorted(set(relative_paths)):
         path = target_dir / relative
         if not _is_within(_canonical(path), target_dir):
             raise BuildIdentityError(f"artifact is outside the shared target: {path}")
-        files[relative] = _file_digest(path)
+        yield relative, path
+
+
+def recorded_artifact_identity(target_dir: Path, relative_paths: Iterable[str]) -> dict[str, object]:
+    """Hash exactly the named artifacts, refusing a missing or unreadable file."""
+    files = {
+        relative: _file_digest(path)
+        for relative, path in _recorded_artifact_paths(target_dir, relative_paths)
+    }
+    return {"files": files, "digest": artifact_digest(files)}
+
+
+def available_recorded_artifact_identity(
+    target_dir: Path,
+    relative_paths: Iterable[str],
+    observed: dict[str, ArtifactObservation] | None = None,
+) -> dict[str, object]:
+    """Hash each named artifact still present, refusing every other read error."""
+    files = {}
+    cache = {} if observed is None else observed
+    for relative, path in _recorded_artifact_paths(target_dir, relative_paths):
+        cached = cache.get(relative)
+        if cached is not None:
+            try:
+                unchanged = _artifact_state(path) == cached[1]
+            except BuildIdentityError:
+                unchanged = False
+            if unchanged:
+                files[relative] = cached[0]
+                continue
+        try:
+            before = _artifact_state(path)
+            digest = _file_digest(path)
+            after = _artifact_state(path)
+        except BuildIdentityError as error:
+            if isinstance(error.__cause__, FileNotFoundError):
+                continue
+            raise
+        if before != after:
+            raise BuildIdentityError(f"artifact changed while hashing: {path}")
+        cache[relative] = (digest, after)
+        files[relative] = digest
     return {"files": files, "digest": artifact_digest(files)}
 
 
@@ -226,14 +394,22 @@ def changed_packages(
     metadata_cwd: Path | None,
     packages: Sequence[str],
     owners: dict[str, frozenset[str]] | None = None,
+    *,
+    include_missing: bool = True,
 ) -> set[str] | None:
     """The packages owning the artifact files whose digests changed.
 
-    None when a changed file cannot be attributed to exactly one of
-    `packages`; the caller then cleans them all. `owners` is the workspace's
-    artifact stems when the caller has read them already (`artifact_owners`).
+    Missing recorded files count by default; `include_missing=False` limits
+    the result to files still present with changed bytes. None means a changed
+    file cannot be attributed to exactly one of `packages`; the caller then
+    cleans them all. `owners` is the workspace's artifact stems when the
+    caller has read them already (`artifact_owners`).
     """
-    changed = [relative for relative, digest in recorded.items() if current.get(relative) != digest]
+    changed = [
+        relative
+        for relative, digest in recorded.items()
+        if (include_missing or relative in current) and current.get(relative) != digest
+    ]
     if owners is None:
         owners = _workspace_artifact_owners(manifest, metadata_cwd)
     owners = {name: stems for name, stems in owners.items() if name in packages}
@@ -244,6 +420,32 @@ def changed_packages(
             return None
         names.add(owner)
     return names
+
+
+def missing_only_packages(
+    recorded: dict[str, str],
+    current: dict[str, str],
+    manifest: Path,
+    metadata_cwd: Path | None,
+    packages: Sequence[str],
+    owners: dict[str, frozenset[str]] | None = None,
+) -> set[str] | None:
+    """Owners whose recorded files are absent but whose remaining bytes match."""
+    every = changed_packages(
+        recorded, current, manifest, metadata_cwd, packages, owners
+    )
+    changed = changed_packages(
+        recorded,
+        current,
+        manifest,
+        metadata_cwd,
+        packages,
+        owners,
+        include_missing=False,
+    )
+    if every is None or changed is None:
+        return None
+    return every - changed
 
 
 def _listed_units(paths: set[Path], target_dir: Path, names: Iterable[str] | None) -> set[Path]:
@@ -320,12 +522,19 @@ def artifact_owners(manifest: Path, metadata_cwd: Path | None = None) -> dict[st
 
 def artifact_package(relative: str, owners: dict[str, frozenset[str]]) -> str | None:
     """The one package in `owners` that a recorded artifact path belongs to, or None."""
+    return _artifact_package(relative, _artifact_owners_by_stem(owners))
+
+
+def _artifact_package(
+    relative: str, owners_by_stem: dict[str, frozenset[str]]
+) -> str | None:
+    """The package for an artifact path, using a previously built owner index."""
     parts = relative.split("/")
     # `<profile>/deps/<file>` names the file; `.../.fingerprint/<unit>/<file>`
     # and `<profile>/build/<unit>/<file>` the unit, since every build
     # script's files are `build_script_build-*`, whatever its package.
     unit = _unit_directory(parts) or parts[-1]
-    return _artifact_owner(unit, _artifact_owners_by_stem(owners))
+    return _artifact_owner(unit, owners_by_stem)
 
 
 # Recorded in place of a digest when a dependency file never read the same
@@ -387,6 +596,7 @@ def shared_artifact_identity(
     settled: dict[str, str],
     deadline_ns: int,
     exclusive_artifact: dict[str, object] | None = None,
+    census_files: dict[str, tuple[str, _ArtifactState]] | None = None,
 ) -> dict[str, object]:
     """A run's record of `package`'s artifacts when it held some path packages shared.
 
@@ -421,13 +631,27 @@ def shared_artifact_identity(
             ],
         )
     files = {}
+    owners_by_stem = _artifact_owners_by_stem(owners)
     for relative, verified in named.items():
-        if artifact_package(relative, owners) not in shared_packages:
+        if _artifact_package(relative, owners_by_stem) not in shared_packages:
             continue
         if relative not in settled:
-            budget = min(time.monotonic_ns() + int(SETTLE_SECONDS * 1_000_000_000), deadline_ns)
-            digest = settled_digest(target_dir / relative, budget)
-            settled[relative] = verified if digest is None else digest
+            path = target_dir / relative
+            census = census_files.get(relative) if census_files is not None else None
+            if census is not None:
+                try:
+                    unchanged = _artifact_state(path) == census[1]
+                except BuildIdentityError:
+                    unchanged = False
+                if unchanged:
+                    settled[relative] = census[0]
+            if relative not in settled:
+                budget = min(
+                    time.monotonic_ns() + int(SETTLE_SECONDS * 1_000_000_000),
+                    deadline_ns,
+                )
+                digest = settled_digest(path, budget)
+                settled[relative] = verified if digest is None else digest
         files[relative] = settled[relative]
     files.update(own["files"])
     return {"files": files, "digest": artifact_digest(files)}

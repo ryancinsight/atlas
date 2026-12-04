@@ -13,7 +13,15 @@ import subprocess
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import process_tree
 
-DEADLINE_SECONDS = 600
+# The wall bound on one push. It must exceed a cold rebuild of the member's
+# gated packages, because a member whose artifacts carry no identity record is
+# cleaned and rebuilt from source on that push: CFDrs measured 708s to build and
+# run its suite (3,299 tests, the suite itself 60.5s) in the gate's own export,
+# so the former 600s bound retired the tree after the build and before the
+# result, on every attempt, and left no record for the next push to reuse. The
+# bound still retires a hung push; it no longer guarantees that a large
+# workspace can never certify itself.
+DEADLINE_SECONDS = 1200
 LOG_TAIL_BYTES = 32768
 PROGRESS_PARENT_ENV = "ATLAS_GATE_PROGRESS_PARENT"
 PUSH_LOCK_RECORD = "push-lock"

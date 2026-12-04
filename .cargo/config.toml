@@ -76,6 +76,7 @@ hermes-simd-intrinsics.opt-level = 1
 hermes-simd-types.opt-level = 1
 leto.opt-level = 1
 leto-ops.opt-level = 1
+libm.opt-level = 1
 kwavers.opt-level = 1
 kwavers-analysis.opt-level = 1
 kwavers-boundary.opt-level = 1
@@ -203,11 +204,11 @@ hermes-simd = { path = "repos/hermes/crates/hermes-simd" }
 [patch."https://github.com/ryancinsight/hermes.git"]
 hermes-simd = { path = "repos/hermes/crates/hermes-simd" }
 
-[patch."https://github.com/ryancinsight/iris"]
-iris-viz = { path = "repos/iris" }
+[patch."https://github.com/ryancinsight/horae"]
+horae-civil-time = { path = "repos/horae/crates/horae-civil-time" }
 
-[patch."https://github.com/ryancinsight/iris.git"]
-iris-viz = { path = "repos/iris" }
+[patch."https://github.com/ryancinsight/horae.git"]
+horae-civil-time = { path = "repos/horae/crates/horae-civil-time" }
 
 [patch."https://github.com/ryancinsight/leto"]
 leto = { path = "repos/leto/crates/leto" }
@@ -222,14 +223,10 @@ melinoe = { path = "repos/melinoe" }
 melinoe = { path = "repos/melinoe" }
 
 [patch."https://github.com/ryancinsight/metis"]
-metis-core = { path = "repos/metis/crates/metis-core" }
-metis-platform = { path = "repos/metis/crates/metis-platform" }
 metis-ui-lang = { path = "repos/metis/crates/metis-ui-lang" }
 metis-web = { path = "repos/metis/crates/metis-web" }
 
 [patch."https://github.com/ryancinsight/metis.git"]
-metis-core = { path = "repos/metis/crates/metis-core" }
-metis-platform = { path = "repos/metis/crates/metis-platform" }
 metis-ui-lang = { path = "repos/metis/crates/metis-ui-lang" }
 metis-web = { path = "repos/metis/crates/metis-web" }
 

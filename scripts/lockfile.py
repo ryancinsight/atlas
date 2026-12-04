@@ -359,14 +359,9 @@ def local_source_problems(texts: Mapping[str, str], standalone: Iterable[str]) -
     Cargo ignores member overrides.
     """
     problems: list[str] = []
-    parsed: dict[str, Mapping[str, object] | None] = {}
-    for name, text in texts.items():
-        if PurePosixPath(name).name != "Cargo.toml":
-            continue
-        try:
-            parsed[name] = data = tomllib.loads(text)
-        except tomllib.TOMLDecodeError:
-            parsed[name] = None
+    parsed = _parse_manifests(texts)
+    for name, data in parsed.items():
+        if data is None:
             continue
         paths: list[tuple[str, object]] = []
         package = data.get("package")
@@ -491,7 +486,6 @@ def locked_package_records(lock_text: str) -> list[Mapping[str, object]]:
     if not isinstance(packages, list):
         raise ValueError("lock package collection is not an array")
 
-    records: list[Mapping[str, object]] = []
     for index, package in enumerate(packages):
         if not isinstance(package, dict):
             raise ValueError(f"lock package {index} is not a table")
@@ -505,8 +499,7 @@ def locked_package_records(lock_text: str) -> list[Mapping[str, object]]:
             source = package["source"]
             if not isinstance(source, str) or not source:
                 raise ValueError(f"lock package {index} has empty or non-string source")
-        records.append(package)
-    return records
+    return packages
 
 
 def provider_identities(lock_text: str) -> dict[str, set[str]]:
@@ -695,16 +688,20 @@ def violations(
     if unused:
         found.append(f"{unused} {PATCH_UNUSED} table(s): overlay residue")
 
-    sources: dict[str, list[str | None]] = {}
+    required = set(git_dependencies).difference(local)
+    git_sourced: set[str] = set()
+    other_sources: set[str] = set()
     for package in packages:
-        sources.setdefault(package.get("name"), []).append(package.get("source"))
-
-    for name in sorted(set(git_dependencies) - set(local)):
-        entries = sources.get(name)
-        if entries is None:
+        name = package["name"]
+        if name not in required:
             continue
-        if not any(source and source.startswith("git+") for source in entries):
-            found.append(f"`{name}` locked without a git source (stripped)")
+        source = package.get("source")
+        if isinstance(source, str) and source.startswith("git+"):
+            git_sourced.add(name)
+        else:
+            other_sources.add(name)
+    for name in sorted(other_sources - git_sourced):
+        found.append(f"`{name}` locked without a git source (stripped)")
     return found
 
 
@@ -750,11 +747,13 @@ def resolved_dependency_specs(
     if isinstance(explicit, str):
         owner = workspace_relative(manifest.parent, explicit) / "Cargo.toml"
     else:
-        owners = [PurePosixPath(path) for path, value in parsed.items()
-                  if isinstance(value, dict) and isinstance(value.get("workspace"), dict)
-                  and (PurePosixPath(path).parent == manifest.parent
-                       or PurePosixPath(path).parent in manifest.parent.parents)]
-        owner = max(owners, key=lambda path: len(path.parts), default=manifest)
+        owner = manifest
+        for directory in manifest.parents:
+            candidate = directory / "Cargo.toml"
+            value = parsed.get(candidate.as_posix())
+            if isinstance(value, dict) and isinstance(value.get("workspace"), dict):
+                owner = candidate
+                break
     root = parsed.get(owner.as_posix())
     workspace = root.get("workspace") if isinstance(root, dict) else None
     inherited = workspace.get("dependencies", {}) if isinstance(workspace, dict) else {}
@@ -815,6 +814,7 @@ def all_package_features(
     definitions, _, implicit = feature_edges(manifest, dependencies)
     return set(definitions) | implicit
 
+
 def active_dependencies(
     manifest: Mapping[str, object],
     dependencies: Sequence[tuple[str, Mapping[str, object], PurePosixPath]],
@@ -822,35 +822,37 @@ def active_dependencies(
 ) -> tuple[set[str], dict[str, set[str]]]:
     """Compute the dependency resolver's source and feature requirements.
 
-    The finite feature/alias sets grow monotonically, so the fixed point
-    terminates. Cargo's dependency resolver follows weak feature references;
-    its later compilation resolver narrows them without changing lock inputs.
+    Visit each reached feature once. Cargo's dependency resolver follows weak
+    feature references; compilation narrows them without changing lock inputs.
     https://github.com/rust-lang/cargo/blob/rust-1.97.0/src/cargo/core/resolver/dep_cache.rs#L439-L499
     """
     definitions, optional, implicit = feature_edges(manifest, dependencies)
     features = set(requested)
+    pending = list(features)
     active = {name for name, spec, _ in dependencies if spec.get("optional") is not True}
     forwarded: dict[str, set[str]] = {}
-    while True:
-        previous = len(features) + len(active) + sum(map(len, forwarded.values()))
-        for feature in tuple(features):
-            if feature in implicit:
-                active.add(feature)
-            for token in definitions.get(feature, []):
-                if token.startswith("dep:"):
-                    active.add(token.removeprefix("dep:"))
-                elif "/" in token:
-                    dependency, child_feature = token.split("/", 1)
-                    weak = dependency.endswith("?")
-                    dependency = dependency.removesuffix("?")
-                    if not weak and dependency in optional and (dependency in definitions or dependency in implicit):
-                        features.add(dependency)
-                    active.add(dependency)
-                    forwarded.setdefault(dependency, set()).add(child_feature)
-                else:
-                    features.add(token)
-        if previous == len(features) + len(active) + sum(map(len, forwarded.values())):
-            break
+    while pending:
+        feature = pending.pop()
+        if feature in implicit:
+            active.add(feature)
+        for token in definitions.get(feature, ()):
+            if token.startswith("dep:"):
+                active.add(token.removeprefix("dep:"))
+                continue
+            if "/" in token:
+                dependency, child_feature = token.split("/", 1)
+                weak = dependency.endswith("?")
+                dependency = dependency.removesuffix("?")
+                active.add(dependency)
+                forwarded.setdefault(dependency, set()).add(child_feature)
+                if weak or dependency not in optional:
+                    continue
+                if dependency not in definitions and dependency not in implicit:
+                    continue
+                token = dependency
+            if token not in features:
+                features.add(token)
+                pending.append(token)
     return active, forwarded
 
 
@@ -903,7 +905,6 @@ def workspace_relative(workspace: PurePosixPath, path: str) -> PurePosixPath:
 
 
 def workspace_selection(
-    manifests: Mapping[str, str],
     parsed: Mapping[str, Mapping[str, object] | None],
     workspace: PurePosixPath,
     nested: Sequence[PurePosixPath],
@@ -971,7 +972,7 @@ def workspace_selection(
         )
 
     selected = {root}
-    for name in manifests:
+    for name in parsed:
         directory = PurePosixPath(name).parent
         if inside_boundary(directory):
             continue
@@ -985,39 +986,36 @@ def workspace_selection(
 
     # Only edges of workspace members create implicit members. Required local
     # inputs reached through excluded packages remain dependencies, not members.
-    changed = True
-    while changed:
-        changed = False
-        for name in sorted(selected):
-            data = parsed.get(name)
-            if not isinstance(data, dict):
+    pending = dict.fromkeys(sorted(owned, reverse=True))
+    while pending:
+        name, _ = pending.popitem()
+        data = parsed.get(name)
+        if not isinstance(data, dict):
+            continue
+        kinds = DEPENDENCY_KINDS if name in owned else TRANSITIVE_DEPENDENCY_KINDS
+        try:
+            dependencies = tuple(resolved_dependency_specs(name, parsed, kinds))
+            requested = (all_package_features(data, dependencies) if name in owned
+                         else feature_requests.get(name, set()))
+            active, forwarded = active_dependencies(data, dependencies, requested)
+        except ValueError:
+            continue  # _workspace_facts reports unreadable declarations.
+        for dependency, spec, origin in dependencies:
+            if dependency not in active or not isinstance(spec.get("path"), str):
                 continue
-            kinds = DEPENDENCY_KINDS if name in owned else TRANSITIVE_DEPENDENCY_KINDS
-            try:
-                dependencies = tuple(resolved_dependency_specs(name, parsed, kinds))
-                requested = (all_package_features(data, dependencies) if name in owned
-                             else feature_requests.get(name, set()))
-                active, forwarded = active_dependencies(data, dependencies, requested)
-            except ValueError:
-                continue  # workspace_facts reports unreadable declarations.
-            for dependency, spec, origin in dependencies:
-                if dependency not in active or not isinstance(spec.get("path"), str):
-                    continue
-                target = workspace_relative(origin.parent, spec["path"])
-                target_manifest = (target / "Cargo.toml").as_posix()
-                if target_manifest not in manifests:
-                    continue
-                if target_manifest not in selected:
-                    selected.add(target_manifest)
-                    changed = True
-                if (explicit_workspace and name in owned and (target == workspace or workspace in target.parents) and
-                        not inside_boundary(target) and not excluded_manifest(target_manifest)
-                        and target_manifest not in owned):
-                    owned.add(target_manifest)
-                    changed = True
-                declared = spec.get("features", [])
-                if not isinstance(declared, list) or any(not isinstance(feature, str) for feature in declared):
-                    continue  # Cargo rejects malformed edge features before resolution.
+            target = workspace_relative(origin.parent, spec["path"])
+            target_manifest = (target / "Cargo.toml").as_posix()
+            if target_manifest not in parsed:
+                continue
+            changed = target_manifest not in selected
+            selected.add(target_manifest)
+            if (explicit_workspace and name in owned and (target == workspace or workspace in target.parents) and
+                    not inside_boundary(target) and not excluded_manifest(target_manifest)
+                    and target_manifest not in owned):
+                owned.add(target_manifest)
+                changed = True
+            declared = spec.get("features", [])
+            if isinstance(declared, list) and all(isinstance(feature, str) for feature in declared):
                 requested = set(declared) | forwarded.get(dependency, set())
                 if spec.get("default-features", spec.get("default_features", True)) is not False:
                     requested.add("default")
@@ -1025,8 +1023,22 @@ def workspace_selection(
                 if not requested <= previous_features:
                     previous_features.update(requested)
                     changed = True
+            if changed:
+                pending[target_manifest] = None
 
     return owned, selected, feature_requests
+
+
+def _parse_manifests(texts: Mapping[str, str]) -> dict[str, Mapping[str, object] | None]:
+    parsed: dict[str, Mapping[str, object] | None] = {}
+    for name, text in texts.items():
+        if PurePosixPath(name).name != "Cargo.toml":
+            continue
+        try:
+            parsed[name] = tomllib.loads(text)
+        except tomllib.TOMLDecodeError:
+            parsed[name] = None
+    return parsed
 
 
 def workspace_facts(
@@ -1050,15 +1062,15 @@ def workspace_facts(
     checkout and cannot resolve standalone, so the standalone rule does not
     apply to its lock (ADR-0044's one exemption).
     """
-    parsed: dict[str, Mapping[str, object] | None] = {}
-    for name, text in manifests.items():
-        try:
-            parsed[name] = tomllib.loads(text)
-        except tomllib.TOMLDecodeError:
-            parsed[name] = None
+    return _workspace_facts(_parse_manifests(manifests), workspace, nested)
 
-    owned, selected, feature_requests = workspace_selection(manifests, parsed, workspace, nested)
 
+def _workspace_facts(
+    parsed: Mapping[str, Mapping[str, object] | None],
+    workspace: PurePosixPath,
+    nested: Sequence[PurePosixPath],
+) -> WorkspaceFacts:
+    owned, selected, feature_requests = workspace_selection(parsed, workspace, nested)
     local: set[str] = set()
     git_dependencies: set[str] = set()
     unreadable: list[str] = []
@@ -1099,23 +1111,28 @@ def workspace_units(
     `texts` maps every tracked `Cargo.toml` and `Cargo.lock` of one repository
     to its text; `locks` selects which locks to judge, all of them by default.
     """
-    manifests = {
-        path: text for path, text in texts.items() if PurePosixPath(path).name == "Cargo.toml"
-    }
+    return _workspace_units(texts, _parse_manifests(texts), locks)
+
+
+def _workspace_units(
+    texts: Mapping[str, str],
+    parsed: Mapping[str, Mapping[str, object] | None],
+    locks: Iterable[str] | None = None,
+) -> dict[str, WorkspaceFacts]:
     present = sorted(path for path in texts if PurePosixPath(path).name == "Cargo.lock")
     roots = [PurePosixPath(path).parent for path in present]
     units: dict[str, WorkspaceFacts] = {}
     for lock in sorted(present if locks is None else locks):
         workspace = PurePosixPath(lock).parent
         nested = [root for root in roots if root != workspace and workspace in root.parents]
-        units[lock] = workspace_facts(manifests, workspace, nested)
+        units[lock] = _workspace_facts(parsed, workspace, nested)
     return units
 
 
 def lock_manifests(texts: Mapping[str, str]) -> tuple[list[str], list[str], list[str]]:
     """Return owners, fixture exemptions, and refused missing siblings."""
-    manifest_texts = {path: text for path, text in texts.items() if PurePosixPath(path).name == "Cargo.toml"}
-    units = workspace_units(texts)
+    parsed = _parse_manifests(texts)
+    units = _workspace_units(texts, parsed)
     manifests, exempt, problems = [], [], []
     owned: set[str] = set()
     for lock, facts in units.items():
@@ -1127,9 +1144,10 @@ def lock_manifests(texts: Mapping[str, str]) -> tuple[list[str], list[str], list
             manifests.append(manifest)
         else:
             problems.append(f"{lock}: sibling Cargo.toml is missing")
-    for manifest in sorted(set(manifest_texts) - owned):
+    nested = [PurePosixPath(lock).parent for lock in units]
+    for manifest in sorted(parsed.keys() - owned):
         if manifest not in owned:
-            facts = workspace_facts(manifest_texts, PurePosixPath(manifest).parent, [PurePosixPath(lock).parent for lock in units])
+            facts = _workspace_facts(parsed, PurePosixPath(manifest).parent, nested)
             owned.update(facts.owned_manifests)
             if facts.problems:
                 problems.extend(facts.problems)

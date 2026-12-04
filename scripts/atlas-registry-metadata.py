@@ -199,8 +199,14 @@ def check_manifest(
         return [], []  # virtual manifest
 
     workspace = {}
-    ws_manifest = manifest
-    for _ in range(7):  # include a root package's own workspace table
+    workspace_root: Path | None = None
+    package_workspace = pkg.get("workspace")
+    explicit_workspace = isinstance(package_workspace, str)
+    if isinstance(package_workspace, str):
+        ws_manifest = (manifest.parent / package_workspace / "Cargo.toml").resolve()
+    else:
+        ws_manifest = manifest
+    while True:
         if ws_manifest.is_file():
             try:
                 ws_data = tomllib.loads(ws_manifest.read_text(encoding="utf-8"))
@@ -208,12 +214,14 @@ def check_manifest(
                 ws_data = {}
             workspace_table = ws_data.get("workspace")
             if isinstance(workspace_table, dict):
+                workspace_root = ws_manifest.parent
                 package = workspace_table.get("package")
-                if isinstance(package, dict):
-                    workspace = package
-                    break
+                workspace = package if isinstance(package, dict) else {}
+                break
         parent = ws_manifest.parent.parent / "Cargo.toml"
         if parent == ws_manifest:
+            break
+        if explicit_workspace:
             break
         ws_manifest = parent
 
@@ -256,8 +264,23 @@ def check_manifest(
     if not (inherited(pkg, workspace, "license") or inherited(pkg, workspace, "license-file")):
         violations.append(f"{where} [{name}]: publishable crate declares no license")
 
+    readme_field = pkg.get("readme")
+    inherited_readme = isinstance(readme_field, dict) and readme_field.get("workspace") is True
+    owner = workspace_root if inherited_readme else manifest.parent
     readme = inherited(pkg, workspace, "readme")
-    if isinstance(readme, str) and not (manifest.parent / readme).is_file():
+    if inherited_readme:
+        if owner is None:
+            violations.append(f"{where} [{name}]: inherited readme has no resolvable workspace root")
+        elif readme is None:
+            defaults = ("README.md", "README.txt", "README")
+            if not any((owner / filename).is_file() for filename in defaults):
+                violations.append(f"{where} [{name}]: workspace package metadata declares no readme")
+        elif readme is not True and not isinstance(readme, str):
+            violations.append(f"{where} [{name}]: workspace package metadata declares no readme")
+
+    if readme is True:
+        readme = "README.md"
+    if owner is not None and isinstance(readme, str) and not (owner / readme).is_file():
         violations.append(f"{where} [{name}]: declared readme {readme!r} does not exist")
 
     return violations, unverified
