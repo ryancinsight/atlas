@@ -76,6 +76,10 @@ UNCHANGED = {
         table(f"{LETO}.git", only("leto")) + table(LETO, "leto = { path = 'repos/leto' }")
     ),
     "byte_order_mark_added": "﻿" + BASE,
+    "crlf_line_endings": BASE.replace("\n", "\r\n"),
+    "dotted_key_spelling": config(
+        BASE_PATCH, before='profile.dev.debug = "line-tables-only"\n\n[build]\ntarget-dir = "target"\n\n'
+    ),
 }
 
 # Some entry that differs survives the strip, or the rest of the file differs.
@@ -137,6 +141,28 @@ def test_a_change_that_reaches_cargo_is_a_change(tmp_path: pathlib.Path, name: s
     assert not source.cargo_config_unchanged(
         export(tmp_path / "base", BASE), export(tmp_path / "tip", CHANGED[name])
     )
+
+
+@pytest.mark.parametrize(
+    ("before", "after"),
+    [
+        ("a = true", "a = 1"),
+        ("a = 4", "a = 4.0"),
+        ("a = true", "a = 1.0"),
+        ("[profile.dev]\ndebug = true", "[profile.dev]\ndebug = 1"),
+        ("[profile.dev]\nopt-level = 0", "[profile.dev]\nopt-level = false"),
+        ("[target.x]\nrustflags = [true]", "[target.x]\nrustflags = [1]"),
+        ("a = [{ b = [4] }]", "a = [{ b = [4.0] }]"),
+    ],
+    ids=["bool_int", "int_float", "bool_float", "nested_table", "nested_bool_int", "array", "table_in_array"],
+)
+def test_a_value_that_changes_only_its_type_is_a_change(
+    tmp_path: pathlib.Path, before: str, after: str
+) -> None:
+    """Python equates `True` with `1` and `4` with `4.0`; Cargo reads each pair differently."""
+    base, tip = export(tmp_path / "base", before + "\n"), export(tmp_path / "tip", after + "\n")
+
+    assert not source.cargo_config_unchanged(base, tip)
 
 
 def test_the_motivating_range_shape_is_unchanged(tmp_path: pathlib.Path) -> None:
@@ -207,12 +233,13 @@ def test_a_missing_config_on_either_side_is_a_change(tmp_path: pathlib.Path, mis
 
 
 def test_a_linked_config_is_a_change(tmp_path: pathlib.Path) -> None:
-    """A link whose target text happens to parse is not the file the base held."""
-    base, tip = export(tmp_path / "base", "a = 1\n"), export(tmp_path / "tip", "unused = 1\n")
+    """A link whose target holds the base's text is still not the file the base held."""
+    base, tip = export(tmp_path / "base", "a = 1\n"), export(tmp_path / "tip", "a = 2\n")
     link = tip / ".cargo" / "config.toml"
+    link.with_name("target.toml").write_text("a = 1\n", encoding="utf-8")
     link.unlink()
     try:
-        link.symlink_to("a=1")
+        link.symlink_to("target.toml")
     except OSError:
         pytest.skip("this host cannot create symbolic links")
 

@@ -836,17 +836,34 @@ def exported_cargo_config(root: Path) -> dict[str, object] | None:
     return _without_missing_patch_entries(config, data)[0]
 
 
+def _same_toml(left: object, right: object) -> bool:
+    """Whether two parsed TOML values have the same types and values at every depth.
+
+    Python equality equates `True` with `1` and `4` with `4.0`; Cargo reads
+    each pair as a different value (`debug = true` is full debuginfo, `1` is
+    limited). Tables compare by key set, so key order is free.
+    """
+    if type(left) is not type(right):
+        return False
+    if isinstance(left, dict) and isinstance(right, dict):
+        return left.keys() == right.keys() and all(_same_toml(left[k], right[k]) for k in left)
+    if isinstance(left, list) and isinstance(right, list):
+        return len(left) == len(right) and all(map(_same_toml, left, right))
+    return left == right
+
+
 def cargo_config_unchanged(base_root: Path, tip_root: Path) -> bool:
     """Whether Cargo reads one root config from both exported trees.
 
     A change that only adds, drops or edits `[patch]` entries the export
     strips (path-only entries under empty registered gitlinks), or that only
     reformats the file, leaves every Cargo invocation's input as it was. Any
-    other difference, and a side `exported_cargo_config` cannot judge, is a
-    change: Cargo loads every surviving `[patch]` entry for every workspace.
+    other difference, a value that changes only its TOML type included, and
+    a side `exported_cargo_config` cannot judge, is a change: Cargo loads
+    every surviving `[patch]` entry for every workspace.
     """
-    base = exported_cargo_config(base_root)
-    return base is not None and base == exported_cargo_config(tip_root)
+    base, tip = exported_cargo_config(base_root), exported_cargo_config(tip_root)
+    return base is not None and tip is not None and _same_toml(base, tip)
 
 
 @contextmanager
