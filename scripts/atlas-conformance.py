@@ -356,7 +356,8 @@ CLASSES = [
     "unresolved_references", "second_output_root",
     "board_items_outside_status_set", "board_items_without_anchor",
     "board_items_without_priority", "board_items_without_milestone",
-    "board_checklist_files",
+    "board_checklist_files", "ladder_exits_unscoped", "ladder_versions_unbound",
+    "ladder_versions_repeated", "ladder_versions_reached",
     "scattered_containers",
 ]
 
@@ -2447,6 +2448,7 @@ def scan_repo(
     c.update(artifact_budget.counts(repo))
     c["unresolved_references"] = board_lint.count_unresolved(repo, _object_stores())
     c.update(board_lint.board_schema_counts(repo))
+    c.update(board_lint.ladder_counts(repo))
     # The shared-cache budget is stack-level, not per-member: the policy file
     # must exist and name this member's routed target dir (the root
     # `.cargo/config.toml` [build] target-dir) for the member to count as
@@ -2822,6 +2824,7 @@ def scan_stack(
         meta.update(artifact_budget.counts(content))
         meta["unresolved_references"] = board_lint.count_unresolved(content, _object_stores())
         meta.update(board_lint.board_schema_counts(content))
+        meta.update(board_lint.ladder_counts(content))
         scan_workflows(content, meta)
     # Output roots are untracked directories: a statement about this
     # checkout, never about a revision.
