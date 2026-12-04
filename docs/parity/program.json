@@ -22,6 +22,7 @@
     "reference_closure": "reference/closure/index.json",
     "repositories": "repositories.json",
     "repository_evidence": "repository-evidence.json",
+    "runtime_census": "reference/census/index.json",
     "tensorflow_conversion_boundary": "core-tensor/tf-conversion-20261026/index.json",
     "torch_native_dtype_policy": "dtype-policy/pytorch-20261026/index.json",
     "work_packages": "work-packages.json",
