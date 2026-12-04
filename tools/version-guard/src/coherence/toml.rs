@@ -1,175 +1,134 @@
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 
 use super::manifest::DependencySpec;
 
-pub(crate) fn sections(text: &str) -> BTreeMap<String, BTreeMap<String, String>> {
-    let mut result: BTreeMap<String, BTreeMap<String, String>> = BTreeMap::new();
-    let mut current = String::new();
+mod lex;
+
+use lex::{inline_fields, logical_lines};
+
+type Sections<'a> = BTreeMap<Cow<'a, str>, BTreeMap<Cow<'a, str>, Cow<'a, str>>>;
+
+pub(super) fn sections(text: &str) -> Sections<'_> {
+    let mut result = Sections::new();
+    let mut current = Cow::Borrowed("");
     for line in logical_lines(text) {
-        let line = line.trim();
-        if line.is_empty() {
-            continue;
-        }
         if line.starts_with('[') && line.ends_with(']') {
-            current = line[1..line.len() - 1].trim().to_string();
+            current = match line {
+                Cow::Borrowed(line) => Cow::Borrowed(section_name(line)),
+                Cow::Owned(line) => Cow::Owned(section_name(&line).to_owned()),
+            };
+            // Keep empty workspace headers, which still establish ownership.
             result.entry(current.clone()).or_default();
-            continue;
+        } else if (is_dependency_table(&current)
+            || matches!(current.as_ref(), "package" | "workspace.package"))
+            && let Some((key, value)) = assignment(line)
+        {
+            result
+                .entry(current.clone())
+                .or_default()
+                .insert(key, value);
         }
-        let Some((key, value)) = line.split_once('=') else {
-            continue;
-        };
-        result.entry(current.clone()).or_default().insert(
-            key.trim().trim_matches('"').to_string(),
-            value.trim().to_string(),
-        );
     }
     result
 }
 
-fn logical_lines(text: &str) -> Vec<String> {
-    let mut result = Vec::new();
-    let mut pending = String::new();
-    let mut depth = 0_usize;
-    for raw in text.lines() {
-        let line = strip_comment(raw).trim();
-        if line.is_empty() && pending.is_empty() {
-            continue;
-        }
-        if !pending.is_empty() {
-            pending.push(' ');
-        }
-        pending.push_str(line);
-        depth += line.bytes().filter(|byte| *byte == b'{').count();
-        depth = depth.saturating_sub(line.bytes().filter(|byte| *byte == b'}').count());
-        if depth == 0 {
-            result.push(std::mem::take(&mut pending));
-        }
-    }
-    if !pending.is_empty() {
-        result.push(pending);
-    }
-    result
+fn section_name(line: &str) -> &str {
+    line[1..line.len() - 1].trim()
 }
 
-fn strip_comment(line: &str) -> &str {
-    let mut quoted = false;
-    let mut escaped = false;
-    for (index, byte) in line.bytes().enumerate() {
-        match byte {
-            b'"' | b'\'' if !escaped => quoted = !quoted,
-            b'#' if !quoted => return &line[..index],
-            b'\\' if quoted => escaped = !escaped,
-            _ => escaped = false,
-        }
+fn assignment(line: Cow<'_, str>) -> Option<(Cow<'_, str>, Cow<'_, str>)> {
+    fn parts(line: &str) -> Option<(&str, &str)> {
+        let (key, value) = line.split_once('=')?;
+        Some((key.trim().trim_matches('"'), value.trim()))
     }
-    line
+    match line {
+        Cow::Borrowed(line) => {
+            parts(line).map(|(key, value)| (Cow::Borrowed(key), Cow::Borrowed(value)))
+        }
+        Cow::Owned(line) => parts(&line)
+            .map(|(key, value)| (Cow::Owned(key.to_owned()), Cow::Owned(value.to_owned()))),
+    }
 }
 
-pub(crate) fn section_value(
-    sections: &BTreeMap<String, BTreeMap<String, String>>,
-    section: &str,
-    key: &str,
-) -> Option<String> {
+pub(super) fn section_value(sections: &Sections<'_>, section: &str, key: &str) -> Option<String> {
     let value = sections.get(section)?.get(key)?;
-    Some(parse_string(value).unwrap_or_else(|| value.trim().to_string()))
+    Some(parse_string(value).unwrap_or(value).to_owned())
 }
 
-pub(crate) fn section_flag(
-    sections: &BTreeMap<String, BTreeMap<String, String>>,
-    section: &str,
-    key: &str,
-) -> bool {
+pub(super) fn section_flag(sections: &Sections<'_>, section: &str, key: &str) -> bool {
     sections
         .get(section)
         .and_then(|entries| entries.get(key))
-        .is_some_and(|value| value.trim() == "true")
+        .is_some_and(|value| value == "true")
 }
 
-pub(crate) fn dependency_specs_from_sections(
-    sections: &BTreeMap<String, BTreeMap<String, String>>,
-    workspace_only: bool,
-) -> Vec<DependencySpec> {
-    let mut result = Vec::new();
+fn is_dependency_table(section: &str) -> bool {
+    section.ends_with(".dependencies")
+        || matches!(
+            section,
+            "dependencies" | "dev-dependencies" | "build-dependencies"
+        )
+}
+
+pub(super) fn dependency_specs_from_sections(
+    sections: &Sections<'_>,
+) -> (Vec<DependencySpec>, Vec<DependencySpec>) {
+    let (mut dependencies, mut workspace) = (Vec::new(), Vec::new());
     for (section, entries) in sections {
-        let is_workspace = section == "workspace.dependencies";
-        let is_dependency_table = section.ends_with(".dependencies")
-            || matches!(
-                section.as_str(),
-                "dependencies" | "dev-dependencies" | "build-dependencies"
-            );
-        if !is_dependency_table || is_workspace != workspace_only {
+        if !is_dependency_table(section) {
             continue;
         }
-        for (key, value) in entries {
-            let table = parse_inline_table(value);
-            let (key, dotted_workspace) = key
-                .strip_suffix(".workspace")
-                .map_or_else(|| (key.clone(), false), |base| (base.to_string(), true));
-            let package = table.get("package").and_then(|v| parse_string(v));
-            let version = table
-                .get("version")
-                .and_then(|v| parse_string(v))
-                .or_else(|| parse_string(value));
-            let workspace =
-                dotted_workspace || table.get("workspace").is_some_and(|v| v.trim() == "true");
-            let path = table.get("path").and_then(|v| parse_string(v));
-            let git = table.get("git").and_then(|v| parse_string(v));
-            result.push(DependencySpec {
-                key,
-                package,
-                version,
-                path,
-                git,
-                workspace,
-            });
-        }
-    }
-    result
-}
-
-fn parse_inline_table(value: &str) -> BTreeMap<String, String> {
-    let value = value.trim();
-    let inner = value
-        .strip_prefix('{')
-        .and_then(|v| v.strip_suffix('}'))
-        .unwrap_or("");
-    let mut result = BTreeMap::new();
-    for part in split_commas(inner) {
-        let Some((key, val)) = part.split_once('=') else {
-            continue;
+        let target = if section == "workspace.dependencies" {
+            &mut workspace
+        } else {
+            &mut dependencies
         };
-        result.insert(key.trim().to_string(), val.trim().to_string());
+        target.extend(entries.iter().map(|(key, value)| dependency(key, value)));
     }
-    result
+    (dependencies, workspace)
 }
 
-fn split_commas(value: &str) -> Vec<&str> {
-    let mut result = Vec::new();
-    let mut start = 0;
-    let mut quoted = false;
-    for (index, byte) in value.bytes().enumerate() {
-        if byte == b'"' {
-            quoted = !quoted;
-        } else if byte == b',' && !quoted {
-            result.push(value[start..index].trim());
-            start = index + 1;
+fn dependency(key: &str, value: &str) -> DependencySpec {
+    let (key, dotted_workspace) = key
+        .strip_suffix(".workspace")
+        .map_or((key, false), |base| (base, true));
+    let mut spec = DependencySpec {
+        key: key.to_owned(),
+        package: None,
+        version: parse_string(value).map(str::to_owned),
+        path: None,
+        git: None,
+        workspace: dotted_workspace,
+    };
+    if let Some(inner) = value
+        .strip_prefix('{')
+        .and_then(|value| value.strip_suffix('}'))
+    {
+        for (key, value) in inline_fields(inner) {
+            let target = match key {
+                "package" => &mut spec.package,
+                "version" => &mut spec.version,
+                "path" => &mut spec.path,
+                "git" => &mut spec.git,
+                "workspace" => {
+                    spec.workspace = dotted_workspace || value == "true";
+                    continue;
+                }
+                _ => continue,
+            };
+            *target = parse_string(value).map(str::to_owned);
         }
     }
-    if start < value.len() {
-        result.push(value[start..].trim());
-    }
-    result
+    spec
 }
 
-fn parse_string(value: &str) -> Option<String> {
-    let value = value.trim();
+fn parse_string(value: &str) -> Option<&str> {
     let quote = value.chars().next()?;
-    if quote != '"' && quote != '\'' {
+    if !matches!(quote, '"' | '\'') {
         return None;
     }
-    let value = &value[quote.len_utf8()..];
-    let end = value.find(quote)?;
-    Some(value[..end].to_string())
+    value[1..].split_once(quote).map(|(text, _)| text)
 }
 
 #[cfg(test)]
@@ -181,7 +140,7 @@ mod tests {
         let sections = sections(
             "[workspace.dependencies]\nmnemosyne = { package = \"mnemosyne-memory\", version = \"0.6.0\", git = \"https://example.invalid/mnemosyne\" }\n",
         );
-        let deps = dependency_specs_from_sections(&sections, true);
+        let (_, deps) = dependency_specs_from_sections(&sections);
         assert_eq!(deps[0].package.as_deref(), Some("mnemosyne-memory"));
         assert_eq!(deps[0].version.as_deref(), Some("0.6.0"));
         assert_eq!(
@@ -196,7 +155,7 @@ mod tests {
             "[package]\nversion.workspace = true\n[dependencies]\nprovider.workspace = true\nprovider = {\n  path = \"../provider\",\n  package = \"provider-core\",\n  version = \"0.1.0\"\n}\n",
         );
         assert!(section_flag(&sections, "package", "version.workspace"));
-        let deps = dependency_specs_from_sections(&sections, false);
+        let (deps, _) = dependency_specs_from_sections(&sections);
         assert_eq!(deps.len(), 2);
         assert_eq!(deps[0].key, "provider");
         assert!(deps.iter().any(|dep| {
@@ -209,7 +168,26 @@ mod tests {
     #[test]
     fn version_only_name_collision_is_not_first_party() {
         let sections = sections("[dependencies]\nprovider = \"0.1.0\"\n");
-        let deps = dependency_specs_from_sections(&sections, false);
+        let (deps, _) = dependency_specs_from_sections(&sections);
         assert!(deps[0].path.is_none() && deps[0].git.is_none());
+    }
+
+    #[test]
+    fn quoted_delimiters_do_not_hide_dependency_fields_or_following_sections() {
+        let sections = sections(
+            "[package]\ndescription = \"An example with an opening {\"\n\
+             [dependencies]\n\
+             provider = { path = '../provider,{local}', features = [\"one\", \"two\"], version = \"0.1.0\" } # ignore {\n\
+             [build-dependencies]\n\
+             builder = { git = \"https://example.invalid/kit#tag\", version = \"1.2.3\" }\n",
+        );
+        let (deps, _) = dependency_specs_from_sections(&sections);
+        assert_eq!(deps.len(), 2);
+        assert_eq!(
+            deps[0].git.as_deref(),
+            Some("https://example.invalid/kit#tag")
+        );
+        assert_eq!(deps[1].path.as_deref(), Some("../provider,{local}"));
+        assert_eq!(deps[1].version.as_deref(), Some("0.1.0"));
     }
 }
