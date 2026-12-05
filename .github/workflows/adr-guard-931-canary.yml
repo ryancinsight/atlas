@@ -1,0 +1,20 @@
+name: ADR guard 931 canary
+
+on:
+  push:
+    branches: [test/atlas-adr-guard-931]
+
+permissions:
+  contents: read
+
+jobs:
+  clean:
+    uses: ryancinsight/atlas/.github/workflows/adr-index-guard.yml@6a79d686cce37c8a8e667121f3d2f5931a1b496e
+    with:
+      directory: scripts/tests/fixtures/adr-guard-931/clean
+      strict: true
+  stale:
+    uses: ryancinsight/atlas/.github/workflows/adr-index-guard.yml@6a79d686cce37c8a8e667121f3d2f5931a1b496e
+    with:
+      directory: scripts/tests/fixtures/adr-guard-931/stale
+      strict: true
