@@ -81,3 +81,4 @@
 | [0071](0071-stack-build-profile-budget.md) | The stack config owns build profiles; optimization raises are named there | Accepted |
 | [0072](0072-stack-stability-qualification.md) | Qualify the stable stack from independently versioned member contracts | Proposed |
 | [0073](0073-eunomia-leto-coeus-vertical-consolidation.md) | Eunomia–Leto–Coeus vertical consolidation record (restored) | Proposed |
+| [0074](0074-panacea-pharmacology-promotion.md) | Register Panacea for pharmacology evidence and analytical PK | Proposed |

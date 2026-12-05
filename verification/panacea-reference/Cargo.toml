@@ -1,0 +1,15 @@
+[package]
+name = "atlas-panacea-reference"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.95"
+publish = false
+
+[dependencies]
+aequitas = { version = "=0.5.0", default-features = false }
+eunomia = { version = "=0.12.1", default-features = false }
+panacea-core = { path = "../../repos/panacea/crates/panacea-core", default-features = false, features = ["chembl"] }
+
+[dev-dependencies]
+tracing = "0.1"
+tracing-subscriber = { version = "0.3", default-features = false, features = ["fmt"] }

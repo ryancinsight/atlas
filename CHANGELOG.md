@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [arch] Propose the Panacea provider pin and an Atlas reference analysis for pharmacology evidence and one-compartment PK. [ADR 0074](docs/adr/0074-panacea-pharmacology-promotion.md)
+
 - [patch] Reconcile the four frozen parity inventories against their exact installed wheels. The parity check now joins a runtime export census for NumPy 2.5.4, JAX 0.12.0.1, PyTorch 2.14.1 and TensorFlow 2.21.0 with each inventory. It shows that the TensorFlow goldens follow legacy Keras routing. [Runtime census](docs/parity/reference/census/README.md)
 
 - [minor] Registered CT/MR verification runner 0.2.0 supports direct 684-emitter Pro transport and six tissue refractive indices. First-entry and depth tallies require a positive path or local deposition.
