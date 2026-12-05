@@ -124,7 +124,7 @@ finding or malformed waiver takes precedence.
 
 ## Current stack
 
-At this revision, [`.gitmodules`](.gitmodules) records 29 packages.
+At this revision, [`.gitmodules`](.gitmodules) records 30 packages.
 
 | Layer | Repository | Canonical role |
 | --- | --- | --- |
@@ -144,6 +144,7 @@ At this revision, [`.gitmodules`](.gitmodules) records 29 packages.
 | Domain | [`hyperion`](repos/hyperion) | Validated photon and optical interaction coefficients, optical depth, Beer-Lambert transmission, derived transport laws, and bounded attenuation reference data. |
 | Domain | [`horae`](repos/horae) | Typed simulation time, explicit integration, adaptive policy, event clipping, and subcycle ratios. |
 | Domain | [`iris`](repos/iris) | Domain-neutral normalized colors, fixed lookup tables, borrowed diagnostic views, and render-backend contracts. |
+| Domain | [`panacea`](repos/panacea) | Typed pharmacology evidence, assay provenance, and pharmacokinetic reference models. |
 | Domain | [`proteus`](repos/proteus) | Validated material-property, material-identity, and static constitutive-law vocabulary parameterized by Aequitas quantities and Eunomia scalars. |
 | Domain | [`prometheus`](repos/prometheus) | Species mass balance, stoichiometric mass-action kinetics, reaction enthalpy, and zero-dimensional network integration. |
 | Domain | [`ritk`](repos/ritk) | Medical-image formats, processing, registration, domain-specific visualization, and VTK data models over Coeus tensors. |
@@ -181,6 +182,7 @@ flowchart TB
         hyperion
         horae
         iris
+        panacea
         athena
         proteus
         prometheus
@@ -273,6 +275,7 @@ parallel. `consus-raster` uses `apollo-dctdst-core` for JPEG inverse DCT.
 | Medical imaging | `ritk` | Owns medical image formats, processing, registration, medical-image presentation, and VTK data models; generic JPEG bytes use the Consus raster provider. |
 | Material properties | `proteus` | Owns validated material properties, material identity, and static constitutive-law contracts over Aequitas quantities and Eunomia scalars. |
 | Biological response | `asclepius` | Owns typed gEUD, TCP, NTCP, CEM43, Arrhenius damage, and independent-response composition; consumer workflows, clinical parameters, imaging, and transport remain local. |
+| Pharmacology evidence and pharmacokinetics | `panacea` | Owns compound and target evidence semantics, assay qualification, and domain-specific exposure models. Aequitas owns physical quantities, Eunomia owns scalar arithmetic, Asclepius owns response laws, and Prometheus owns generic reaction networks. |
 | Uncertainty quantification | `tyche` | Owns sampling, statistics, sensitivity, ensemble, and reproducible study vocabulary over Moirai execution and Consus persistence. |
 
 The accepted GPU boundary is recorded in
@@ -329,6 +332,7 @@ Classical names describe bounded contexts rather than implementation variants.
 | `melinoe` | Melinoe, an underworld goddess associated with phantoms | Zero-sized phantom capability evidence. |
 | `mnemosyne` | Mnemosyne, Titaness of memory | Allocation and memory management. |
 | `moirai` | The Moirai, who govern the threads of fate | Scheduling and execution of program threads. |
+| `panacea` | Panacea, Greek personification of remedy | Pharmacology evidence and pharmacokinetic research contracts. |
 | `proteus` | Proteus, the shape-changing Greek sea god | Material properties and constitutive response. |
 | `themis` | Themis, Titaness of divine law and order | Placement and locality law. |
 | `tyche` | Tyche, goddess of fortune and chance | Reproducible uncertainty studies. |
@@ -358,6 +362,12 @@ Ares is force, Prometheus is transformation. A proposal that assigns
 structural mechanics to Prometheus has misread the axis, not found a gap.
 
 ## Future package roadmap
+
+Panacea's first Atlas consumer is the
+[pharmacology reference analysis](verification/panacea-reference/README.md).
+The [promotion charter](docs/adr/0074-panacea-pharmacology-promotion.md)
+records the evidence and dependency boundary. Multi-compartment models
+remain in Panacea's own roadmap.
 
 The roadmap optimizes ownership, not package count. A new repository is an
 outcome of consolidation only when it replaces code in existing packages and

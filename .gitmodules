@@ -119,3 +119,7 @@
 	path = repos/prometheus
 	url = https://github.com/ryancinsight/prometheus
 	active = true
+[submodule "repos/panacea"]
+	path = repos/panacea
+	url = https://github.com/ryancinsight/panacea.git
+	active = true
