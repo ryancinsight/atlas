@@ -22,7 +22,7 @@ SPEC.loader.exec_module(adr_index)
 
 
 class AdrIndexTestCase(unittest.TestCase):
-    def test_shared_guard_uses_the_called_workflows_revision(self) -> None:
+    def test_shared_guard_uses_an_immutable_generator_revision(self) -> None:
         workflow = SCRIPT.parent.parent / ".github/workflows/adr-index-guard.yml"
         job = yaml.safe_load(workflow.read_text(encoding="utf-8"))["jobs"]["adr-index"]
         caller, generator, *_ = job["steps"]
@@ -31,7 +31,10 @@ class AdrIndexTestCase(unittest.TestCase):
         self.assertTrue(generator["uses"].startswith("actions/checkout@"))
         self.assertEqual(generator["with"]["repository"], "ryancinsight/atlas")
         self.assertEqual(generator["with"]["path"], "_atlas")
-        self.assertEqual(generator["with"].get("ref"), "${{ job.workflow_sha }}")
+        self.assertRegex(job["env"]["ATLAS_ADR_GENERATOR_SHA"], r"^[a-f0-9]{40}$")
+        self.assertEqual(
+            generator["with"].get("ref"), "${{ env.ATLAS_ADR_GENERATOR_SHA }}"
+        )
 
     def test_navigation_index_is_not_parsed_as_an_adr(self) -> None:
         with tempfile.TemporaryDirectory(prefix="atlas-adr-index-") as temp:
