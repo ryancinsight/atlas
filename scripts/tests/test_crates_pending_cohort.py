@@ -24,8 +24,8 @@ class CohortTests(unittest.TestCase):
                                      cohort={"alpha": "1.1.0"})
         self.assertEqual(result, {"packages": "alpha", "count": "1"})
         self.assertEqual(cargo.calls[1:], [
-            ["cargo", "package", "--locked", "--no-verify", "--package", "alpha"],
-            ["cargo", "package", "--locked", "--package", "alpha"],
+            ["cargo", "package", "--registry", "crates-io", "--locked", "--no-verify", "--package", "alpha"],
+            ["cargo", "package", "--registry", "crates-io", "--locked", "--package", "alpha"],
         ])
         self.assertFalse(any("unrelated" in url for url in registry.asked))
 
@@ -38,7 +38,7 @@ class CohortTests(unittest.TestCase):
     def test_held_cohort_never_falls_back_to_an_unrelated_ready_package(self):
         registry = Registry({"alpha": ["1.0.0"], "unrelated": ["8.0.0"]})
         cargo = Cargo([pkg("alpha", "1.1.0", deps=("upstream",)), pkg("unrelated", "9.0.0")],
-                      {("cargo", "package", "--locked", "--no-verify"):
+                      {("cargo", "package", "--registry", "crates-io", "--locked", "--no-verify"):
                        (101, 'error: failed to select a version for the requirement `upstream = "^0.7.0"`')})
         with contextlib.redirect_stdout(io.StringIO()), contextlib.redirect_stderr(io.StringIO()):
             result = cp.command_plan(OWNER, registry, cargo, no_sleep,
@@ -103,7 +103,7 @@ class CohortTests(unittest.TestCase):
             cp.command_publish(["alpha"], Registry({"alpha": ["1.0.0"]}), cargo,
                                cohort={"alpha": "1.1.0"})
         self.assertEqual(cargo.calls[-1],
-                         ["cargo", "publish", "--locked", "--no-verify", "--package", "alpha"])
+                         ["cargo", "publish", "--registry", "crates-io", "--locked", "--no-verify", "--package", "alpha"])
 
     def test_valid_tag_uses_only_the_exact_version(self):
         cargo = Cargo([pkg("alpha", "1.1.0"), pkg("unrelated", "9.0.0")],
