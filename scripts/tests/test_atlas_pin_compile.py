@@ -159,6 +159,29 @@ class PinCompileTestCase(unittest.TestCase):
         with self.assertRaisesRegex(pin_compile.MeasurementError, "checksum for eunomia-derive"):
             pin_compile._registry_versions(lock)
 
+    def test_workspace_inherited_provider_resolves_through_root_table(self) -> None:
+        manifest = self.root / "workspace-Cargo.toml"
+        manifest.write_text(
+            '[package]\nname = "aequitas"\n\n[dependencies]\neunomia.workspace = true\n\n'
+            '[workspace.dependencies]\neunomia = { version = "0.12.0", default-features = false }\n',
+            encoding="utf-8",
+        )
+        self.assertIsNone(pin_compile._provider_source(manifest))
+        manifest.write_text(
+            '[package]\nname = "aequitas"\n\n[dependencies]\neunomia.workspace = true\n\n'
+            '[workspace.dependencies]\neunomia = { git = "https://example.invalid/eunomia" }\n',
+            encoding="utf-8",
+        )
+        self.assertEqual(
+            pin_compile._provider_source(manifest), "https://example.invalid/eunomia"
+        )
+        manifest.write_text(
+            '[package]\nname = "aequitas"\n\n[dependencies]\neunomia.workspace = true\n',
+            encoding="utf-8",
+        )
+        with self.assertRaisesRegex(pin_compile.MeasurementError, "no supported source"):
+            pin_compile._provider_source(manifest)
+
     @pytest.mark.slow
     def test_historical_rename_pair_fails_and_names_the_api(self) -> None:
         meta = self.meta_with_pins(BROKEN_AEQUITAS, RENAMED_EUNOMIA)
