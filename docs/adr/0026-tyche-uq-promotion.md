@@ -144,6 +144,49 @@ fetched default `402d9695`.
   capability. No excluded capability is represented by a stub or
   compatibility shim.
 
+## Proposed v1 expansion (2026-12-05)
+
+The maintainer has requested Tyche expand from reproducible uncertainty studies to the
+canonical domain-neutral statistics, probability, inference and uncertainty-propagation
+provider for Atlas. See [Tyche roadmap PR #173](https://github.com/ryancinsight/tyche/pull/173).
+This section records the intended coordination boundary; individual capabilities and
+dependency changes remain subject to reviewed implementation and exact-source evidence.
+The accepted Phase 0 statements above are historical, not a claim that this new scope
+is already implemented.
+
+- Tyche owns estimator semantics, sample/population/weighted covariance, distribution
+  functions, inference, resampling algorithms, error/uncertainty budgets, and linear
+  and nonlinear propagation. Consumers retain physical/measurement models, selection
+  of statistical methods and coverage policy, clinical interpretation, and calibration
+  sources. Aequitas retains SI and non-SI dimensions; Eunomia retains scalar primitives.
+- Leto and Coeus retain native array/tensor execution, axis semantics, device residency
+  and differentiation. Athena owns numerical factorization and solves. Tyche Core
+  stays no_std + alloc without runtime/persistence or a direct dependency on those
+  tensor/solver stacks. Integration adapters and caller-supplied Jacobians/factorizations
+  require acyclic graph review. Moirai retains execution and Consus persistence.
+- Inventory every active member at its pinned and fetched default source, including
+  existing consumer migrations, justified numerical/device exceptions and duplicate
+  statistical functions. Initial candidates are Kwavers bootstrap intervals and error
+  propagation, CFDrs general statistics and robustness, RITK image-independent
+  estimators, and Helios uncertainty/tally calculations. Other members require
+  inspection before assignment. Do not migrate domain-specific metrics by name alone.
+- For each migration, qualify the provider first, pin the reviewed artifact, replace
+  the consumer implementation and delete the redundant algorithm in the same vertical
+  slice. Preserve native execution, units, estimator intent, replay and performance;
+  measure allocation and throughput. Require independent red/green value regressions
+  and document assumptions and unsupported cases. No silent compatibility alias for
+  an incorrect result.
+- Add covariance-aware first-order and joint-distribution nonlinear propagation with
+  reference to JCGM 100/101/102 and GUM-6. Keep measurement uncertainty, discretization
+  error, roundoff, bias and model discrepancy separately identified. Correlation and
+  shared calibration inputs must not be silently discarded. Do not claim metrological
+  compliance without the appropriate reference and verification.
+- Preserve Atlas incoming F01/F04/F11 and outgoing F22 handoffs, private adapter
+  boundaries and existing release gates. The Tyche Core roadmap owns local package
+  version numbers (0.5.x compatible repairs, 0.6–0.11 capability sprints, beta/RC/1.0).
+  Record actual consumer acceptance before updating Atlas gitlinks. Do not mark
+  planned capabilities as delivered or publish unqualified artifacts.
+
 ## Relates to
 
 - ADR 0002: heterogeneous topology law — Tyche Phase 0 stays inside
