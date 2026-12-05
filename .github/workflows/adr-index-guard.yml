@@ -43,7 +43,20 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ryancinsight/atlas
+          ref: ${{ job.workflow_sha }}
           path: _atlas
+      - name: Verify the generator checkout
+        env:
+          ATLAS_WORKFLOW_SHA: ${{ job.workflow_sha }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          actual="$(git -C _atlas rev-parse HEAD)"
+          if [[ "$actual" != "$ATLAS_WORKFLOW_SHA" ]]; then
+            printf 'ADR generator checkout %s does not match workflow revision %s\n' \
+              "$actual" "$ATLAS_WORKFLOW_SHA" >&2
+            exit 1
+          fi
       - name: Check the ADR index against the ADR files
         shell: bash
         run: |
