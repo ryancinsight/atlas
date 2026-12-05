@@ -4727,22 +4727,57 @@ class ExportHygieneTestCase(unittest.TestCase):
                 self.assertNotIn(f"{link} absent", kinds)
 
     def test_stack_config_is_mirrored_without_any_patch_form(self) -> None:
-        """Every `[patch]` form leaves; everything else, and the target, stays."""
+        """A member gets the frozen profile and live host settings, never patches."""
         with tempfile.TemporaryDirectory(prefix="atlas-gate-") as temp:
             stack = pathlib.Path(temp)
             fixture = GateFixture(stack / "repos" / "member")
+            _git_init_repo(stack)
+            config = stack / ".cargo" / "config.toml"
             _publish_stack_scripts(stack)
-            target = (stack / "shared-target").as_posix()
+            without_profile = _git(stack, "rev-parse", "refs/remotes/origin/main")
+            _write(config, "[profile.dev\n")
+            _git(stack, "add", ".cargo/config.toml")
+            _publish_stack_scripts(stack)
+            malformed = _git(stack, "rev-parse", "refs/remotes/origin/main")
+            _write(config, "include = ['unsupported-host-profile.toml']\n")
+            _git(stack, "add", ".cargo/config.toml")
+            _publish_stack_scripts(stack)
+            with_include = _git(stack, "rev-parse", "refs/remotes/origin/main")
             _write(
-                stack / ".cargo" / "config.toml",
+                config,
+                "[build]\n"
+                "target-dir = 'wrong-committed-target'\n"
+                "[patch.crates-io]\n"
+                "a = { path = 'committed-patch' }\n"
+                "[profile.dev]\n"
+                "opt-level = 1\n"
+                "debug-assertions = true\n"
+                "[profile.test]\n"
+                "overflow-checks = true\n"
+                "[profile.test.package.foo]\n"
+                "opt-level = 1\n",
+            )
+            _git(stack, "add", ".cargo/config.toml")
+            _publish_stack_scripts(stack)
+            frozen = _git(stack, "rev-parse", "refs/remotes/origin/main")
+            _write(config, "[profile.dev]\nopt-level = 3\n")
+            _git(stack, "add", ".cargo/config.toml")
+            _publish_stack_scripts(stack)
+            self.assertNotEqual(_git(stack, "rev-parse", "refs/remotes/origin/main"), frozen)
+
+            target = stack / "shared-target"
+            _write(
+                config,
                 "patch.dotted-registry.top = { path = \"top-level-dotted\" }\n"
                 "[build]\n"
-                f"target-dir = '{target}'\n"
+                "target-dir = 'shared-target'\n"
                 "[patch.crates-io]\n"
                 "a = { path = \"x\" }\n"
                 "[ patch . \"https://g/x\" ]\n"
                 "b = { path = \"y\" }\n"
                 "[profile.dev]\n"
+                "opt-level = 0\n"
+                "[profile.test.package.stale]\n"
                 "opt-level = 0\n"
                 "[target.x86_64-pc-windows-msvc]\n"
                 "rustflags = [\n"
@@ -4773,7 +4808,8 @@ class ExportHygieneTestCase(unittest.TestCase):
                 encoding="utf-8",
             )
             code, stderr = fixture.run_hook(
-                fixture.push_line_new_branch("feat"), {"CARGO_TARGET_DIR": ""}
+                fixture.push_line_new_branch("feat"),
+                {"CARGO_TARGET_DIR": "", "ATLAS_HOOK_SOURCE_COMMIT": frozen},
             )
 
             self.assertEqual(code, 0, stderr)
@@ -4782,14 +4818,132 @@ class ExportHygieneTestCase(unittest.TestCase):
             self.assertNotIn("top-level-dotted", mirrored_text)
             mirrored = tomllib.loads(mirrored_text)
             self.assertNotIn("patch", mirrored)
-            self.assertEqual(mirrored["profile"]["dev"]["opt-level"], 0)
+            self.assertEqual(
+                mirrored["profile"],
+                {
+                    "dev": {"opt-level": 1, "debug-assertions": True},
+                    "test": {"overflow-checks": True, "package": {"foo": {"opt-level": 1}}},
+                },
+            )
             self.assertEqual(
                 mirrored["target"]["x86_64-pc-windows-msvc"]["rustflags"], ["-Clink-arg=/x"]
             )
             self.assertEqual(
                 pathlib.Path((fixture.root / "observed-target").read_text(encoding="utf-8")).resolve(),
-                pathlib.Path(target).resolve(),
+                target.resolve(),
             )
+
+            explicit_target = stack / "explicit-target"
+            code, stderr = fixture.run_hook(
+                fixture.push_line_new_branch("feat"),
+                {"CARGO_TARGET_DIR": explicit_target.as_posix(),
+                 "ATLAS_HOOK_SOURCE_COMMIT": without_profile},
+            )
+            self.assertEqual(code, 0, stderr)
+            mirrored = tomllib.loads((fixture.root / "mirrored.toml").read_text(encoding="utf-8"))
+            self.assertNotIn("profile", mirrored)
+            self.assertNotIn("patch", mirrored)
+            self.assertEqual(mirrored["build"]["target-dir"], "shared-target")
+            observed = (fixture.root / "observed-target").read_text(encoding="utf-8")
+            self.assertEqual(pathlib.Path(observed).resolve(), explicit_target.resolve())
+
+            config.unlink()
+            code, stderr = fixture.run_hook(
+                fixture.push_line_new_branch("feat"),
+                {"CARGO_TARGET_DIR": "", "ATLAS_HOOK_SOURCE_COMMIT": frozen},
+            )
+            self.assertEqual(code, 0, stderr)
+            self.assertEqual(
+                tomllib.loads((fixture.root / "mirrored.toml").read_text(encoding="utf-8")),
+                {"profile": {"dev": {"opt-level": 1, "debug-assertions": True},
+                             "test": {"overflow-checks": True,
+                                      "package": {"foo": {"opt-level": 1}}}}},
+            )
+
+            fixture.calls.unlink()
+            for rejected, detail in ((malformed, None), (with_include, "include")):
+                with self.subTest(rejected=rejected):
+                    code, stderr = fixture.run_hook(
+                        fixture.push_line_new_branch("feat"),
+                        {"CARGO_TARGET_DIR": "", "ATLAS_HOOK_SOURCE_COMMIT": rejected},
+                    )
+                    self.assertNotEqual(code, 0, stderr)
+                    self.assertIn(rejected, stderr)
+                    if detail:
+                        self.assertIn(detail, stderr)
+                    self.assertFalse(fixture.calls.exists(), "cargo ran with an invalid frozen config")
+
+    @unittest.skipUnless(shutil.which("cargo"), "real Cargo is required")
+    def test_frozen_profile_reaches_real_cargo(self) -> None:
+        """Cargo, not only the mirror, must select the named optimization."""
+        cargo = shutil.which("cargo")
+        assert cargo is not None
+        with tempfile.TemporaryDirectory(prefix="atlas-gate-cargo-profile-") as temp:
+            fixture = _stacked_fixture(temp)
+            stack, member = fixture.stack, fixture.root
+            config = stack / ".cargo" / "config.toml"
+            _write(
+                config,
+                "[profile.test]\n"
+                "opt-level = 0\n"
+                "debug-assertions = true\n"
+                "overflow-checks = true\n"
+                "[profile.test.package.foo]\n"
+                "opt-level = 1\n",
+            )
+            _git(stack, "add", ".cargo/config.toml")
+            _publish_stack_scripts(stack)
+            frozen = _git(stack, "rev-parse", "refs/remotes/origin/main")
+            _write(config, "[profile.test]\nopt-level = 0\n")
+            _git(member, "switch", "-q", "-c", "feat")
+            workspace = member / "Cargo.toml"
+            _write(workspace, workspace.read_text(encoding="utf-8").replace(
+                '"crates/foo"', '"crates/foo", "crates/bar"'
+            ))
+            _write(member / "crates/bar/Cargo.toml",
+                   '[package]\nname = "bar"\nversion = "0.1.0"\nedition = "2021"\n')
+            _write(member / "crates/bar/src/lib.rs", "pub fn bar() {}\n")
+            _write(member / "crates/foo/src/lib.rs",
+                   "#[test]\n#[should_panic(expected = \"attempt to add with overflow\")]\n"
+                   "fn overflow_checked() {\n"
+                   "    assert!(cfg!(debug_assertions));\n"
+                   "    let x = std::hint::black_box(u8::MAX);\n"
+                   "    std::hint::black_box(x + 1);\n"
+                   "}\n")
+            subprocess.run([cargo, "generate-lockfile", "--offline"], cwd=member,
+                           check=True, capture_output=True, timeout=WATCHDOG_SECONDS)
+            _commit_all(member, "real Cargo profile fixtures")
+            fixture.set_workspace_packages(["foo", "bar"])
+            stub = fixture.bin / "cargo"
+            stub.write_text(
+                stub.read_text(encoding="utf-8").replace(
+                    'echo "$@" >> "$FIXTURE_ROOT/calls.log"\n',
+                    'echo "$@" >> "$FIXTURE_ROOT/calls.log"\n'
+                    'if [ "$1" = nextest ] && [ "$2" = run ]; then\n'
+                    '  "$FIXTURE_REAL_CARGO" test --locked --offline --workspace --lib '
+                    '--message-format=json > "$FIXTURE_ROOT/profile-artifacts.jsonl" || exit $?\n'
+                    'fi\n',
+                    1,
+                ),
+                encoding="utf-8",
+            )
+            code, stderr = fixture.run_hook(
+                fixture.push_line_new_branch(),
+                {"ATLAS_HOOK_SOURCE_COMMIT": frozen, "CARGO_TARGET_DIR": str(stack / "target"),
+                 "FIXTURE_REAL_CARGO": pathlib.Path(cargo).as_posix()},
+            )
+            self.assertEqual(code, 0, stderr)
+            profiles = {}
+            for line in (member / "profile-artifacts.jsonl").read_text(encoding="utf-8").splitlines():
+                if not line.startswith("{"):
+                    continue  # Cargo adds test output after the JSON build report.
+                artifact = json.loads(line)
+                if artifact["reason"] == "compiler-artifact":
+                    profile = artifact["profile"]
+                    profiles[artifact["target"]["name"]] = (
+                        profile["opt_level"], profile["debug_assertions"],
+                    )
+            self.assertEqual(profiles, {"foo": ("1", True), "bar": ("0", True)})
 
     def test_a_failed_checker_rename_without_a_winner_keeps_the_checker(self) -> None:
         """A rename can fail with no concurrent winner; the copy is still usable."""
