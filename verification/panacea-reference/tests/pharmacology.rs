@@ -50,14 +50,12 @@ fn evidence<T: RealField + FromStr + UnitScalar>() {
         assert_eq!(observation.provenance().activity_id.get(), 2697089);
         assert_eq!(observation.provenance().potential_duplicate, Some(true));
         assert_eq!(observation.affinity().measure, Measure::Ki);
-        assert!(
-            observation
-                .affinity()
-                .concentration
-                .reference_value()
-                .into_base()
-                == expected
-        );
+        let observed = observation
+            .affinity()
+            .concentration
+            .reference_value()
+            .into_base();
+        assert_eq!(observed, expected, "concentration in mol/m³");
         assert_eq!(observation.source_json().activity, FIXTURE.activity.trim());
     });
 }
