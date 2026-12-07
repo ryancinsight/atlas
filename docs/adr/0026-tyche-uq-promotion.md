@@ -187,6 +187,36 @@ is already implemented.
   Record actual consumer acceptance before updating Atlas gitlinks. Do not mark
   planned capabilities as delivered or publish unqualified artifacts.
 
+## Core 0.6.0 registry receipt (2026-12-07 UTC)
+
+The independently installable public distribution is now
+[`tyche-core 0.6.0`](https://crates.io/crates/tyche-core/0.6.0);
+the facade and private adapters retain their separately qualified distribution.
+The previous Phase 0 distribution statement above is historical.
+
+- Released source: [`976c85affbff0d66e8ade3184ca3d08e4eb31afa`](https://github.com/ryancinsight/tyche/commit/976c85affbff0d66e8ade3184ca3d08e4eb31afa);
+  [Tyche #205](https://github.com/ryancinsight/tyche/pull/205).
+- [Trusted publication](https://github.com/ryancinsight/tyche/actions/runs/47751499471/job/146406303118)
+  and [independent fresh registry consumer](https://github.com/ryancinsight/tyche/actions/runs/47751499471/job/146406492767)
+  both succeeded. Archive SHA-256:
+  `481e5499c71b60c8255eda9de74309fbb247066e4534d7b89067bec25c011d8e`.
+  The consumer verified the lock checksum and archived source revision and ran the numerical/replay reference.
+- [Exact default-branch CI](https://github.com/ryancinsight/tyche/actions/runs/47751499200)
+  passed 130 nextest cases and 22 doctests; [mutation qualification](https://github.com/ryancinsight/tyche/actions/runs/47751498813)
+  caught eight viable mutants in each ordinary and scratch lane, four unviable each.
+- F22 product handoffs now target the registry artifact in
+  [Helios #253](https://github.com/ryancinsight/helios/pull/253),
+  [CFDrs #624](https://github.com/ryancinsight/CFDrs/pull/624) and
+  [Kwavers #1635](https://github.com/ryancinsight/kwavers/pull/1635).
+  These are pending consumer acceptance, not merged product qualifications.
+  Stream version 2 is intentionally incompatible with stream version 1 replay.
+- Release authorization is distinct from complete Atlas acceptance: actual
+  workstation configuration, isolated correlation measurements, and ADR 0007
+  owner acceptance remain outstanding (Tyche #209 and backlog). Do not infer
+  completion of M-uq-closure/M-statistics from the registry receipt.
+  Coordinate the gitlink with Atlas #910 only after consumer acceptance;
+  this record does not advance a gitlink or regenerate the stack overlay.
+
 ## Relates to
 
 - ADR 0002: heterogeneous topology law — Tyche Phase 0 stays inside
