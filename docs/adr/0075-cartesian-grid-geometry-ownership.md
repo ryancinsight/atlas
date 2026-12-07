@@ -1,0 +1,60 @@
+# ADR 0075: Cartesian grid geometry ownership
+
+- Status: Proposed
+- Date: 2026-12-07
+- Related: [ADR 0042](0042-acquisition-coordinate-map-seam.md), [ADR 0055](0055-continuum-domain-decomposition.md)
+- Provider: [Gaia #259](https://github.com/ryancinsight/gaia/pull/259), [Hyperion #143](https://github.com/ryancinsight/hyperion/pull/143)
+
+## Decision
+
+Gaia owns reusable Cartesian grid geometry. Extend the existing
+`gaia-cartesian` leaf crate for implicit regular grids. Keep mesh construction
+and explicit topology in `gaia-mesh`. A shared grid describes physical sampling
+geometry without allocating field data or requiring either mesh connectivity
+or a solver dependency.
+
+Use one implementation per geometric operation. Give distinct conventions
+explicit entry points, such as a half-open containing cell, an upper-face
+inclusive containing cell, and a nearest sample. A grid interface must state
+what index zero denotes, the physical unit and frame, what happens on the
+outer face, and the physical axis order. Adapters handle the transformation to
+the caller's storage order and convert Aequitas lengths at the unit boundary.
+Leto remains the owner of tensor and stride layout.
+
+## Repository inventory
+
+| Consumer | Existing geometry | Migration seam |
+| --- | --- | --- |
+| Hyperion and its Kwavers and Atlas photon callers | [`gaia-cartesian` through `hyperion-photon-mc`](https://github.com/ryancinsight/hyperion/pull/143) | Already share half-open, origin-zero local voxel location, face crossing and adjacency. Hyperion provides typed transport inputs and owns packet physics. |
+| Kwavers acoustics | [`kwavers-grid::Grid` and `CoordinateSystem`](https://github.com/ryancinsight/kwavers/tree/main/crates/kwavers-grid/src) | Consolidate translated cell lookup inside Kwavers first. Qualify a Gaia provider for translated axes before switching the wrapper. Keep spacing and origin conventions for the public API and retain acoustic stencil, PML and wavenumber policy in Kwavers. |
+| RITK | [`CartesianGridGeometry<D>`](https://github.com/ryancinsight/ritk/blob/main/crates/ritk-spatial/src/grid_geometry.rs) | Share the Cartesian index/world transform once Gaia supports the currently accepted invertible direction matrix. Preserve tensor-axis to LPS mapping and prepared inverse reuse. ADR 0042 keeps acquisition maps in RITK. |
+| Helios | [`VoxelGrid<T>`](https://github.com/ryancinsight/helios/blob/main/crates/helios-domain/src/grid.rs) | Reuse the same Cartesian transform with Helios's rigid pose, millimetre boundary, and index-zero voxel-center convention. Keep dose and planning policy in Helios. |
+| Harmonia | [`GridGeometry<T, RANK>`](https://github.com/ryancinsight/harmonia/blob/main/src/field/geometry.rs) | Adopt shared shape and frame primitives where validation and error mapping agree. Harmonia continues to own coupled-field exchange, and its rank, units and direction convention are part of that contract. |
+| CFDrs | [`StructuredGrid2D`](https://github.com/ryancinsight/CFDrs/blob/main/crates/cfd-2d/src/grid/structured.rs), [finite-difference `Grid2D`](https://github.com/ryancinsight/CFDrs/blob/main/crates/cfd-2d/src/schemes/grid.rs) | Audit interval count and sample placement against the implemented schemes before adopting shared axes. CFD owns ghost layers, staggered velocity placement, boundary conditions and refinement policy. |
+
+Exact integer PCB routing lattices, solver wavenumber tables, and GPU dispatch
+grids have separate contracts. A shared name alone supplies no geometric
+equivalence.
+
+## Rollout and acceptance
+
+1. Remove duplicate coordinate calculations behind the existing public
+   entry points. Preserve each public face policy and identify numerical
+   disagreement at rounded boundaries in focused tests.
+2. Extend Gaia with the translated-axis operations required by Kwavers,
+   using the existing local traversal as the compatibility baseline. Verify
+   nonzero origins, anisotropy, singleton axes, invalid inputs, and the
+   floating-point neighbors of each face. Publish the provider revision
+   before migrating registry consumers. Delete the superseded Kwavers
+   implementation when its tests pass against the provider.
+3. Qualify the oriented Cartesian map against RITK and Helios independently.
+   Use unequal dimensions and spacings, rotated and reflected frames where
+   admitted, and independent index/world and layout fixtures. Confirm
+   rejected singular frames, axis permutations, and units at each boundary.
+   Reuse shape and frame primitives in Harmonia and CFDrs where their
+   contracts match.
+4. For each migration, verify the same public entry points, dependency source,
+   and representative numerical outputs before updating Atlas gitlinks.
+   Record allocation and throughput comparisons for hot lookup and traversal
+   paths. Close a migration once the duplicate production arithmetic is
+   removed and the consumer tests pass.
