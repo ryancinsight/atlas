@@ -3,7 +3,7 @@
 - Status: Proposed
 - Date: 2026-12-07
 - Related: [ADR 0042](0042-acquisition-coordinate-map-seam.md), [ADR 0055](0055-continuum-domain-decomposition.md)
-- Provider: [Gaia #259](https://github.com/ryancinsight/gaia/pull/259), [Hyperion #143](https://github.com/ryancinsight/hyperion/pull/143)
+- Provider: [Gaia #259](https://github.com/ryancinsight/gaia/pull/259), [Gaia #348](https://github.com/ryancinsight/gaia/pull/348), [Hyperion #143](https://github.com/ryancinsight/hyperion/pull/143)
 
 ## Decision
 

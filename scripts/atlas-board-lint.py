@@ -663,7 +663,9 @@ LADDER_ID = re.compile(r"^#{2,3}\s+(M-[A-Za-z0-9._-]+)")
 EXIT_LINE = re.compile(r"(?i)^\s*[-*]\s*[*_`]*exits?(?: check)?[*_`]*\s*:(.*)$")
 TRIPLE = re.compile(r"(\d+)\.(\d+)\.(\d+)(-[0-9A-Za-z.-]+)?(?:\+.*)?$")
 FILTER_TOKEN = re.compile(r"\s*(?:(?P<exact>test\(=[^()]+\))|(?P<other>\w+\([^()]*\))|(?P<op>[&|+\-!()]|(?:and|or|not)\b))")
-PLANNED_VERSION = re.compile(r"(?<![\w.])v?(\d+)\.(\d+)\.(\d+)(?!\w)")
+# A SemVer pre-release names its own version: 1.0.0-alpha.1 and 1.0.0 are two
+# release targets, so stage milestones on one core triple are not repeats.
+PLANNED_VERSION = re.compile(r"(?<![\w.])v?(\d+)\.(\d+)\.(\d+)(-[0-9A-Za-z.-]*[0-9A-Za-z])?(?![\w-])")
 FIELD_SEPARATOR = re.compile(r"\s+[—-]\s+")
 VALUE_OPTIONS = frozenset(
     "-p --package --features -F --profile --test --target --exclude -j --jobs "
@@ -853,7 +855,8 @@ def ladder_counts(repo: pathlib.Path) -> dict[str, int]:
         planned = PLANNED_VERSION.search(block["field"])
         if planned is None:
             continue
-        version = tuple(map(int, planned.groups()))
+        version = tuple(map(int, planned.groups()[:3]))
+        stage = planned[4] or ""
         named = next((n for n in re.findall(r"[A-Za-z][\w-]*", block["field"]) if n in packages), None)
         if named is not None:
             key, current = named, packages[named] or workspace
@@ -864,9 +867,9 @@ def ladder_counts(repo: pathlib.Path) -> dict[str, int]:
         else:
             key, current = None, None
             counts["ladder_versions_unbound"] += 1
-        counts["ladder_versions_repeated"] += (key, version) in seen
+        counts["ladder_versions_repeated"] += (key, version, stage) in seen
         counts["ladder_versions_reached"] += current is not None and current >= (*version, 1)
-        seen.add((key, version))
+        seen.add((key, version, stage))
     return counts
 
 
