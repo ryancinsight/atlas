@@ -283,6 +283,37 @@ class LaneToolTestCase(unittest.TestCase):
         self.assertFalse(moved.exists())
         self.assertEqual(self.trees(), 1)
 
+    def test_close_accepts_a_lane_tip_durable_at_a_rescue_ref(self) -> None:
+        self.assertEqual(self.lane("create", "demo", "fix/rescued").returncode, 0)
+        lane = self.stack / "worktrees" / "demo-fix-rescued"
+        (lane / "b.txt").write_text("work\n", encoding="utf-8")
+        git(lane, "add", "b.txt")
+        git(lane, "commit", "-q", "-m", "work")
+
+        refused = self.lane("close", "demo-fix-rescued")
+        self.assertEqual(refused.returncode, 1)
+        self.assertIn("neither on origin/main nor pushed", refused.stderr)
+
+        git(lane, "push", "-q", "origin", "HEAD:refs/heads/rescue/demo-fix-rescued")
+        closed = self.lane("close", "demo-fix-rescued")
+        self.assertEqual(closed.returncode, 0, closed.stderr)
+        self.assertFalse(lane.exists())
+        self.assertEqual(self.trees(), 1)
+
+    def test_close_accepts_a_lane_tip_durable_at_a_pull_ref(self) -> None:
+        self.assertEqual(self.lane("create", "demo", "fix/pulled").returncode, 0)
+        lane = self.stack / "worktrees" / "demo-fix-pulled"
+        (lane / "b.txt").write_text("work\n", encoding="utf-8")
+        git(lane, "add", "b.txt")
+        git(lane, "commit", "-q", "-m", "work")
+        git(lane, "push", "-q", "origin", "HEAD:refs/pull/7/head")
+        git(lane, "fetch", "-q", "origin", "+refs/pull/7/head:refs/pull/7/head")
+
+        closed = self.lane("close", "demo-fix-pulled")
+        self.assertEqual(closed.returncode, 0, closed.stderr)
+        self.assertFalse(lane.exists())
+        self.assertEqual(self.trees(), 1)
+
     def test_export_writes_the_tree_without_a_worktree(self) -> None:
         target = Path(self.temp.name) / "baseline"
         exported = self.lane("export", "demo", "origin/main", str(target))
