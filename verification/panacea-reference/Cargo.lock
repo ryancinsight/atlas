@@ -18,6 +18,7 @@ version = "0.1.0"
 dependencies = [
  "aequitas",
  "eunomia",
+ "horae-time",
  "panacea-core",
  "tracing",
  "tracing-subscriber",
@@ -72,6 +73,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "horae-time"
+version = "0.4.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "fbe6cf53dba3b6524581c792ef625e83960986af6a532cee2242da2764e8e32f"
+dependencies = [
+ "aequitas",
+ "eunomia",
+]
+
+[[package]]
 name = "itoa"
 version = "1.0.19"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -103,10 +114,11 @@ checksum = "9f7c3e4beb33f85d45ae3e3a1792185706c8e16d043238c593331cc7cd313b50"
 
 [[package]]
 name = "panacea-core"
-version = "0.5.0"
+version = "0.5.2"
 dependencies = [
  "aequitas",
  "eunomia",
+ "horae-time",
  "libm",
  "serde",
  "serde_json",
