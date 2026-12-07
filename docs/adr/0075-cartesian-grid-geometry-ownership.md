@@ -3,7 +3,7 @@
 - Status: Proposed
 - Date: 2026-12-07
 - Related: [ADR 0042](0042-acquisition-coordinate-map-seam.md), [ADR 0055](0055-continuum-domain-decomposition.md)
-- Provider: [Gaia #259](https://github.com/ryancinsight/gaia/pull/259), [Gaia #348](https://github.com/ryancinsight/gaia/pull/348), [Hyperion #143](https://github.com/ryancinsight/hyperion/pull/143)
+- Provider: [Gaia #259](https://github.com/ryancinsight/gaia/pull/259), [Gaia #348](https://github.com/ryancinsight/gaia/pull/348), [Gaia #349](https://github.com/ryancinsight/gaia/pull/349), [Gaia #350](https://github.com/ryancinsight/gaia/pull/350), [Hyperion #143](https://github.com/ryancinsight/hyperion/pull/143)
 
 ## Decision
 
@@ -26,9 +26,9 @@ Leto remains the owner of tensor and stride layout.
 | Consumer | Existing geometry | Migration seam |
 | --- | --- | --- |
 | Hyperion and its Kwavers and Atlas photon callers | [`gaia-cartesian` through `hyperion-photon-mc`](https://github.com/ryancinsight/hyperion/pull/143) | Already share half-open, origin-zero local voxel location, face crossing and adjacency. Hyperion provides typed transport inputs and owns packet physics. |
-| Kwavers acoustics | [`kwavers-grid::Grid` and `CoordinateSystem`](https://github.com/ryancinsight/kwavers/tree/main/crates/kwavers-grid/src) | Consolidate translated cell lookup inside Kwavers first. Qualify a Gaia provider for translated axes before switching the wrapper. Keep spacing and origin conventions for the public API and retain acoustic stencil, PML and wavenumber policy in Kwavers. |
-| RITK | [`CartesianGridGeometry<D>`](https://github.com/ryancinsight/ritk/blob/main/crates/ritk-spatial/src/grid_geometry.rs) | Share the Cartesian index/world transform once Gaia supports the currently accepted invertible direction matrix. Preserve tensor-axis to LPS mapping and prepared inverse reuse. ADR 0042 keeps acquisition maps in RITK. |
-| Helios | [`VoxelGrid<T>`](https://github.com/ryancinsight/helios/blob/main/crates/helios-domain/src/grid.rs) | Reuse the same Cartesian transform with Helios's rigid pose, millimetre boundary, and index-zero voxel-center convention. Keep dose and planning policy in Helios. |
+| Kwavers acoustics | [`kwavers-grid::Grid` and `CoordinateSystem`](https://github.com/ryancinsight/kwavers/tree/main/crates/kwavers-grid/src) | [Kwavers #1653](https://github.com/ryancinsight/kwavers/pull/1653) uses Gaia for translated geometry and retains its acoustic stencil, PML, and wavenumber policy. |
+| RITK | [`CartesianGridGeometry<D>`](https://github.com/ryancinsight/ritk/blob/main/crates/ritk-spatial/src/grid_geometry.rs) | [RITK #1264](https://github.com/ryancinsight/ritk/pull/1264) uses Gaia for Cartesian point transforms and finite direction inversion. RITK retains tensor-axis to LPS mapping, prepared inverse reuse, and the acquisition maps under ADR 0042. |
+| Helios | [`VoxelGrid<T>`](https://github.com/ryancinsight/helios/blob/main/crates/helios-domain/src/grid.rs) | [Helios #256](https://github.com/ryancinsight/helios/pull/256) uses Gaia's Aequitas-typed sample shape and spacing. Helios applies its Leto quaternion pose in millimetres and retains the exact reciprocal scaling used at voxel faces. |
 | Harmonia | [`GridGeometry<T, RANK>`](https://github.com/ryancinsight/harmonia/blob/main/src/field/geometry.rs) | Adopt shared shape and frame primitives where validation and error mapping agree. Harmonia continues to own coupled-field exchange, and its rank, units and direction convention are part of that contract. |
 | CFDrs | [`StructuredGrid2D`](https://github.com/ryancinsight/CFDrs/blob/main/crates/cfd-2d/src/grid/structured.rs), [finite-difference `Grid2D`](https://github.com/ryancinsight/CFDrs/blob/main/crates/cfd-2d/src/schemes/grid.rs) | Audit interval count and sample placement against the implemented schemes before adopting shared axes. CFD owns ghost layers, staggered velocity placement, boundary conditions and refinement policy. |
 
