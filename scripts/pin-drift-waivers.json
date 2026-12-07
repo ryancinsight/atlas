@@ -11,14 +11,5 @@
     },
     "review": "Re-verify every entry against the member's current default before a sweep advances pins; an entry whose regression the member has since fixed is deleted, not renewed. Measure it the way these were measured: `git -C repos/<member> archive FETCH_HEAD` into a scratch directory, then `python scripts/atlas-conformance.py check --repo <member> --member-path <dir>`, which judges the default tip against the committed baseline without touching the member checkout."
   },
-  "waivers": [
-    {
-      "member": "electra",
-      "reason": "ATLAS-ELECTRA-DOCS-20261201: Electra PR #111 and #110 change only four Markdown paths in two commits after Atlas #872's published provider and consumer-lock pin; advancing the gitlink would replace the exact published artifact identity before the documentation review is landed.",
-      "reopen": "Electra PR #111 lands and the next verified provider plus both exact consumer locks are aligned; advance repos/electra and delete this bounded waiver.",
-      "gitlink": "b17666d830a6e36337ff692e75d5f791e130ac29",
-      "tip_tree": "8d2288a95c22e01845378fb779aaa491d29f7b17",
-      "max_commits": 2
-    }
-  ]
+  "waivers": []
 }
