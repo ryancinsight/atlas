@@ -55,6 +55,7 @@ fn evidence<T: RealField + FromStr + UnitScalar>() {
             .concentration
             .reference_value()
             .into_base();
+        // Replay must preserve the native-precision rounding of the fixture conversion.
         assert_eq!(observed, expected, "concentration in mol/m³");
         assert_eq!(observation.source_json().activity, FIXTURE.activity.trim());
     });
