@@ -366,8 +366,8 @@ structural mechanics to Prometheus has misread the axis, not found a gap.
 Panacea's first Atlas consumer is the
 [pharmacology reference analysis](verification/panacea-reference/README.md).
 The [promotion charter](docs/adr/0074-panacea-pharmacology-promotion.md)
-records the evidence and dependency boundary. Multi-compartment models
-remain in Panacea's own roadmap.
+records the evidence, analytical tracer, and compartment transport boundary.
+Panacea's roadmap covers additional pharmacokinetic models.
 
 The roadmap optimizes ownership, not package count. A new repository is an
 outcome of consolidation only when it replaces code in existing packages and
