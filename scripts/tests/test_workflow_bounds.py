@@ -32,11 +32,19 @@ recorded until a run sources them, at which point the workflow leaves the mappin
 from __future__ import annotations
 
 import re
+import shlex
 import unittest
 from dataclasses import dataclass
+from math import ceil
 from pathlib import Path
 
 import yaml
+
+from test_atlas_pin_compile import pin_compile
+from test_atlas_pin_drift import guard as pin_drift
+
+from atlas_stack import MEMBER_PIN_GIT_TIMEOUT_SECONDS, registered_member_names
+from process_tree import PROCESS_TREE_CLEANUP_SECONDS
 
 ROOT = Path(__file__).resolve().parents[2]
 WORKFLOWS = sorted((ROOT / ".github" / "workflows").glob("*.yml"))
@@ -237,6 +245,49 @@ class BoundDerivationTests(unittest.TestCase):
                 with self.subTest(job):
                     self.assertLessEqual(steps, job_bound,
                                          f"{job}: step bounds sum to {steps}, job bound {job_bound}")
+
+    def test_pin_verification_steps_leave_room_after_process_deadlines(self) -> None:
+        workflow = ROOT / ".github/workflows/atlas-conformance.yml"
+        job = yaml.safe_load(workflow.read_text(encoding="utf-8"))["jobs"]["pin-drift"]
+        drift, compile_pair = [
+            step for step in job["steps"]
+            if step["name"] in {
+                "Pins within one sweep of their members' defaults",
+                "Compile recorded Aequitas with its Eunomia dependency",
+            }
+        ]
+        command = next(
+            line for line in drift["run"].splitlines()
+            if line.startswith("python3 scripts/atlas-pin-drift.py ")
+        )
+        argv = shlex.split(command.partition(">")[0])[2:]
+        args = pin_drift.parse_args(argv)
+        waves = ceil(len(registered_member_names(ROOT)) / args.jobs)
+        # Resolve the revision and read registrations and pins. Each wave can
+        # run ls-remote, an initial probe, fetch, reprobe, and rev-list.
+        drift_budget = (3 + 5 * waves) * (args.timeout + PROCESS_TREE_CLEANUP_SECONDS)
+        # Check one revision, two pin reads, up to two archives, metadata and check.
+        compile_budget = (
+            3 * pin_compile.GIT_TIMEOUT_SECONDS
+            + 2 * MEMBER_PIN_GIT_TIMEOUT_SECONDS
+            + pin_compile.METADATA_TIMEOUT_SECONDS
+            + pin_compile.COMPILE_TIMEOUT_SECONDS
+            + 7 * PROCESS_TREE_CLEANUP_SECONDS
+        )
+        for step, expected, source in (
+            (drift, drift_budget, "scripts/atlas-pin-drift.py"),
+            (compile_pair, compile_budget, "scripts/atlas-pin-compile.py"),
+        ):
+            with self.subTest(step["name"]):
+                self.assertGreater(60 * step["timeout-minutes"], expected)
+                line = next(
+                    bound for bound in bounds(workflow)
+                    if (derivation := DERIVATION.search(bound.comment))
+                    and derivation["source"] == source
+                )
+                self.assertEqual(
+                    seconds_of(DERIVATION.search(line.comment)["seconds"]), expected
+                )
 
 
 class RuleTests(unittest.TestCase):

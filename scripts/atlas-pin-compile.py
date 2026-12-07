@@ -18,6 +18,7 @@ from atlas_git_process import (
     GitProcessResult,
     archive,
     clean_process_env,
+    execute as execute_git,
     execute_process,
     extract_archive,
 )
@@ -59,6 +60,17 @@ def _pair_label(pins: dict[str, str]) -> str:
     consumer = pins.get(CONSUMER, "<missing>")
     provider = pins.get(PROVIDER, "<missing>")
     return f"{CONSUMER}@{consumer} -> {PROVIDER}@{provider}"
+
+
+def _recorded_pins(repo: Path) -> dict[str, str]:
+    revision = execute_git(
+        repo, ("rev-parse", "--verify", "HEAD^{commit}"), timeout=GIT_TIMEOUT_SECONDS,
+    )
+    if revision.returncode:
+        detail = _text(revision.stderr).strip()
+        raise MeasurementError(detail or f"cannot resolve Atlas HEAD in {repo}")
+    # Both tree reads use the same revision even if HEAD moves during the scan.
+    return member_pins(repo, revision=_text(revision.stdout).strip())
 
 
 def _materialize(repo: Path, member: str, revision: str, destination: Path) -> Path:
@@ -206,9 +218,10 @@ def _compile_registry(
     )
 
 
-def compile_recorded_pair(repo: Path, scratch: Path, target: Path) -> tuple[int, str]:
+def _compile_recorded_pair(
+    repo: Path, scratch: Path, target: Path, pins: dict[str, str]
+) -> tuple[int, str]:
     """Return the gate status and value-bearing report for the recorded pair."""
-    pins = member_pins(repo)
     missing = [member for member in (CONSUMER, PROVIDER) if member not in pins]
     if missing:
         raise MeasurementError(f"recorded gitlinks are missing: {', '.join(missing)}")
@@ -293,15 +306,15 @@ def main(argv: list[str] | None = None) -> int:
     repo = args.repo.resolve()
     label = _pair_label({})
     try:
-        pins = member_pins(repo)
-    except RuntimeError as exc:
+        pins = _recorded_pins(repo)
+    except (RuntimeError, OSError) as exc:
         print(f"PIN COMPILE UNAVAILABLE: {label}: {exc}")
         return 2
     label = _pair_label(pins)
     try:
         with tempfile.TemporaryDirectory(prefix="atlas-pin-compile-") as directory:
             scratch = Path(directory)
-            status, report = compile_recorded_pair(repo, scratch, scratch / "target")
+            status, report = _compile_recorded_pair(repo, scratch, scratch / "target", pins)
     except (GitProcessError, MeasurementError, OSError) as exc:
         print(f"PIN COMPILE UNAVAILABLE: {label}: {exc}")
         return 2

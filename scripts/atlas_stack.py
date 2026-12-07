@@ -127,6 +127,9 @@ def run_tool(
     )
 
 
+MEMBER_PIN_GIT_TIMEOUT_SECONDS = 30
+
+
 def registered_member_names(
     repo: Path | None = None,
     revision: str | None = None,
@@ -144,7 +147,7 @@ def registered_member_names(
             repository,
             ("--no-replace-objects", "show", f"{revision}:.gitmodules"),
             env=environment,
-            timeout=30,
+            timeout=MEMBER_PIN_GIT_TIMEOUT_SECONDS,
         )
         if result.returncode:
             detail = result.stderr.decode("utf-8", errors="replace").strip()
@@ -219,7 +222,7 @@ def member_pins(
         repository,
         ("--no-replace-objects", "ls-tree", "-z", revision, "--", "repos/"),
         env=environment,
-        timeout=30,
+        timeout=MEMBER_PIN_GIT_TIMEOUT_SECONDS,
     )
     if result.returncode:
         detail = result.stderr.decode("utf-8", errors="replace").strip()

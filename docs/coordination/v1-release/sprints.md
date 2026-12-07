@@ -21,6 +21,7 @@ The baseline inventory implementation in [Atlas #885](https://github.com/ryancin
 - [ ] **v0.1.7** Compare current package and feature baselines with the runtime and board records. The [initial lock and feature replay](README.md#v017-lock-and-feature-reconciliation) covers F05, F15 and F20.
 - [x] **v0.1.8** Open [evidence slots](README.md#v018-evidence-slots) for hardware, independent oracles, registry visibility and reviewer capacity.
 - [x] **v0.1.9** Review the [scope, remaining gates and next increments](README.md#v019-scope-review) across Atlas and the 29 registered members.
+- [ ] [patch] **v0.1.10** Verify the [pin deadline repair](../../../gap_audit.md#pin-verification-deadlines) on the hosted schedule and record the reviewer and log artifacts. The local replay compiles the recorded Aequitas consumer against its locked Eunomia crates.
 
 The [WP-002 binding audit](../../parity/execution.md#wp-002-binding-conservation) records v0.1.6 validation of the current denominator and the remaining definition and ownership gaps.
 

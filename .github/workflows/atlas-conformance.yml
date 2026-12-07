@@ -327,10 +327,10 @@ jobs:
     runs-on: ubuntu-latest
     # Not in the pull-request round trip: the measurement below is gated to
     # gitlink changes, so on an ordinary pull request this job costs a checkout
-    # and exits. The budget covers the scheduled run, which reads 28 remotes
-    # and initialises 28 members.
-    # bound: 98 s (run 44984553425) -> 15 min = 9.183x
-    timeout-minutes: 15
+    # and exits. The scheduled run reserves 23 min for the bounded steps
+    # and 7 min for checkout, submodule initialization and artifact upload.
+    # bound: 98 s (run 44984553425) -> 30 min = 18.367x
+    timeout-minutes: 30
     steps:
       - name: Checkout
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
@@ -402,13 +402,12 @@ jobs:
 
       - name: Pins within one sweep of their members' defaults
         if: steps.scope.outputs.run == 'true'
-        # Two 20 s listing calls (`member_urls`, `recorded_gitlinks`), then the 28
-        # gitlinks at origin/main bc593fbd6 in ceil(28 / 8) = 4 waves of three 20 s git
-        # calls each (ls-remote, fetch, rev-list), with `--timeout 20 --jobs 8`. The sum
-        # leaves out up to 10 s of process-tree cleanup after a timed-out call, which
-        # ATLAS-PIN-COMPILE-STEP-BOUND tracks.
-        # bound: 20 * 2 + 60 * 4 s (scripts/atlas-pin-drift.py) -> 5 min = 1.071x
-        timeout-minutes: 5
+        # Three initial Git calls resolve the Atlas commit, registrations and gitlinks.
+        # The 29 registrations run in ceil(29 / 8) = 4 waves of up to five calls
+        # each: ls-remote, probe, fetch, reprobe and rev-list. Every call gets
+        # 20 s plus up to 10 s for process-tree cleanup.
+        # bound: 30 * 3 + 30 * 5 * 4 s (scripts/atlas-pin-drift.py) -> 12 min = 1.043x
+        timeout-minutes: 12
         shell: bash
         # Redirect-then-cat, not a pipe: the default shell has no pipefail, so
         # piping to tee would report tee's status and this gate could not fail.
@@ -432,12 +431,11 @@ jobs:
 
       - name: Compile recorded Aequitas with its Eunomia dependency
         if: always() && steps.scope.outputs.run == 'true' && github.event_name == 'schedule'
-        # The script's own deadlines sum to 420 s, above this 360 s bound: two
-        # `member_pins` calls (one in `main`, one in `compile_recorded_pair`) of two 30 s
-        # git calls each, two 30 s archives, 60 s of `cargo metadata` and 180 s of
-        # `cargo check`. ATLAS-PIN-COMPILE-STEP-BOUND tracks the mismatch.
-        # bound: 4 s (run 44984553425) -> 6 min = 90.000x
-        timeout-minutes: 6
+        # Resolve HEAD, read the two pin inputs and archive up to two members
+        # with five 30 s Git calls. Cargo metadata and check have 60 s and 180 s.
+        # Each of these seven calls may use 10 s of process-tree cleanup.
+        # bound: 30 * 5 + 60 + 180 + 10 * 7 s (scripts/atlas-pin-compile.py) -> 8 min = 1.043x
+        timeout-minutes: 8
         shell: bash
         run: |
           set +e
