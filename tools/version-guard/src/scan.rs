@@ -11,8 +11,10 @@
 //! message is checked for declared intent per
 //! [`crate::classify::classify_intent`].
 
+use std::collections::HashMap;
+
 use crate::classify::{Direction, IntentDeclaration, classify_intent, classify_pair};
-use crate::parse::{DiffSide, LineKind, VersionLine, parse_diff_line};
+use crate::parse::{DiffSide, LineKind, parse_diff_version};
 
 /// One direction-classified finding produced by [`scan_diff`].
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -60,160 +62,96 @@ pub struct Finding {
 #[must_use]
 pub fn scan_diff(diff_text: &str, commit_msg: &str) -> Vec<Finding> {
     let intent = classify_intent(commit_msg);
-    let mut findings: Vec<Finding> = Vec::new();
-
-    // Per-file ordered lists, indexed by parse order. When a file
-    // appears again later in the diff (multiple hunks), we keep
-    // accumulating into the same lists so the i-th removed and i-th added
-    // pair across the whole file, not per hunk.
-    let mut files: Vec<(String, Vec<VersionLine>, Vec<VersionLine>)> = Vec::new();
-    let mut current_path: Option<String> = None;
-    // Post-image line counter, advanced on `+` and context lines.
+    let mut file_indices = HashMap::new();
+    let mut files = Vec::new();
+    let mut current_file = None;
     let mut post_line: u32 = 0;
+    let mut addition_count = 0;
 
     for line in diff_text.lines() {
         if let Some(rest) = line.strip_prefix("diff --git ") {
-            // Begin a new file. find_or_create the file slot.
             let path = parse_diff_path(rest);
-            current_path = Some(path.clone());
-            files_entry(&mut files, &path);
+            // Keep first-header order and reuse the same slot if a path recurs.
+            current_file = Some(*file_indices.entry(path).or_insert_with(|| {
+                let index = files.len();
+                files.push(FileVersions {
+                    path,
+                    edits: Vec::new(),
+                });
+                index
+            }));
             post_line = 0;
             continue;
         }
-        // Hunk header: `@@ -a,b +c,d @@` (or `@@ -a +c @@` for one-line
-        // hunks). Reset `post_line` to `c`.
         if line.starts_with("@@") {
             post_line = parse_hunk_post_start(line).unwrap_or(post_line);
             continue;
         }
-        // Look up the path before parsing the +/- line. If no `diff --git`
-        // header has been seen yet, the diff is malformed and we skip.
-        let Some(path) = current_path.as_deref() else {
+        let Some(index) = current_file else {
             continue;
         };
-        if let Some(v) = parse_diff_line(line, path, post_line) {
-            // Read the side before handing ownership to `push_to_file`; only
-            // added lines advance the post-image counter.
-            let advances_post_line = v.side == DiffSide::Added;
-            push_to_file(&mut files, path, v);
-            if advances_post_line {
+        let file = &mut files[index];
+        match parse_diff_version(line) {
+            Some((DiffSide::Removed, version)) => file.edits.push(VersionEdit::Removed(version)),
+            Some((DiffSide::Added, version)) => {
+                file.edits.push(VersionEdit::Added(post_line, version));
+                addition_count += 1;
                 post_line = post_line.saturating_add(1);
             }
-        } else if !line.starts_with('-') {
-            // Context line — increments the post counter. Lines that are
-            // neither `+`/`-` (hunk header already handled) or `\ No newline
-            // at end of file` are harmless no-ops here.
-            if !line.starts_with('\\') {
-                post_line = post_line.saturating_add(1);
-            }
+            None if !line.starts_with(['-', '\\']) => post_line = post_line.saturating_add(1),
+            None => (),
         }
     }
-    // Pair per-file, by ordered position within the file.
-    for (_path, removed, added) in files {
-        pair_file(&removed, &added, intent, &mut findings);
+    drop(file_indices);
+
+    let mut findings = Vec::with_capacity(addition_count);
+    for file in files {
+        // A removal without a corresponding addition produces no finding.
+        // An addition without a removal is an insertion from the zero version.
+        let mut removed = file.edits.iter().filter_map(|edit| match *edit {
+            VersionEdit::Removed(version) => Some(version),
+            VersionEdit::Added(..) => None,
+        });
+        for edit in &file.edits {
+            if let VersionEdit::Added(line_no, new) = *edit {
+                let old = removed.next().unwrap_or("0.0.0");
+                findings.push(make_finding(file.path, line_no, old, new, intent));
+            }
+        }
     }
     findings
 }
 
-/// Look up (or create) the per-file slot in `files`.
-fn files_entry<'a>(
-    files: &'a mut Vec<(String, Vec<VersionLine>, Vec<VersionLine>)>,
+struct FileVersions<'a> {
+    path: &'a str,
+    edits: Vec<VersionEdit<'a>>,
+}
+
+enum VersionEdit<'a> {
+    Removed(&'a str),
+    Added(u32, &'a str),
+}
+
+fn make_finding(
     path: &str,
-) -> &'a mut (String, Vec<VersionLine>, Vec<VersionLine>) {
-    // Resolve the position with an immutable scan first. Returning a `&mut`
-    // borrow out of a conditional keeps that borrow alive across the later
-    // `push` under NLL, so the index is taken before any mutation begins.
-    let index = files
-        .iter()
-        .position(|(p, _, _)| p == path)
-        .unwrap_or_else(|| {
-            files.push((path.to_string(), Vec::new(), Vec::new()));
-            files.len() - 1
-        });
-    &mut files[index]
-}
-
-/// Append a parsed `VersionLine` to the per-file slot matching its path.
-fn push_to_file(
-    files: &mut Vec<(String, Vec<VersionLine>, Vec<VersionLine>)>,
-    path: &str,
-    v: VersionLine,
-) {
-    let slot = files_entry(files, path);
-    match v.side {
-        DiffSide::Added => slot.2.push(v),
-        DiffSide::Removed => slot.1.push(v),
-    }
-}
-
-/// Pair a file's removed and added version lines by ordered position.
-///
-/// The standard unified-diff block shape (`-`s first, then `+`s) pairs
-/// the `i`-th removed with the `i`-th added. A removal with no matching
-/// addition is a pure deletion (the field disappeared) and is not a
-/// movement finding; an addition with no matching removal is an insertion
-/// paired against the sentinel `0.0.0` old value, which classifies
-/// against any real `new` as Forward unless `new` is itself `0.0.0`.
-fn pair_file(
-    removed: &[VersionLine],
-    added: &[VersionLine],
+    line_no: u32,
+    old: &str,
+    new: &str,
     intent: IntentDeclaration,
-    findings: &mut Vec<Finding>,
-) {
-    let n = removed.len().max(added.len());
-    for i in 0..n {
-        let r = removed.get(i);
-        let a = added.get(i);
-        match (r, a) {
-            (None, None) => (),
-            (Some(r), None) => {
-                // Lone removal — pure deletion; not a version movement. We
-                // record nothing so the guard does not flag a removed
-                // field (e.g. a `[bench]` stanza being deleted alongside
-                // its siblings). The motivating incident adds a paired
-                // `+` line for each removal, so this case is rare.
-                let _ = r;
-            }
-            (Some(r), Some(a)) => push_pair(r, a, intent, findings),
-            (None, Some(a)) => {
-                // Lone addition — treat as `0.0.0 -> new` insertion.
-                let synthetic = VersionLine {
-                    path: a.path.clone(),
-                    line_no: a.line_no,
-                    version: String::from("0.0.0"),
-                    side: DiffSide::Removed,
-                    kind: a.kind,
-                };
-                push_pair(&synthetic, a, intent, findings);
-            }
-        }
-    }
-}
-
-/// Push a single Finding from a removed/added pair.
-fn push_pair(
-    r: &VersionLine,
-    a: &VersionLine,
-    intent: IntentDeclaration,
-    findings: &mut Vec<Finding>,
-) {
-    let direction = classify_pair(&r.version, &a.version);
+) -> Finding {
+    let direction = classify_pair(old, new);
     let message = format!(
-        "{}:{} version {:?} -> {:?} ({})",
-        a.path,
-        a.line_no,
-        r.version,
-        a.version,
+        "{path}:{line_no} version {old:?} -> {new:?} ({})",
         direction_label(direction, intent),
     );
-    findings.push(Finding {
-        path: a.path.clone(),
-        line_no: a.line_no,
-        kind: a.kind,
+    Finding {
+        path: path.to_owned(),
+        line_no,
+        kind: LineKind::Version,
         direction,
         intent,
         message,
-    });
+    }
 }
 
 /// Render the short label used in the human-format finding message.
@@ -231,18 +169,18 @@ fn direction_label(direction: Direction, intent: IntentDeclaration) -> &'static 
 /// The header line is the remainder after `diff --git `. Returns `b/<x>`
 /// with the leading `b/` stripped; on a rename, the `b/` side is the
 /// post-image path.
-fn parse_diff_path(rest: &str) -> String {
+fn parse_diff_path(rest: &str) -> &str {
     // `a/<path> b/<path>` optionally with surrounding quotes on Windows
     // symlinks. Take everything after the last ` b/` (or ` b"` for quoted).
     let rest = rest.trim();
     if let Some(idx) = rest.rfind(" b/") {
-        rest[idx + 3..].to_string()
+        &rest[idx + 3..]
     } else if let Some(idx) = rest.rfind(" b\"") {
-        rest[idx + 3..].trim_end_matches('"').to_string()
+        rest[idx + 3..].trim_end_matches('"')
     } else {
         // Fall back to the entire remainder, which is unlikely to be useful
         // but at least keeps the audit running instead of panicking.
-        rest.to_string()
+        rest
     }
 }
 
@@ -396,6 +334,48 @@ diff --git a/crates/hermes-simd-types/Cargo.toml b/crates/hermes-simd-types/Carg
         assert_eq!(findings[0].direction, Direction::Forward);
         assert_eq!(findings[0].intent, IntentDeclaration::Declared);
         assert!(!has_defect(&findings, IntentDeclaration::Declared));
+    }
+
+    #[test]
+    fn repeated_paths_pair_across_headers_in_first_header_order() {
+        let diff = "\
+diff --git a/z.toml b/z.toml
+@@ -1,1 +1,1 @@
+ name = \"example\"
+diff --git a/a.toml b/a.toml
+@@ -8,2 +8,1 @@
+-version = \"0.2.0\"
+-version = \"0.1.0\"
++version = \"0.3.0\"
+diff --git a/z.toml b/z.toml
+@@ -4,1 +4,0 @@
+-version = \"2.0.0-rc.1\"
+diff --git a/z.toml b/z.toml
+@@ -12,0 +12,2 @@
++version = \"2.0.0+build\"
++version = \"1.0.0\"
+";
+        let findings = scan_diff(diff, "chore(release): Update packages");
+        let summary: Vec<_> = findings
+            .iter()
+            .map(|finding| (finding.path.as_str(), finding.line_no, finding.direction))
+            .collect();
+        assert_eq!(
+            summary,
+            [
+                ("z.toml", 12, Direction::Forward),
+                ("z.toml", 13, Direction::Forward),
+                ("a.toml", 8, Direction::Forward),
+            ],
+        );
+        assert_eq!(
+            findings[0].message,
+            "z.toml:12 version \"2.0.0-rc.1\" -> \"2.0.0+build\" (forward (intent declared))"
+        );
+        assert_eq!(
+            findings[1].message,
+            "z.toml:13 version \"0.0.0\" -> \"1.0.0\" (forward (intent declared))"
+        );
     }
 
     #[test]

@@ -216,7 +216,7 @@ def verify(names: list[str], packages: list[dict], owner: str, fetch: Fetch = ht
     members = {package["name"] for package in packages}
     ready = list(names)
     while ready:
-        resolved = runner(["cargo", "package", "--locked", "--no-verify", *package_args(ready)])
+        resolved = runner(["cargo", "package", "--registry", "crates-io", "--locked", "--no-verify", *package_args(ready)])
         if resolved.returncode == 0:
             break
         sys.stderr.write(resolved.stderr)
@@ -248,7 +248,7 @@ def verify(names: list[str], packages: list[dict], owner: str, fetch: Fetch = ht
         ready = [name for name in ready if name not in waiting]
     if not ready:
         return []
-    verified = runner(["cargo", "package", "--locked", *package_args(ready)])
+    verified = runner(["cargo", "package", "--registry", "crates-io", "--locked", *package_args(ready)])
     if verified.returncode != 0:
         sys.stderr.write(verified.stderr)
         raise SystemExit("cargo package verification failed")
@@ -308,7 +308,7 @@ def command_publish(names: list[str], fetch: Fetch = http_get, runner: Run = run
         print("::notice::every planned version is already on crates.io")
         return
     # Verified in the plan job; the publish token's lifetime is spent on uploads only.
-    result = runner(["cargo", "publish", "--locked", "--no-verify", *package_args(remaining)])
+    result = runner(["cargo", "publish", "--registry", "crates-io", "--locked", "--no-verify", *package_args(remaining)])
     sys.stdout.write(result.stdout)
     sys.stderr.write(result.stderr)
     if result.returncode != 0:

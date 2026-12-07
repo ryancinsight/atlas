@@ -56,6 +56,8 @@ pub enum DiffSide {
     Removed,
 }
 
+type VersionCore = (u64, u64, u64);
+
 /// Parse a semver string into a triple of `(major, minor, patch, pre_release)`
 /// for ordering. Returns `None` if the input does not match
 /// `MAJOR.MINOR.PATCH` optionally followed by `-<pre>` / `+<build>`.
@@ -65,12 +67,12 @@ pub enum DiffSide {
 /// precedence"). Pre-release (`-<pre>`) is retained and orders before the
 /// release it modifies; a release with no pre-release orders after one
 /// with a pre-release at the same `MAJOR.MINOR.PATCH`.
-fn parse_semver_triple(s: &str) -> Option<(u64, u64, u64, Option<String>)> {
+fn parse_semver_triple(s: &str) -> Option<(VersionCore, Option<&str>)> {
     // Strip build metadata (`+...`) — ignored for ordering.
     let s = s.split('+').next().unwrap_or(s);
     // Split off pre-release (`-...`) — retained.
     let (core, pre) = match s.split_once('-') {
-        Some((c, p)) => (c, Some(p.to_string())),
+        Some((c, p)) => (c, Some(p)),
         None => (s, None),
     };
     let mut parts = core.split('.');
@@ -80,22 +82,33 @@ fn parse_semver_triple(s: &str) -> Option<(u64, u64, u64, Option<String>)> {
     if parts.next().is_some() {
         return None;
     }
-    Some((major, minor, patch, pre))
+    Some(((major, minor, patch), pre))
+}
+
+fn precedence_key(core: VersionCore, pre: Option<&str>) -> (VersionCore, bool, Option<&str>) {
+    // A release sorts after any prerelease at the same core version.
+    (core, pre.is_none(), pre)
+}
+
+pub(crate) fn compare_semver(old: &str, new: &str) -> Option<Ordering> {
+    let (old_core, old_pre) = parse_semver_triple(old)?;
+    let (new_core, new_pre) = parse_semver_triple(new)?;
+    Some(precedence_key(old_core, old_pre).cmp(&precedence_key(new_core, new_pre)))
 }
 
 /// Parse a semver string into an ordering key. Returns `None` on parse
 /// failure. Two equal keys compare equal; pre-release sorts before the
 /// release at the same triple.
 ///
-/// This is the public entry used by [`crate::classify::classify_pair`].
+/// The key owns any prerelease component so it can outlive the input.
 #[must_use]
 pub fn parse_semver(s: &str) -> Option<SemVerKey> {
-    let (major, minor, patch, pre) = parse_semver_triple(s)?;
+    let ((major, minor, patch), pre) = parse_semver_triple(s)?;
     Some(SemVerKey {
         major,
         minor,
         patch,
-        pre,
+        pre: pre.map(str::to_owned),
     })
 }
 
@@ -112,17 +125,12 @@ pub struct SemVerKey {
 
 impl Ord for SemVerKey {
     fn cmp(&self, other: &Self) -> Ordering {
-        self.major
-            .cmp(&other.major)
-            .then_with(|| self.minor.cmp(&other.minor))
-            .then_with(|| self.patch.cmp(&other.patch))
-            .then_with(|| match (&self.pre, &other.pre) {
-                (None, None) => Ordering::Equal,
-                // A release with no pre-release > a release with pre-release.
-                (None, Some(_)) => Ordering::Greater,
-                (Some(_), None) => Ordering::Less,
-                (Some(a), Some(b)) => a.cmp(b),
-            })
+        precedence_key((self.major, self.minor, self.patch), self.pre.as_deref()).cmp(
+            &precedence_key(
+                (other.major, other.minor, other.patch),
+                other.pre.as_deref(),
+            ),
+        )
     }
 }
 
@@ -179,10 +187,20 @@ fn find_version_key(rest: &str) -> Option<usize> {
 /// - `+    version = "0.5.0"` (with leading indentation, common inside
 ///   inline-table dep entries).
 ///
-/// The path and line-number context is supplied by the caller in
-/// [`crate::scan::scan_diff`] — this parser does not track file/hunk state.
+/// The caller supplies the path and line-number context.
 #[must_use]
 pub fn parse_diff_line(line: &str, path: &str, line_no: u32) -> Option<VersionLine> {
+    let (side, version) = parse_diff_version(line)?;
+    Some(VersionLine {
+        path: path.to_string(),
+        line_no,
+        version: version.to_string(),
+        side,
+        kind: LineKind::Version,
+    })
+}
+
+pub(crate) fn parse_diff_version(line: &str) -> Option<(DiffSide, &str)> {
     // Determine the diff side and the remainder by stripping the optional
     // `+`/`-` prefix; if neither match, this is a context line or hunk
     // header and not version-bearing.
@@ -233,13 +251,7 @@ pub fn parse_diff_line(line: &str, path: &str, line_no: u32) -> Option<VersionLi
     if version.is_empty() {
         return None;
     }
-    Some(VersionLine {
-        path: path.to_string(),
-        line_no,
-        version: version.to_string(),
-        side,
-        kind: LineKind::Version,
-    })
+    Some((side, version))
 }
 
 #[cfg(test)]

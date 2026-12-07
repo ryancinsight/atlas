@@ -38,12 +38,27 @@ jobs:
     name: ADR index is current
     runs-on: ubuntu-latest
     timeout-minutes: 5
+    env:
+      # Reviewed Atlas revision containing the generator and its helpers.
+      # Advance this pin when updating the shared generator implementation.
+      ATLAS_ADR_GENERATOR_SHA: 2c4b76e54c5d04b4dbce27aa449ad5bdef9595ba
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: ryancinsight/atlas
+          ref: ${{ env.ATLAS_ADR_GENERATOR_SHA }}
           path: _atlas
+      - name: Verify the generator checkout
+        shell: bash
+        run: |
+          set -euo pipefail
+          actual="$(git -C _atlas rev-parse HEAD)"
+          if [[ "$actual" != "$ATLAS_ADR_GENERATOR_SHA" ]]; then
+            printf 'ADR generator checkout %s does not match pinned revision %s\n' \
+              "$actual" "$ATLAS_ADR_GENERATOR_SHA" >&2
+            exit 1
+          fi
       - name: Check the ADR index against the ADR files
         shell: bash
         run: |

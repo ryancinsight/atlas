@@ -28,14 +28,14 @@ mod staleness_tests;
 mod toml;
 
 use std::collections::BTreeMap;
-use std::fmt::Write as _;
 use std::fs;
+use std::io::{self, Write};
 use std::path::Path;
 
 use serde::Serialize;
 
 use crate::error::Error;
-use crate::report::Format;
+use crate::report::{Format, render_to_string};
 
 use audit::check_requirements;
 use manifest::{package_index, parse_manifest, workspace_index};
@@ -104,13 +104,26 @@ pub struct CoherenceReport {
     pub unmeasured: Vec<String>,
 }
 
+const JSON_ERROR: &str = r#"{"error":"serialization failed"}"#;
+
 impl CoherenceReport {
     /// Render the report using the version guard's human or JSON format.
     #[must_use]
     pub fn render(&self, format: Format) -> String {
+        render_to_string(|out| self.write_to(format, out), JSON_ERROR)
+    }
+
+    /// Write the report in the given format without building an output string.
+    ///
+    /// The caller manages buffering and flushing the writer.
+    ///
+    /// # Errors
+    ///
+    /// Returns an error if writing the report fails.
+    pub fn write_to<W: Write>(&self, format: Format, out: W) -> io::Result<()> {
         match format {
-            Format::Human => self.render_human(),
-            Format::Json => self.render_json(),
+            Format::Human => self.write_human(out),
+            Format::Json => self.write_json(out),
         }
     }
 
@@ -126,49 +139,50 @@ impl CoherenceReport {
         !self.findings.is_empty()
     }
 
-    fn render_human(&self) -> String {
-        let mut out = format!(
-            "version-guard coherence: {} manifests, {} packages, {} first-party requirements\n",
+    fn write_human(&self, mut out: impl Write) -> io::Result<()> {
+        writeln!(
+            out,
+            "version-guard coherence: {} manifests, {} packages, {} first-party requirements",
             self.manifest_count, self.package_count, self.requirement_count
-        );
+        )?;
         for stale in &self.stale {
-            let _ = writeln!(
+            writeln!(
                 out,
                 "{}: tree is {} commit(s) behind {}; its manifests are not what the stack publishes",
                 stale.member, stale.behind, stale.upstream
-            );
+            )?;
         }
         for skipped in &self.unscanned {
-            let _ = writeln!(
+            writeln!(
                 out,
                 "{}: directory not read ({}); any manifest beneath it went unmeasured",
                 skipped.path.display(),
                 skipped.reason
-            );
+            )?;
         }
         for member in &self.unmeasured {
-            let _ = writeln!(
+            writeln!(
                 out,
                 "{member}: no remote default tip could be resolved; its published manifests went unmeasured"
-            );
+            )?;
         }
         if self.findings.is_empty()
             && self.stale.is_empty()
             && self.unscanned.is_empty()
             && self.unmeasured.is_empty()
         {
-            out.push_str("version-guard coherence: clean\n");
+            out.write_all(b"version-guard coherence: clean\n")
         } else if self.findings.is_empty() {
-            let _ = writeln!(
+            writeln!(
                 out,
                 "version-guard coherence: no mismatch among the trees as checked out; {} of them are behind, {} director(ies) went unread, and {} member(s) were unmeasured, so this is not a verdict about what the stack publishes",
                 self.stale.len(),
                 self.unscanned.len(),
                 self.unmeasured.len()
-            );
+            )
         } else {
             for finding in &self.findings {
-                let _ = writeln!(
+                writeln!(
                     out,
                     "{}: {} requires {} {}, actual {} ({})",
                     finding.manifest,
@@ -177,14 +191,13 @@ impl CoherenceReport {
                     finding.required,
                     finding.actual,
                     finding.reason
-                );
+                )?;
             }
-            out.push_str("version-guard coherence: DEFECT\n");
+            out.write_all(b"version-guard coherence: DEFECT\n")
         }
-        out
     }
 
-    fn render_json(&self) -> String {
+    fn write_json(&self, mut out: impl Write) -> io::Result<()> {
         #[derive(Serialize)]
         struct View<'a> {
             manifest_count: usize,
@@ -196,6 +209,16 @@ impl CoherenceReport {
             unscanned: &'a [UnreadableDir],
             unmeasured: &'a [String],
         }
+
+        // Serde rejects non-Unicode paths. Preserve the complete error object
+        // by checking paths before the serializer emits a report prefix.
+        if self
+            .unscanned
+            .iter()
+            .any(|entry| entry.path.to_str().is_none())
+        {
+            return out.write_all(JSON_ERROR.as_bytes());
+        }
         let view = View {
             manifest_count: self.manifest_count,
             package_count: self.package_count,
@@ -206,8 +229,7 @@ impl CoherenceReport {
             unscanned: &self.unscanned,
             unmeasured: &self.unmeasured,
         };
-        serde_json::to_string(&view)
-            .unwrap_or_else(|_| String::from("{\"error\":\"serialization failed\"}"))
+        serde_json::to_writer(out, &view).map_err(Into::into)
     }
 }
 
