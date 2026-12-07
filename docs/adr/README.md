@@ -81,4 +81,4 @@
 | [0071](0071-stack-build-profile-budget.md) | The stack config owns build profiles; optimization raises are named there | Accepted |
 | [0072](0072-stack-stability-qualification.md) | Qualify the stable stack from independently versioned member contracts | Proposed |
 | [0073](0073-eunomia-leto-coeus-vertical-consolidation.md) | Eunomia–Leto–Coeus vertical consolidation record (restored) | Proposed |
-| [0075](0075-cartesian-grid-geometry-ownership.md) | Gaia owns reusable Cartesian grid geometry | Proposed |
+| [0075](0075-cartesian-grid-geometry-ownership.md) | Cartesian grid geometry ownership | Proposed |
