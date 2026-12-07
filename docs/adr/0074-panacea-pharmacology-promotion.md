@@ -1,6 +1,6 @@
 # ADR 0074: Register Panacea for pharmacology evidence and analytical PK
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-03
 - Class: `[arch]`
 - Relates to: [ADR 0028](0028-asclepius-biological-response-promotion.md),
@@ -9,8 +9,9 @@
 
 ## Decision
 
-Register Panacea as a scientific-domain provider at its CI-qualified
-0.4.2 source revision. The first Atlas consumer is the
+Register Panacea as a scientific-domain provider. The initial integration
+candidate is the 0.5.0 source revision; registration requires qualification
+of the exact gitlink and independent review. The first Atlas consumer is the
 [Atlas pharmacology reference analysis](../../verification/panacea-reference/README.md).
 It imports and replays an attributed ChEMBL binding observation to verify
 source attribution and units, then evaluates an independent analytical tracer
@@ -47,5 +48,6 @@ without taking ownership of pharmacology semantics. Keeping the reference
 analysis as a standalone consumer lets Atlas verify the existing implementations
 through their public interfaces.
 
-Registration requires review of this charter and the exact integration
-checks. Crate publication and multi-compartment expansion are separate.
+Registration was authorized on 2026-12-07. Landing still requires independent
+review and exact integration checks. Crate publication and qualification of
+additional compartment models are separate.

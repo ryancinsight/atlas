@@ -188,7 +188,7 @@ class SelectTests(unittest.TestCase):
 
 
 MISSING = "error: failed to select a version for the requirement `{} = \"^0.7.0\"`"
-RESOLVE = ("cargo", "package", "--locked", "--no-verify")
+RESOLVE = ("cargo", "package", "--registry", "crates-io", "--locked", "--no-verify")
 # cargo 1.97.0, for a dependency feature no published version has.
 UNSATISFIED = """error: failed to select a version for `{0}`.
     ... required by package `a v0.2.0 (D:\\w\\a)`
@@ -210,8 +210,8 @@ class VerifyTests(unittest.TestCase):
         packages = [pkg("a", "0.2.0"), pkg("b", "0.2.0")]
         self.assertEqual(cp.verify(["a", "b"], packages, OWNER, Registry({}), cargo, no_sleep), ["a", "b"])
         self.assertEqual(cargo.calls, [
-            ["cargo", "package", "--locked", "--no-verify", "--package", "a", "--package", "b"],
-            ["cargo", "package", "--locked", "--package", "a", "--package", "b"]])
+            ["cargo", "package", "--registry", "crates-io", "--locked", "--no-verify", "--package", "a", "--package", "b"],
+            ["cargo", "package", "--registry", "crates-io", "--locked", "--package", "a", "--package", "b"]])
 
     def test_missing_version_of_a_crate_the_owner_publishes_waits_without_compiling(self) -> None:
         cargo = Cargo([], {RESOLVE: (101, MISSING.format("hermes-simd"))})
@@ -234,7 +234,7 @@ class VerifyTests(unittest.TestCase):
             ready = cp.verify(["a", "b", "c"], packages, OWNER, Registry({}), cargo, slept.append)
         self.assertEqual(ready, ["a"])
         self.assertEqual(cargo.calls, [list(resolve("a", "b", "c")), list(resolve("a")),
-                                       ["cargo", "package", "--locked", "--package", "a"]])
+                                       ["cargo", "package", "--registry", "crates-io", "--locked", "--package", "a"]])
         self.assertEqual(slept, [1.0])
         self.assertIn("::notice::waiting for the required hermes-simd version to reach the index: b c",
                       stdout.getvalue())
@@ -428,7 +428,7 @@ class VerifyTests(unittest.TestCase):
                       Cargo([], {RESOLVE: (101, "error: missing license")}), no_sleep)
         with self.assertRaises(SystemExit):
             cp.verify(["a"], packages, OWNER, Registry({}),
-                      Cargo([], {("cargo", "package", "--locked", "--package"): (101, "error[E0432]")}), no_sleep)
+                      Cargo([], {("cargo", "package", "--registry", "crates-io", "--locked", "--package"): (101, "error[E0432]")}), no_sleep)
 
 
 class PolicyBoundTests(unittest.TestCase):
@@ -522,7 +522,7 @@ class PublishTests(unittest.TestCase):
         cargo = Cargo([pkg("a", "0.2.0"), pkg("b", "0.2.0"), pkg("c", "0.2.0")])
         cp.command_publish(["a", "b", "c"], Registry({"a": ["0.1.0"], "b": ["0.1.0", "0.2.0"], "c": ["0.1.0"]}), cargo)
         self.assertEqual(cargo.calls[-1],
-                         ["cargo", "publish", "--locked", "--no-verify", "--package", "a", "--package", "c"])
+                         ["cargo", "publish", "--registry", "crates-io", "--locked", "--no-verify", "--package", "a", "--package", "c"])
 
     def test_an_already_published_set_publishes_nothing(self) -> None:
         cargo = Cargo([pkg("a", "0.2.0")])
@@ -667,7 +667,7 @@ class ProcessTests(unittest.TestCase):
             "resolve": (lambda: cp.verify(["a"], packages, OWNER, Registry({}),
                                           Cargo([], {RESOLVE: killed}), no_sleep), "other than a missing"),
             "verify": (lambda: cp.verify(["a"], packages, OWNER, Registry({}),
-                                         Cargo([], {("cargo", "package", "--locked", "--package"): killed}),
+                                         Cargo([], {("cargo", "package", "--registry", "crates-io", "--locked", "--package"): killed}),
                                          no_sleep), "verification failed"),
             "publish": (lambda: cp.command_publish(["a"], Registry({"a": ["0.1.0"]}),
                                                    Cargo(packages, {("cargo", "publish"): killed})),

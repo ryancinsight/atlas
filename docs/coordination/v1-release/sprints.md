@@ -82,6 +82,25 @@ rejecting the runtime-only candidates under the public-scope policy.
 - [ ] **v0.2.8** Replay Moirai task allocation and Apollo scratch/cached plan ownership on the selected foundation.
 - [ ] **v0.2.9** Record the first coherent foundation artifact and clean-consumer receipts.
 
+### v0.2.1 Eunomia provider evidence
+
+[Eunomia #253](https://github.com/ryancinsight/eunomia/pull/253) records the
+candidate `30021b7bf7f49cd788be1338dae6082a1b98423c` and Apple Silicon results
+at Rust 1.95.0. The
+workspace passed 287 tests and doctests with `rkyv,serde`. The no-default
+run passed 46 focused tests, including the layout and complex provider
+contracts. The derive-only layout test also passed.
+
+The ordered trace of 2,345,088 signed subnormal cases matched the upstream
+baseline. Both sweeps used zero heap allocations in the measured sections
+and median runtime fell from 94.16 ms to 65.08 ms across 17 interleaved
+release runs. The candidate adds complex integer-power checks at both signed exponent
+limits across all ten floating-point component formats.
+
+The Atlas gitlink at the audited baseline predates this provider evidence.
+F01 remains open for candidate adoption, independent review and the Aequitas,
+Hermes and Leto replays in v0.2.7.
+
 ## v0.3.x · Qualify numerical and scientific provider increments
 
 - [ ] **v0.3.0** Select exact provider candidate sources and commit deterministic scientific and viewer workload inputs.

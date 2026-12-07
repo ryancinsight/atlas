@@ -144,6 +144,79 @@ fetched default `402d9695`.
   capability. No excluded capability is represented by a stub or
   compatibility shim.
 
+## Proposed v1 expansion (2026-12-05)
+
+The maintainer has requested Tyche expand from reproducible uncertainty studies to the
+canonical domain-neutral statistics, probability, inference and uncertainty-propagation
+provider for Atlas. See [Tyche roadmap PR #173](https://github.com/ryancinsight/tyche/pull/173).
+This section records the intended coordination boundary; individual capabilities and
+dependency changes remain subject to reviewed implementation and exact-source evidence.
+The accepted Phase 0 statements above are historical, not a claim that this new scope
+is already implemented.
+
+- Tyche owns estimator semantics, sample/population/weighted covariance, distribution
+  functions, inference, resampling algorithms, error/uncertainty budgets, and linear
+  and nonlinear propagation. Consumers retain physical/measurement models, selection
+  of statistical methods and coverage policy, clinical interpretation, and calibration
+  sources. Aequitas retains SI and non-SI dimensions; Eunomia retains scalar primitives.
+- Leto and Coeus retain native array/tensor execution, axis semantics, device residency
+  and differentiation. Athena owns numerical factorization and solves. Tyche Core
+  stays no_std + alloc without runtime/persistence or a direct dependency on those
+  tensor/solver stacks. Integration adapters and caller-supplied Jacobians/factorizations
+  require acyclic graph review. Moirai retains execution and Consus persistence.
+- Inventory every active member at its pinned and fetched default source, including
+  existing consumer migrations, justified numerical/device exceptions and duplicate
+  statistical functions. Initial candidates are Kwavers bootstrap intervals and error
+  propagation, CFDrs general statistics and robustness, RITK image-independent
+  estimators, and Helios uncertainty/tally calculations. Other members require
+  inspection before assignment. Do not migrate domain-specific metrics by name alone.
+- For each migration, qualify the provider first, pin the reviewed artifact, replace
+  the consumer implementation and delete the redundant algorithm in the same vertical
+  slice. Preserve native execution, units, estimator intent, replay and performance;
+  measure allocation and throughput. Require independent red/green value regressions
+  and document assumptions and unsupported cases. No silent compatibility alias for
+  an incorrect result.
+- Add covariance-aware first-order and joint-distribution nonlinear propagation with
+  reference to JCGM 100/101/102 and GUM-6. Keep measurement uncertainty, discretization
+  error, roundoff, bias and model discrepancy separately identified. Correlation and
+  shared calibration inputs must not be silently discarded. Do not claim metrological
+  compliance without the appropriate reference and verification.
+- Preserve Atlas incoming F01/F04/F11 and outgoing F22 handoffs, private adapter
+  boundaries and existing release gates. The Tyche Core roadmap owns local package
+  version numbers (0.5.x compatible repairs, 0.6–0.11 capability sprints, beta/RC/1.0).
+  Record actual consumer acceptance before updating Atlas gitlinks. Do not mark
+  planned capabilities as delivered or publish unqualified artifacts.
+
+## Core 0.6.0 registry receipt (2026-12-07 UTC)
+
+The independently installable public distribution is now
+[`tyche-core 0.6.0`](https://crates.io/crates/tyche-core/0.6.0);
+the facade and private adapters retain their separately qualified distribution.
+The previous Phase 0 distribution statement above is historical.
+
+- Released source: [`976c85affbff0d66e8ade3184ca3d08e4eb31afa`](https://github.com/ryancinsight/tyche/commit/976c85affbff0d66e8ade3184ca3d08e4eb31afa);
+  [Tyche #205](https://github.com/ryancinsight/tyche/pull/205).
+- [Trusted publication](https://github.com/ryancinsight/tyche/actions/runs/47751499471/job/146406303118)
+  and [independent fresh registry consumer](https://github.com/ryancinsight/tyche/actions/runs/47751499471/job/146406492767)
+  both succeeded. Archive SHA-256:
+  `481e5499c71b60c8255eda9de74309fbb247066e4534d7b89067bec25c011d8e`.
+  The consumer verified the lock checksum and archived source revision and ran the numerical/replay reference.
+- [Exact default-branch CI](https://github.com/ryancinsight/tyche/actions/runs/47751499200)
+  passed 130 nextest cases and 22 doctests; [mutation qualification](https://github.com/ryancinsight/tyche/actions/runs/47751498813)
+  caught eight viable mutants in each ordinary and scratch lane, four unviable each.
+- F22 product handoffs now target the registry artifact in
+  [Helios #253](https://github.com/ryancinsight/helios/pull/253),
+  [CFDrs #624](https://github.com/ryancinsight/CFDrs/pull/624) and
+  [Kwavers #1635](https://github.com/ryancinsight/kwavers/pull/1635).
+  These are pending consumer acceptance, not merged product qualifications.
+  Stream version 2 is intentionally incompatible with stream version 1 replay.
+- Release authorization is distinct from complete Atlas acceptance: actual
+  workstation configuration, isolated correlation measurements, and ADR 0007
+  owner acceptance remain outstanding (Tyche #209 and backlog). Do not infer
+  completion of M-uq-closure/M-statistics from the registry receipt.
+  Coordinate the gitlink with Atlas #910 only after consumer acceptance;
+  this record does not advance a gitlink or regenerate the stack overlay.
+
 ## Relates to
 
 - ADR 0002: heterogeneous topology law — Tyche Phase 0 stays inside

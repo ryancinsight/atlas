@@ -44,7 +44,6 @@
 <a id="atlas-lane-sprawl-222"></a>- [ATLAS-LANE-SPRAWL-222](backlog/atlas-lane-sprawl-222.md) — Lane directories exceed the two-trees-per-repo bound and the canonical root [patch] — todo
 <a id="atlas-lock-duplicates-001"></a>- [ATLAS-LOCK-DUPLICATES-001](backlog/atlas-lock-duplicates-001.md) — Unify duplicate crate versions across member locks [tightening] [patch] — todo
 <a id="atlas-lockfile-checker-single-source"></a>- [ATLAS-LOCKFILE-CHECKER-SINGLE-SOURCE](backlog/atlas-lockfile-checker-single-source.md) — Delete the member lockfile.py copies the hooks no longer run [patch] — todo
-<a id="atlas-member-default-conformance-001"></a>- [ATLAS-MEMBER-DEFAULT-CONFORMANCE-001](backlog/atlas-member-default-conformance-001.md) — Cure the five member defaults that regress the conformance ratchet [patch] — todo
 <a id="atlas-member-dirt-rescue-001"></a>- [ATLAS-MEMBER-DIRT-RESCUE-001](backlog/atlas-member-dirt-rescue-001.md) — Rescue authored member dirt, then advance their stack pins [patch] — todo
 <a id="atlas-leto-cast-row-001"></a>- [ATLAS-LETO-CAST-ROW-001](backlog/atlas-leto-cast-row-001.md) — The kwavers-math cast row is below the count at its pin [tightening][patch] — todo
 <a id="mnemosyne-pin-campaign-stranded"></a>- [ATLAS-MNEMOSYNE-PIN-CAMPAIGN-STRANDED-2026-09-06](backlog/mnemosyne-pin-campaign-stranded.md) — A provider-pin campaign stalled undelivered in five members [patch] — todo
@@ -129,7 +128,6 @@
 <a id="atlas-workflow-bound-sources"></a>- [ATLAS-WORKFLOW-BOUND-SOURCES](backlog/atlas-workflow-bound-sources.md) — Run-sourced timeout bounds name runs outside their stated window, and pytest-fast's inner deadline equals its job bound [verification] [patch] — todo
 <a id="atlas-conformance-installed-state"></a>- [ATLAS-CONFORMANCE-INSTALLED-STATE](backlog/atlas-conformance-installed-state.md) — The conformance scan asserts no installed state: hook path, config include, target dir [verification] [patch] — todo
 <a id="atlas-semver-foreign-supertrait"></a>- [ATLAS-SEMVER-FOREIGN-SUPERTRAIT](backlog/atlas-semver-foreign-supertrait.md) — The SemVer gate reports no break when a published trait drops a foreign supertrait [verification] [patch] — todo
-<a id="atlas-lock-duplicates-report"></a>- [ATLAS-LOCK-DUPLICATES-REPORT](backlog/atlas-lock-duplicates-report.md) — No command reports crate versions duplicated across member locks [verification] [patch] — todo
 <a id="atlas-tool-pin-manifest"></a>- [ATLAS-TOOL-PIN-MANIFEST](backlog/atlas-tool-pin-manifest.md) — Gate tool versions are written at their install sites, not in one manifest [verification] [patch] — todo
 <a id="atlas-judge-status-workflow"></a>- [ATLAS-JUDGE-STATUS-WORKFLOW](backlog/atlas-judge-status-workflow.md) — No stack workflow posts the `judge` commit status [verification] [patch] — todo
 <a id="atlas-registry-identity-tail"></a>- [ATLAS-REGISTRY-IDENTITY-TAIL](backlog/atlas-registry-identity-tail.md) — Bind expected crate artifacts, gate tags on registry identity, and hold the pin mechanics [minor] — todo

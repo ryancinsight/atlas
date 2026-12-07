@@ -12,7 +12,9 @@
 //! Backward movement is always a defect (quarantine by `git_discipline`),
 //! regardless of declared intent.
 
-use crate::parse::parse_semver;
+use std::cmp::Ordering;
+
+use crate::parse::compare_semver;
 
 /// Direction of version movement between two semver strings.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -40,15 +42,15 @@ pub enum IntentDeclaration {
 /// Classify a pair of version strings as [`Direction::Identical`],
 /// [`Direction::Forward`], or [`Direction::Backward`].
 ///
-/// Malformed inputs (failed `parse_semver`) classify as backward: the guard
+/// Malformed inputs classify as backward: the guard
 /// must fail loudly on a version it cannot reason about, never silently accept
 /// an ill-formed value.
 #[must_use]
 pub fn classify_pair(old: &str, new: &str) -> Direction {
-    match (parse_semver(old), parse_semver(new)) {
-        (Some(a), Some(b)) if a == b => Direction::Identical,
-        (Some(a), Some(b)) if b > a => Direction::Forward,
-        _ => Direction::Backward,
+    match compare_semver(old, new) {
+        Some(Ordering::Equal) => Direction::Identical,
+        Some(Ordering::Less) => Direction::Forward,
+        Some(Ordering::Greater) | None => Direction::Backward,
     }
 }
 
