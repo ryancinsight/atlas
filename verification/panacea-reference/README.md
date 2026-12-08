@@ -10,8 +10,9 @@ equal plasma and brain unbound concentrations and compares the amount
 transfer with and without a fixed competitor. It verifies brain retention,
 conservation, and both typed concentration-time integrals. The metabolite
 scenario follows one fraction of parent removal into a metabolite with its
-own elimination and unbound exposure. It checks that the joint molar tracer
-ledger counts the unconverted parent and eliminated metabolite once. The PBPK
+own elimination and unbound exposure. It resumes from the first accepted
+state with a fresh Horae workspace, then verifies the same molar balance
+and the cumulative plasma and metabolite exposure increments. The PBPK
 qualification test also replays both barrier directions through RK4 against the
 independently generated comparison table committed in Panacea. The graph
 check verifies that the consumer and Panacea resolve the same registry Horae
