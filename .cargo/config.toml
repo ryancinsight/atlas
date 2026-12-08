@@ -158,14 +158,6 @@ apollo-fft = { path = "repos/apollo/crates/apollo-fft" }
 apollo-dctdst-core = { path = "repos/apollo/crates/apollo-dctdst-core" }
 apollo-fft = { path = "repos/apollo/crates/apollo-fft" }
 
-[patch."https://github.com/ryancinsight/athena"]
-athena-core = { path = "repos/athena/crates/athena-core" }
-athena-leto = { path = "repos/athena/crates/athena-leto" }
-
-[patch."https://github.com/ryancinsight/athena.git"]
-athena-core = { path = "repos/athena/crates/athena-core" }
-athena-leto = { path = "repos/athena/crates/athena-leto" }
-
 [patch."https://github.com/ryancinsight/Coeus"]
 coeus-autograd = { path = "repos/coeus/crates/coeus-autograd" }
 coeus-core = { path = "repos/coeus/crates/coeus-core" }
@@ -198,6 +190,14 @@ gaia-mesh = { path = "repos/gaia" }
 [patch."https://github.com/ryancinsight/gaia.git"]
 gaia-mesh = { path = "repos/gaia" }
 
+[patch."https://github.com/ryancinsight/hephaestus"]
+hephaestus-core = { path = "repos/hephaestus/crates/hephaestus-core" }
+hephaestus-wgpu = { path = "repos/hephaestus/crates/hephaestus-wgpu" }
+
+[patch."https://github.com/ryancinsight/hephaestus.git"]
+hephaestus-core = { path = "repos/hephaestus/crates/hephaestus-core" }
+hephaestus-wgpu = { path = "repos/hephaestus/crates/hephaestus-wgpu" }
+
 [patch."https://github.com/ryancinsight/hermes"]
 hermes-simd = { path = "repos/hermes/crates/hermes-simd" }
 
@@ -209,6 +209,12 @@ horae-civil-time = { path = "repos/horae/crates/horae-civil-time" }
 
 [patch."https://github.com/ryancinsight/horae.git"]
 horae-civil-time = { path = "repos/horae/crates/horae-civil-time" }
+
+[patch."https://github.com/ryancinsight/hyperion"]
+hyperion-photon-mc = { path = "repos/hyperion/crates/hyperion-photon-mc" }
+
+[patch."https://github.com/ryancinsight/hyperion.git"]
+hyperion-photon-mc = { path = "repos/hyperion/crates/hyperion-photon-mc" }
 
 [patch."https://github.com/ryancinsight/leto"]
 leto = { path = "repos/leto/crates/leto" }
