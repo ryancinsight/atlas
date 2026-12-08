@@ -1,5 +1,13 @@
 # atlas — cross-repository integration gap audit
 
+## Pin verification deadlines
+
+Atlas v0.1.10 addresses ATLAS-PIN-COMPILE-STEP-BOUND. The old five-minute drift and six-minute compile steps could cancel the gate before it reported an unavailable measurement. The drift bound now accounts for three setup calls and four waves of up to five Git calls for 29 registered members, including process-tree cleanup on each call. The compile gate resolves one Atlas commit and reads its pin snapshot once. The process budgets are 690 seconds for drift and 460 seconds for compile, against hosted step limits of 720 and 480 seconds. The 30-minute enclosing job reserves seven minutes beyond its bounded steps.
+
+Local verification on the candidate compiles Aequitas at `5615ccfd9f3df95f34df4e4058e295f58ba24aa6` with locked crates.io `eunomia` and `eunomia-derive` 0.12.1. The snapshot and workflow-bound regressions fail on Atlas `543dc4ed2f63` with the candidate assertions, and pass with the repair. The hosted scheduled-run receipt and review remain open in the [sprint checklist](docs/coordination/v1-release/sprints.md).
+
+Five interleaved cold-target runs per revision on Apple silicon produce identical compile reports. The median wall time is 2.41 seconds on the base and 2.37 seconds on the candidate. Median maximum resident size is about 302 MiB on both. Git Trace2 shows three snapshot commands after the repair, down from four.
+
 ## Current release dependency review — 2026-12-02
 
 The [Atlas v1 release coordination plan](docs/coordination/v1-release/README.md) audits all 29 current member gitlinks, including Electra, and assigns package-level handoffs, [patch sprints through v0.9.9](docs/coordination/v1-release/sprints.md), and final acceptance. The earlier release review below records its original scope and evidence. Use [the active Atlas checklist](backlog/atlas-stable-stack-001.md) for the new coordination work.

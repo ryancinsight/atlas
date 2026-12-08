@@ -6,6 +6,7 @@ from __future__ import annotations
 import contextlib
 import importlib.util
 import io
+import json
 import os
 import subprocess
 import sys
@@ -118,8 +119,8 @@ class PinCompileTestCase(unittest.TestCase):
         return meta
 
     def compile(self, meta: Path, name: str) -> tuple[int, str]:
-        return pin_compile.compile_recorded_pair(
-            meta, self.root / name, self.target
+        return pin_compile._compile_recorded_pair(
+            meta, self.root / name, self.target, pin_compile._recorded_pins(meta)
         )
 
     @pytest.mark.slow
@@ -211,6 +212,51 @@ class PinCompileTestCase(unittest.TestCase):
         self.assertEqual(status, 2, output)
         self.assertIn("aequitas@<missing>", output)
         self.assertIn("eunomia@<missing>", output)
+
+    def test_cli_reads_one_committed_pin_snapshot_for_the_diagnostic(self) -> None:
+        meta = self.root / "pin-snapshot"
+        meta.mkdir()
+        self.git(meta, "init", "-b", "main", "--quiet")
+        members = {
+            pin_compile.CONSUMER: BROKEN_AEQUITAS,
+            pin_compile.PROVIDER: RENAMED_EUNOMIA,
+        }
+        (meta / ".gitmodules").write_text(
+            "".join(f'[submodule "{name}"]\n\tpath = repos/{name}\n' for name in members),
+            encoding="utf-8",
+        )
+        self.git(meta, "add", ".gitmodules")
+        for name, pin in members.items():
+            self.git(meta, "update-index", "--add", "--cacheinfo", f"160000,{pin},repos/{name}")
+        self.git(meta, "commit", "--quiet", "-m", "record pins")
+        revision = self.git(meta, "rev-parse", "HEAD")
+        trace = meta / "git-trace.jsonl"
+        result = subprocess.run(
+            [sys.executable, str(SCRIPT), "--repo", str(meta)],
+            capture_output=True,
+            text=True,
+            env={**pin_compile.clean_process_env(), "GIT_TRACE2_EVENT": str(trace)},
+            timeout=10,
+            check=False,
+        )
+        self.assertEqual(result.returncode, 2, result.stderr)
+        self.assertIn(
+            f"PIN COMPILE UNAVAILABLE: aequitas@{BROKEN_AEQUITAS} -> eunomia@{RENAMED_EUNOMIA}",
+            result.stdout,
+        )
+        self.assertIn("member checkout is missing", result.stdout)
+        events = (json.loads(line) for line in trace.read_text(encoding="utf-8").splitlines())
+        lookups = [
+            record["argv"][3:]
+            for record in events
+            if record["event"] == "start"
+        ]
+        tree_reads = [args for args in lookups if "ls-tree" in args]
+        registration_reads = [args for args in lookups if "show" in args]
+        self.assertEqual(len(tree_reads), 1, lookups)
+        self.assertIn(revision, tree_reads[0])
+        self.assertEqual(len(registration_reads), 1, lookups)
+        self.assertIn(f"{revision}:.gitmodules", registration_reads[0])
 
     def test_archive_ignores_ambient_git_repository_selection(self) -> None:
         source = self.root / "archive-source"
