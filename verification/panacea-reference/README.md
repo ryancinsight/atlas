@@ -5,8 +5,11 @@ Aequitas quantities and Eunomia scalars. It uses the attributed provider
 fixture in the gitlink and a separate abstract tracer with two half-life
 intervals. A separate two-compartment scenario uses the shared Horae
 stepper to verify internal redistribution, external loss, and the typed end
-instant in both native precisions. The graph check verifies that the
-consumer and Panacea resolve the same registry Horae package. See [ADR 0074](../../docs/adr/0074-panacea-pharmacology-promotion.md).
+instant in both native precisions. The brain exposure scenario starts with
+equal plasma and brain unbound concentrations and compares the amount
+transfer with and without a fixed competitor. It verifies brain retention,
+conservation, and both typed concentration-time integrals. The graph check
+verifies that the consumer and Panacea resolve the same registry Horae package. See [ADR 0074](../../docs/adr/0074-panacea-pharmacology-promotion.md).
 
 Run from an Atlas checkout with Rust 1.95.0 and Python 3.11 or newer.
 Cargo runs from a fresh temporary directory to exclude Atlas development
