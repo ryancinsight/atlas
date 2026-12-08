@@ -56,15 +56,13 @@ worktrees/
 lanes/
 
 # Atlas-root transient scratch artifacts (NOT gitlinked; created during chore ceremony)
-# `_*` catch-all catches session-work scratch (e.g. `_de-dup-audit.txt`,
-# `_e0599-*.txt`, `backlog-section-enum.txt`); the existing patterns cover
-# `.body-scratch-*` / `.tmp-*` / `.verify-*.sh` / `errors[0-9]*.txt` etc.
-# `*.bak` catches editor/stream-edit backup files (e.g. `backlog.md.bullet.bak`).
-_*
-# tools/_template/ is the canonical coordinator-tool substrate
-# (architecture_scoping: _prefix marks non-buildable substrate); exempt it from the
-# _* catch-all above so the SSOT template actually tracks.
-!tools/_template/
+# `/_*` is root-anchored: it catches session-work scratch (e.g.
+# `_de-dup-audit.txt`, `_e0599-*.txt`, `backlog-section-enum.txt`) without
+# hiding a nested `_`-prefixed source or config file, which is not root scratch.
+# The existing patterns cover `.body-scratch-*` / `.tmp-*` / `.verify-*.sh` /
+# `errors[0-9]*.txt` etc. `*.bak` catches editor/stream-edit backup files
+# (e.g. `backlog.md.bullet.bak`).
+/_*
 *.bak
 .body-scratch-*
 .tmp-*
@@ -82,10 +80,12 @@ repos/leoneuro-rs.__preclone_backup__/
 # `repos/prometheus/` is no longer ignored: prometheus registered its
 # Phase 0 and is a recorded submodule in `.gitmodules`.
 
-# npm / opencode CLI install artifacts
+# npm / opencode CLI install artifacts. The CLI writes these manifests at the
+# repository root, so both are anchored: a nested `package.json` belongs to a
+# tool or member and must stay visible.
 node_modules/
-package.json
-package-lock.json
+/package.json
+/package-lock.json
 
 # Downloaded package artifacts
 *.deb
@@ -106,6 +106,14 @@ helios_workflow_output/
 # Python bytecode caches (derived state).
 __pycache__/
 *.pyc
+# Python tool caches. Each tool writes a `.gitignore` inside its cache, but that
+# marker is itself generated state: after a manual clean the whole cache tree
+# shows as untracked. Root rules keep each cache hidden, and stay anchored so a
+# member's or nested tool's cache remains under that owner's own rule.
+/.pytest_cache/
+/.ruff_cache/
+/.uv-cache/
+/scripts/.pytest_cache/
 
 # Agent tool-state at the stack root (session-local, never repo content).
 .codex/
