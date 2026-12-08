@@ -207,14 +207,28 @@ def close(argument: str) -> Path:
     lane, repo = lane_checkout(argument)
     pin_worktree(repo, lane)
     default, branch = clean_and_current(lane, repo)
-    pushed = branch is not None and execute_git(
-        lane, ("merge-base", "--is-ancestor", "HEAD", f"origin/{branch}"), timeout=60,
-    ).returncode == 0
-    if not pushed and not landed(lane, "HEAD", default):
+    if not durable(lane, "HEAD") and not landed(lane, "HEAD", default):
         raise Refusal(f"{lane} holds work neither on {default} nor pushed to "
-                      f"origin/{branch or '<no branch>'}; push or land it first")
+                      f"origin/{branch or '<no branch>'} or a rescue/pull ref; "
+                      "push or land it first")
     git(repo, "worktree", "remove", str(lane))
     return lane
+
+
+def durable(lane: Path, rev: str) -> bool:
+    """Whether a remote ref preserves `rev`.
+
+    Origin's tracking namespace covers its branches and rescue refs, which
+    the close path's fetch refreshes; fetched pull-request heads count too.
+    A local-only branch preserves nothing, so its lane stays refused.
+    """
+    refs = execute_git(
+        lane,
+        ("for-each-ref", "--contains", rev, "--format=%(refname)",
+         "refs/remotes/origin/", "refs/pull/"),
+        timeout=60,
+    )
+    return refs.returncode == 0 and bool(refs.stdout.strip())
 
 
 def export(member: str, rev: str, directory: Path) -> Path:
