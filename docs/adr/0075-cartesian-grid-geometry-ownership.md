@@ -3,7 +3,7 @@
 - Status: Accepted
 - Date: 2026-12-07
 - Related: [ADR 0042](0042-acquisition-coordinate-map-seam.md), [ADR 0055](0055-continuum-domain-decomposition.md)
-- Provider: [Gaia Cartesian 0.1.6](https://crates.io/crates/gaia-cartesian/0.1.6), [Gaia Mesh 0.8.3](https://crates.io/crates/gaia-mesh/0.8.3)
+- Provider: [Gaia Cartesian 0.1.7](https://crates.io/crates/gaia-cartesian/0.1.7), [Gaia Mesh 0.8.3](https://crates.io/crates/gaia-mesh/0.8.3)
 
 ## Decision
 
