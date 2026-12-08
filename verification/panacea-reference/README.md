@@ -11,7 +11,9 @@ transfer with and without a fixed competitor. It verifies brain retention,
 conservation, and both typed concentration-time integrals. The metabolite
 scenario follows one fraction of parent removal into a metabolite with its
 own elimination and unbound exposure. It checks that the joint molar tracer
-ledger counts the unconverted parent and eliminated metabolite once. The graph
+ledger counts the unconverted parent and eliminated metabolite once. The PBPK
+qualification test also replays both barrier directions through RK4 against the
+independently generated comparison table committed in Panacea. The graph
 check verifies that the consumer and Panacea resolve the same registry Horae
 package. See [ADR 0074](../../docs/adr/0074-panacea-pharmacology-promotion.md).
 
