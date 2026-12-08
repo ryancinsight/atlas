@@ -11,14 +11,5 @@
     },
     "review": "Re-verify every entry against the member's current default before a sweep advances pins; an entry whose regression the member has since fixed is deleted, not renewed. Measure it the way these were measured: `git -C repos/<member> archive FETCH_HEAD` into a scratch directory, then `python scripts/atlas-conformance.py check --repo <member> --member-path <dir>`, which judges the default tip against the committed baseline without touching the member checkout."
   },
-  "waivers": [
-    {
-      "member": "aequitas",
-      "reason": "The Aequitas 0.7.0 default revision 05eea9c fails native and Python compilation because SemanticTag::MAX_NAME_LEN is missing. Aequitas #238 restores the provider bound. Native CI evidence: https://github.com/ryancinsight/aequitas/actions/runs/47983599701/job/147198526457",
-      "reopen": "Aequitas #238 or its replacement merges and native, Python, and Atlas overlay checks pass on the revised default.",
-      "gitlink": "8eeeb1030affa37cdc8f9997c36dc1bb9acce8d9",
-      "tip_tree": "6859cee27a473cb730158841c590569f9e825a51",
-      "max_commits": 35
-    }
-  ]
+  "waivers": []
 }
