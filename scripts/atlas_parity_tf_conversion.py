@@ -2,7 +2,7 @@
 import copy
 
 from atlas_parity_dtype_headers import exact_fields
-from atlas_parity_schema import fields, local_path, need, read_json, source_entry_at
+from atlas_parity_schema import fields, local_path, need, read_json, source_entry_at, source_selector
 from atlas_parity_tf_conversion_capture import (PREFIX, PACKET_SHA, REVIEW_SHA, FROZEN_ATLAS,
     FROZEN_TREE, TF_REVISION, KERAS_REVISION, capture)
 from atlas_parity_tf_conversion_model import exact, project_case
@@ -27,6 +27,42 @@ def source_counts(original):
         runtime_cases_executed=0)
 
 
+def preflight_selectors(documents, original, program):
+    """Reject impossible paths after artifact hashes, before scanning public references."""
+    joins = documents[PREFIX + 'joins.json']
+    cases = documents[PREFIX + 'cases.json']
+    proof = documents[PREFIX + 'source-proof.json']
+    fields(joins, {'records': list, 'cases': list}, 'TF conversion joins')
+    fields(proof, {'clauses': list}, 'TF conversion source proof')
+    reference_count = next((
+        snapshot['records'] for snapshot in program['reference_snapshots']
+        if type(snapshot) is dict and snapshot.get('framework') == 'tensorflow'
+        and snapshot.get('version') == '2.21.0'
+        and snapshot.get('path') == 'reference/tensorflow.json'
+        and type(snapshot.get('records')) is int
+    ), None)
+    for row in joins['records']:
+        fields(row, {'source_entry': list, 'reference_entry': list}, 'TF conversion join selector')
+        source_entry_at(original['inputs/existing-api-identities.json'], row['source_entry'],
+                        'TF conversion source selector')
+        path = row['reference_entry']
+        context = 'TF conversion reference selector'
+        source_selector(path, context)
+        need(len(path) == 2 and path[0] == 'records' and type(path[1]) is int,
+             f'{context}: expected a records offset')
+        # This count is only an early rejection bound. The full reference
+        # scan still checks the count, hash, actual selected row and identity.
+        if reference_count is not None:
+            need(path[1] < reference_count, f'{context}: list offset outside declared snapshot')
+    for row in joins['cases']:
+        fields(row, {'source_entry': list}, 'TF conversion case link')
+        source_entry_at(cases, row['source_entry'], 'TF conversion case selector')
+    for row in proof['clauses']:
+        fields(row, {'source_entry': list}, 'TF conversion source clause')
+        source_entry_at(original['proposal.json'], row['source_entry'],
+                        'TF conversion clause source selector')
+
+
 def prepare_tf_conversion(root, relative, program):
     need(relative==PREFIX+'index.json' and program['files'].get('tensorflow_conversion_boundary')==relative,
          'TF conversion program/index source role differs')
@@ -43,6 +79,7 @@ def prepare_tf_conversion(root, relative, program):
         source_review_scope='accepted_bounded_original_source_only_not_canonical_candidate_or_runtime_approval')
     need(exact({k:index[k] for k in fixed},fixed),'TF conversion exact version/no-credit/provenance differs')
     original,documents,paths=capture(root,index)
+    preflight_selectors(documents, original, program)
     actual=source_counts(original)
     need(exact(index['counts'],actual) and exact(actual,dict(selected_source_blobs=21,portable_source_spans=63,
         existing_API_identities=10,primary_unmapped_API_identities=1,existing_partial_API_identities=4,
