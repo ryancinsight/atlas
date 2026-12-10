@@ -125,6 +125,34 @@ class TFConversionTests(unittest.TestCase):
     def test005_clause_source_selectors(self):
         self.assert_selector_values_rejected('source-proof.json', 'clauses', 'source_entry')
 
+    def test_invalid_selectors_fail_before_unrelated_reference_scan(self):
+        with self.copied() as root:
+            # Change the bytes without changing the meaning of an unrelated snapshot.
+            path = root / 'reference/jax.json'
+            with path.open('ab') as stream:
+                stream.write(b'\n')
+            inputs = (
+                ('joins.json', 'records', 'source_entry', 'source', False),
+                ('joins.json', 'records', 'reference_entry', 'reference', 999999),
+                ('joins.json', 'cases', 'source_entry', 'case', 0.0),
+                ('source-proof.json', 'clauses', 'source_entry', 'clause source', -1),
+            )
+            for name, group, key, kind, bad in inputs:
+                with self.subTest(kind=kind, bad=bad):
+                    self.assert_mutation_rejected(
+                        root, name,
+                        lambda document: document[group][0][key].__setitem__(1, bad),
+                        f'TF conversion {kind} selector',
+                    )
+
+    def test_in_range_reference_selector_still_requires_canonical_identity(self):
+        def select_other_reference(document):
+            first, second = document['records'][:2]
+            self.assertNotEqual(first['reference_id'], second['reference_id'])
+            first['reference_entry'] = second['reference_entry']
+        self.mutate('joins.json', select_other_reference,
+                    'TF conversion typed source/reference row association differs')
+
     def test005_full_mapping_owner_revision_and_signature_drift_reject(self):
         def owner(d):
             r=next(r for r in d['records'] if r['symbol']=='tf.cast');r['canonical_API_mapping']['mapping'].update(owner='atlas',revision='f'*40)
