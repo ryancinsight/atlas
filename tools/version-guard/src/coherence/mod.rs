@@ -13,6 +13,7 @@
 
 mod audit;
 mod git;
+mod gpu;
 mod manifest;
 mod member;
 mod remote;
@@ -259,6 +260,7 @@ pub fn scan_atlas(atlas_root: &Path, view: View) -> Result<CoherenceReport, Erro
     let mut unscanned: Vec<UnreadableDir> = Vec::new();
     let mut unmeasured: Vec<String> = Vec::new();
     let mut stale: Vec<StaleMember> = Vec::new();
+    let mut gpu = gpu::GpuStack::default();
     let parsed = match view {
         View::Worktree => {
             let mut manifests = Vec::new();
@@ -269,6 +271,12 @@ pub fn scan_atlas(atlas_root: &Path, view: View) -> Result<CoherenceReport, Erro
                         path: root_manifest.display().to_string(),
                         message: String::from("registered member has no Cargo.toml"),
                     });
+                }
+                let lock = member.path.join("Cargo.lock");
+                match fs::read_to_string(&lock) {
+                    Ok(text) => gpu.read_lock(&lock, atlas_root, &text)?,
+                    Err(error) if error.kind() == io::ErrorKind::NotFound => {}
+                    Err(error) => return Err(error.into()),
                 }
                 collect_manifests(&member.path, &mut manifests, &mut unscanned)?;
             }
@@ -285,7 +293,13 @@ pub fn scan_atlas(atlas_root: &Path, view: View) -> Result<CoherenceReport, Erro
             for member in &members {
                 match remote::default_tip(&member.path)? {
                     Some(commit) => {
-                        remote::read_manifests(&member.path, &commit, atlas_root, &mut manifests)?;
+                        remote::read_manifests(
+                            &member.path,
+                            &commit,
+                            atlas_root,
+                            &mut manifests,
+                            &mut gpu,
+                        )?;
                     }
                     // An unavailable remote is reported separately from a
                     // selected commit whose manifests cannot be read.
@@ -301,13 +315,15 @@ pub fn scan_atlas(atlas_root: &Path, view: View) -> Result<CoherenceReport, Erro
     let lexical = catalog.roots(|path| Some(normalize_lexically(path)));
     let workspaces = workspace_index(&parsed);
     let packages = package_index(&parsed, &workspaces, &lexical)?;
-    let (requirement_count, findings) = match view {
+    let (requirement_count, mut findings) = match view {
         View::Worktree => {
             let canonical = catalog.roots(|path| fs::canonicalize(path).ok());
             check_requirements(&parsed, &packages, &workspaces, &catalog, &canonical)?
         }
         View::Remotes => check_requirements(&parsed, &packages, &workspaces, &catalog, &lexical)?,
     };
+
+    gpu.check(&parsed, &mut findings)?;
 
     Ok(CoherenceReport {
         manifest_count: parsed.len(),

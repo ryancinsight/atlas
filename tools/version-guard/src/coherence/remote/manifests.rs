@@ -8,6 +8,7 @@ use std::thread;
 use crate::error::Error;
 
 use super::super::git;
+use super::super::gpu::GpuStack;
 use super::super::manifest::{ParsedManifest, parse_manifest_content};
 use super::super::member::is_not_source_tree;
 
@@ -16,6 +17,7 @@ pub(in crate::coherence) fn read_manifests(
     commit: &str,
     atlas_root: &Path,
     manifests: &mut Vec<ParsedManifest>,
+    gpu: &mut GpuStack,
 ) -> Result<(), Error> {
     let entries = manifest_entries_at(member, commit)?;
     if entries.is_empty() {
@@ -49,7 +51,11 @@ pub(in crate::coherence) fn read_manifests(
                 }
             })?;
             let content = String::from_utf8_lossy(&blob);
-            manifests.push(parse_manifest_content(&content, &path, atlas_root));
+            if path.ends_with("Cargo.lock") {
+                gpu.read_lock(&path, atlas_root, &content)?;
+            } else {
+                manifests.push(parse_manifest_content(&content, &path, atlas_root));
+            }
         }
         Ok(())
     })();
@@ -135,7 +141,8 @@ fn manifest_entry(member: &Path, record: &[u8]) -> Result<Option<(PathBuf, Box<s
         .ok_or_else(|| invalid("missing path in Git tree entry"))?;
     let (metadata, tab_and_path) = record.split_at(separator);
     let raw_path = &tab_and_path[1..];
-    if raw_path != b"Cargo.toml" && !raw_path.ends_with(b"/Cargo.toml") {
+    if raw_path != b"Cargo.lock" && raw_path != b"Cargo.toml" && !raw_path.ends_with(b"/Cargo.toml")
+    {
         return Ok(None);
     }
     let path = std::str::from_utf8(raw_path).map_err(|_| invalid("manifest path is not UTF-8"))?;
