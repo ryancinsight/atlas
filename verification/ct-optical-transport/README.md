@@ -44,6 +44,10 @@ The published MCML three-layer example includes isotropic and forward scattering
 
 This is a numerical comparison against an independent solver for a defined slab. The published MCML output omits sampling variances. The driver uses the published fractions as fixed regression targets and derives its tolerance from the Atlas analog sampling budget.
 
+## Sampling
+
+Runner 0.2.1 and later seed `ChaCha12` (`rand_chacha`) separately per batch. Runner 0.2.0 used `SmallRng`, whose algorithm is platform-dependent and not stable across `rand` releases. The Moirai scheduler migration plus the named stream deliberately changes seeded Monte-Carlo histories at the same seed; the transport and statistical tests do not depend on a particular stream. The archived-study comparison below was produced by 0.2.0 and must be regenerated before it is treated as a byte-level baseline for 0.2.1.
+
 ## Replay against the archived study
 
 The extraction with the original millimetre arithmetic reproduced all nine JSON tallies and three baseline maps byte for byte. The Aequitas runner converts the study millimetres and inverse millimetres into SI before propagation. We repeated all 214,502,400 packet histories with the original seeds and emitter fits. Each batch accounted for every launch as absorption or escape.
