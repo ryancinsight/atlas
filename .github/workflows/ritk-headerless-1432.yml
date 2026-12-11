@@ -32,7 +32,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ryancinsight/ritk
-          ref: 1c32c392e68432ea1a7ffe1b633fe949b1ef5a48
+          ref: 86e6e8c1b34620402e6f2efe2a5fc203a859c8a1
           path: ritk-native-1432
           persist-credentials: false
           clean: false
@@ -41,7 +41,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "1c32c392e68432ea1a7ffe1b633fe949b1ef5a48"
+          test "$(git rev-parse HEAD)" = "86e6e8c1b34620402e6f2efe2a5fc203a859c8a1"
           rustc -vV
           cargo test --locked --release -p ritk-dicom --lib --tests -- --nocapture 2>&1 | tee bare-native.log
           grep -F '::bare_native_datasets_share_the_scanner_and_preserve_geometry_and_pixels ... ok' bare-native.log
@@ -52,7 +52,7 @@ jobs:
         run: |
           set -euo pipefail
           cargo test --locked --release -p ritk-io --lib format::dicom::repair::native::tests -- --nocapture 2>&1 | tee native-recovery.log
-          for test in headerless_recovery_detects_each_native_syntax_and_wraps_existing_identities recovery_admits_repairable_uids_but_does_not_publish_invalid_file_meta recovery_refuses_missing_identity_invalid_identity_compression_and_truncation auto_recovery_refuses_a_wire_stream_with_two_credible_endian_interpretations; do
+          for test in headerless_recovery_detects_each_native_syntax_and_wraps_existing_identities recovery_admits_repairable_uids_but_does_not_publish_invalid_file_meta recovery_refuses_missing_identity_invalid_identity_compression_and_truncation auto_recovery_refuses_a_wire_stream_with_two_credible_endian_interpretations native_detection_does_not_classify_empty_sidecars_as_missing_identity; do
             grep -F "::$test ... ok" native-recovery.log
           done
       - name: Verify transactional study repair and existing location callbacks
@@ -61,7 +61,7 @@ jobs:
         run: |
           set -euo pipefail
           cargo test --locked --release -p ritk-io --lib format::dicom::repair:: -- --nocapture 2>&1 | tee study-native.log
-          for test in study_recovery_preserves_mixed_sources_and_wraps_all_native_encodings unrecoverable_native_instances_roll_back_and_name_the_relative_source framed_corruption_never_falls_back_to_headerless_detection rejected_repair_depth_emits_no_provisional_locations_or_mutations; do
+          for test in study_recovery_preserves_mixed_sources_and_wraps_all_native_encodings unrecoverable_native_instances_roll_back_and_name_the_relative_source framed_corruption_never_falls_back_to_headerless_detection rejected_repair_depth_emits_no_provisional_locations_or_mutations repair_restores_missing_preamble_and_discards_retired_group_lengths; do
             grep -F "::$test ... ok" study-native.log
           done
           cargo test --locked --release -p ritk-io --test dicom_tm_allocation -- --nocapture
@@ -81,7 +81,7 @@ jobs:
         run: |
           set -euo pipefail
           cargo test --locked --release -p ritk-snap --lib native_import:: -- --nocapture 2>&1 | tee native-import.log
-          for test in native_import_preserves_geometry_and_source_framing_in_every_host native_import_keeps_all_scalar_and_rgb_multiframe_samples native_import_does_not_retry_a_corrupt_part10_or_exceed_the_retained_budget; do
+          for test in native_import_preserves_geometry_and_source_framing_in_every_host native_import_keeps_all_scalar_and_rgb_multiframe_samples native_import_does_not_retry_a_corrupt_part10_or_exceed_the_retained_budget native_import_catalog_accepts_mixed_framing_and_ignores_only_sidecars; do
             grep -F "::$test ... ok" native-import.log
           done
           cargo test --locked --release -p ritk-io --lib fd_diffusion_keys_follow_declared_byte_order_and_never_guess_decimal -- --nocapture 2>&1 | tee native-diffusion.log
