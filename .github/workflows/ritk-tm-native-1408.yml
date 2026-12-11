@@ -1,0 +1,92 @@
+name: Native RITK TM compatibility qualification
+
+on:
+  push:
+    branches: [codex/ritk-tm-native-1408]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: atlas-ritk-tm-native-1408
+  cancel-in-progress: false
+
+jobs:
+  native:
+    name: Native RITK TM (${{ matrix.platform }})
+    if: github.repository == 'ryancinsight/atlas' && github.ref == 'refs/heads/codex/ritk-tm-native-1408' && github.event_name == 'push'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - platform: Windows
+            labels: [self-hosted, Windows, X64]
+          - platform: macOS
+            labels: [self-hosted, macOS]
+    runs-on: ${{ matrix.labels }}
+    timeout-minutes: 45
+    env:
+      CARGO_TERM_COLOR: never
+      CARGO_INCREMENTAL: 0
+    steps:
+      - name: Install the pinned Rust toolchain
+        uses: dtolnay/rust-toolchain@6c977a6ca4077a0ceb28ffbe03f59d46e9ac8772
+        with:
+          toolchain: 1.97.0
+      - name: Check out reviewed RITK candidate
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ryancinsight/ritk
+          ref: e47693d16789e3a19ca4682973811bb73ae709fc
+          path: ritk-tm-1430
+          persist-credentials: false
+      - name: Verify exact source and toolchain
+        working-directory: ritk-tm-1430
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(git rev-parse HEAD)" = "e47693d16789e3a19ca4682973811bb73ae709fc"
+          git rev-parse HEAD
+          rustc -vV
+          cargo --version
+      - name: Test typed compatible clock parsing and ordering
+        working-directory: ritk-tm-1430
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo test --release --locked -p ritk-io --lib format::dicom::reader::image_sort::tests -- --nocapture 2>&1 | tee tm-clock.log
+          for test in recoverable_clocks_keep_their_nominal_time_and_precision excess_fractional_precision_is_browsable_without_rewriting_it leap_second_labels_and_equal_clock_keys_sort_stably; do
+            grep -F "::$test ... ok" tm-clock.log
+          done
+      - name: Test study repair and shared PET fractional parsing
+        working-directory: ritk-tm-1430
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo test --release --locked -p ritk-io --lib format::dicom::repair:: -- --nocapture 2>&1 | tee tm-repair.log
+          for test in repaired_clock_files_preserve_source_bytes_geometry_and_pixels unresolved_values_are_counted_without_changing_them_or_blank_components; do
+            grep -F "::$test ... ok" tm-repair.log
+          done
+          cargo test --release --locked -p ritk-io --lib pet_decay_clock_retains_microseconds_and_offset 2>&1 | tee tm-pet.log
+          grep -F '::pet_decay_clock_retains_microseconds_and_offset ... ok' tm-pet.log
+      - name: Measure native parser and repair allocations
+        working-directory: ritk-tm-1430
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo test --release --locked -p ritk-io --test dicom_tm_allocation -- --nocapture 2>&1 | tee tm-allocation.log
+          grep -F 'test compatible_tm_parser_allocates_nothing_and_repair_does_not_copy_valid_values ... ok' tm-allocation.log
+          grep -F '300000 ordinary parses:' tm-allocation.log >> "$GITHUB_STEP_SUMMARY"
+      - name: Verify acquired-plane correspondence and browse-map replacement
+        working-directory: ritk-tm-1430
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo test --release --locked -p ritk-snap --lib volume::image_order::tests -- --nocapture 2>&1 | tee tm-viewer.log
+          for test in legacy_clock_browsing_preserves_acquired_planes_and_original_metadata replacing_sorted_series_does_not_reuse_the_previous_physical_order; do
+            grep -F "::$test ... ok" tm-viewer.log
+          done
+      - name: Build native viewer
+        working-directory: ritk-tm-1430
+        shell: bash
+        run: cargo build --release --locked -p ritk-snap --bin asterslice
