@@ -32,7 +32,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ryancinsight/ritk
-          ref: fb8e1d95d5afe84764570d254674060a36515fb3
+          ref: 1c32c392e68432ea1a7ffe1b633fe949b1ef5a48
           path: ritk-native-1432
           persist-credentials: false
           clean: false
@@ -41,7 +41,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "fb8e1d95d5afe84764570d254674060a36515fb3"
+          test "$(git rev-parse HEAD)" = "1c32c392e68432ea1a7ffe1b633fe949b1ef5a48"
           rustc -vV
           cargo test --locked --release -p ritk-dicom --lib --tests -- --nocapture 2>&1 | tee bare-native.log
           grep -F '::bare_native_datasets_share_the_scanner_and_preserve_geometry_and_pixels ... ok' bare-native.log
@@ -75,6 +75,17 @@ jobs:
           cargo test --locked --release -p ritk-snap --lib native_repair_ -- --nocapture 2>&1 | tee native-repair-ui.log
           grep -F '::native_repair_can_recover_a_bare_study_before_opening_it ... ok' native-repair-ui.log
           grep -F '::native_repair_without_open_study_asks_for_source_and_respects_cancellation ... ok' native-repair-ui.log
+      - name: Qualify ordinary AsterSlice file and browser import
+        working-directory: ritk-native-1432
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo test --locked --release -p ritk-snap --lib native_import:: -- --nocapture 2>&1 | tee native-import.log
+          for test in native_import_preserves_geometry_and_source_framing_in_every_host native_import_keeps_all_scalar_and_rgb_multiframe_samples native_import_does_not_retry_a_corrupt_part10_or_exceed_the_retained_budget; do
+            grep -F "::$test ... ok" native-import.log
+          done
+          cargo test --locked --release -p ritk-io --lib fd_diffusion_keys_follow_declared_byte_order_and_never_guess_decimal -- --nocapture 2>&1 | tee native-diffusion.log
+          grep -F '::fd_diffusion_keys_follow_declared_byte_order_and_never_guess_decimal ... ok' native-diffusion.log
       - name: Check provider formatting and Clippy
         working-directory: ritk-native-1432
         shell: bash
