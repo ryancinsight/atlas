@@ -5,7 +5,7 @@ mod sources;
 #[path = "../tests/support/trace.rs"]
 mod test_trace;
 mod transport;
-use rayon::prelude::*;
+use moirai_parallel::{map_collect_index_with, Adaptive};
 use serde_json::{json, Value};
 use sources::{Layout, BANDS};
 use std::{
@@ -53,17 +53,14 @@ fn main() {
             property: optics.bands[band],
             exterior_index: Dimensionless::from_base(1.),
         };
-        let estimates = (0..batches)
-            .into_par_iter()
-            .map(|b| {
-                model.run(
-                    sources,
-                    per_source,
-                    230011 + (fit as u64) * 1000000 + (nm as u64) * 100 + b as u64,
-                    fit == 78,
-                )
-            })
-            .collect::<Vec<_>>();
+        let estimates = map_collect_index_with::<Adaptive, _, _>(batches, |b| {
+            model.run(
+                sources,
+                per_source,
+                230011 + (fit as u64) * 1000000 + (nm as u64) * 100 + b as u64,
+                fit == 78,
+            )
+        });
         let mut acc = vec![0.; BINS];
         let mut rows = Vec::new();
         for sample in estimates {

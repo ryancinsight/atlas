@@ -4,7 +4,10 @@ use hyperion_photon_mc::{
     photon::Photon,
     transport::{Boundary, Cell, End, Estimator, Grid, Material, Medium, Observer},
 };
-use rand::{rngs::SmallRng, SeedableRng};
+// ChaCha12 is a named, version-stable stream. SmallRng is explicitly
+// platform-dependent and may change across rand releases, which would silently
+// move seeded verification reference outputs.
+use rand_chacha::{rand_core::SeedableRng, ChaCha12Rng};
 pub const GRID: [usize; 3] = [512, 512, 208];
 pub const BINS: usize = 64 * 64 * 52;
 pub type Launch = ([f64; 3], [f64; 3]);
@@ -96,7 +99,7 @@ impl Model<'_> {
         }
         .prepare()
         .expect("valid optical grid");
-        let mut rng = SmallRng::seed_from_u64(seed);
+        let mut rng = ChaCha12Rng::seed_from_u64(seed);
         let mut out = Tally {
             count: [0; 10],
             track_roi: 0.,
