@@ -41,7 +41,7 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ryancinsight/kwavers
-          ref: 9131b7dfde0577c646c782915d2f7bb3d1dec57c
+          ref: 13d4a9d6b793a8e476159fa249f67cda2763f34c
           path: pstd-after
           clean: false
           persist-credentials: false
