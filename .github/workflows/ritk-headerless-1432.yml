@@ -32,7 +32,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ryancinsight/ritk
-          ref: fb5aac2f6616dfa97c6675db550e3f6bbd2b3d9d
+          ref: fb8e1d95d5afe84764570d254674060a36515fb3
           path: ritk-native-1432
           persist-credentials: false
           clean: false
@@ -41,7 +41,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "fb5aac2f6616dfa97c6675db550e3f6bbd2b3d9d"
+          test "$(git rev-parse HEAD)" = "fb8e1d95d5afe84764570d254674060a36515fb3"
           rustc -vV
           cargo test --locked --release -p ritk-dicom --lib --tests -- --nocapture 2>&1 | tee bare-native.log
           grep -F '::bare_native_datasets_share_the_scanner_and_preserve_geometry_and_pixels ... ok' bare-native.log
