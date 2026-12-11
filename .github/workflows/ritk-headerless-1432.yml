@@ -32,7 +32,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ryancinsight/ritk
-          ref: 1912566e7fbc309267a73555dd48bfd4da7f20e9
+          ref: efd4c71f6e80d761eb1b8b9f63149ba5a6d21f27
           path: ritk-native-1432
           persist-credentials: false
           clean: false
@@ -41,18 +41,27 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "1912566e7fbc309267a73555dd48bfd4da7f20e9"
+          test "$(git rev-parse HEAD)" = "efd4c71f6e80d761eb1b8b9f63149ba5a6d21f27"
           rustc -vV
           cargo test --locked --release -p ritk-dicom --lib --tests -- --nocapture 2>&1 | tee bare-native.log
           grep -F '::bare_native_datasets_share_the_scanner_and_preserve_geometry_and_pixels ... ok' bare-native.log
           grep -F '::bare_native_parser_does_not_guess_or_silently_discard_duplicate_elements ... ok' bare-native.log
+      - name: Test unique native syntax recovery and metadata repair
+        working-directory: ritk-native-1432
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo test --locked --release -p ritk-io --lib format::dicom::repair::native::tests -- --nocapture 2>&1 | tee native-recovery.log
+          for test in headerless_recovery_detects_each_native_syntax_and_wraps_existing_identities recovery_admits_repairable_uids_but_does_not_publish_invalid_file_meta recovery_refuses_missing_identity_invalid_identity_compression_and_truncation auto_recovery_refuses_a_wire_stream_with_two_credible_endian_interpretations; do
+            grep -F "::$test ... ok" native-recovery.log
+          done
       - name: Check provider formatting and Clippy
         working-directory: ritk-native-1432
         shell: bash
         run: |
           set -euo pipefail
-          cargo fmt -p ritk-dicom -- --check
-          cargo clippy --locked -p ritk-dicom --all-targets --all-features -- -D warnings
+          cargo fmt -p ritk-dicom -p ritk-io -- --check
+          cargo clippy --locked -p ritk-dicom -p ritk-io --all-targets --all-features -- -D warnings
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         if: always()
         with:
