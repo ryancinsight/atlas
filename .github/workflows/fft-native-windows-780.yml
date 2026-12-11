@@ -33,8 +33,9 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ryancinsight/apollo
-          ref: 6cce9a5d4f56e3f75d0577e2a0b401b605d4452b
+          ref: 1c64245d6d6cdbe931b110a9d472f2666a5fc23a
           path: fft-apollo
+          clean: false
           persist-credentials: false
       - name: Run native CUDA parity
         shell: powershell
