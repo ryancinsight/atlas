@@ -32,7 +32,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ryancinsight/ritk
-          ref: efd4c71f6e80d761eb1b8b9f63149ba5a6d21f27
+          ref: fb5aac2f6616dfa97c6675db550e3f6bbd2b3d9d
           path: ritk-native-1432
           persist-credentials: false
           clean: false
@@ -41,7 +41,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "efd4c71f6e80d761eb1b8b9f63149ba5a6d21f27"
+          test "$(git rev-parse HEAD)" = "fb5aac2f6616dfa97c6675db550e3f6bbd2b3d9d"
           rustc -vV
           cargo test --locked --release -p ritk-dicom --lib --tests -- --nocapture 2>&1 | tee bare-native.log
           grep -F '::bare_native_datasets_share_the_scanner_and_preserve_geometry_and_pixels ... ok' bare-native.log
@@ -55,27 +55,30 @@ jobs:
           for test in headerless_recovery_detects_each_native_syntax_and_wraps_existing_identities recovery_admits_repairable_uids_but_does_not_publish_invalid_file_meta recovery_refuses_missing_identity_invalid_identity_compression_and_truncation auto_recovery_refuses_a_wire_stream_with_two_credible_endian_interpretations; do
             grep -F "::$test ... ok" native-recovery.log
           done
+      - name: Verify transactional study repair and existing location callbacks
+        working-directory: ritk-native-1432
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo test --locked --release -p ritk-io --lib format::dicom::repair:: -- --nocapture 2>&1 | tee study-native.log
+          for test in study_recovery_preserves_mixed_sources_and_wraps_all_native_encodings unrecoverable_native_instances_roll_back_and_name_the_relative_source framed_corruption_never_falls_back_to_headerless_detection rejected_repair_depth_emits_no_provisional_locations_or_mutations; do
+            grep -F "::$test ... ok" study-native.log
+          done
+          cargo test --locked --release -p ritk-io --test dicom_tm_allocation -- --nocapture
+          cargo build --locked --release -p ritk-io --example repair_dicom_study
+      - name: Qualify standalone repair in Windows AsterSlice
+        if: runner.os == 'Windows'
+        working-directory: ritk-native-1432
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo test --locked --release -p ritk-snap --lib native_repair_ -- --nocapture 2>&1 | tee native-repair-ui.log
+          grep -F '::native_repair_can_recover_a_bare_study_before_opening_it ... ok' native-repair-ui.log
+          grep -F '::native_repair_without_open_study_asks_for_source_and_respects_cancellation ... ok' native-repair-ui.log
       - name: Check provider formatting and Clippy
         working-directory: ritk-native-1432
         shell: bash
         run: |
           set -euo pipefail
-          cargo fmt -p ritk-dicom -p ritk-io -- --check
+          cargo fmt -p ritk-dicom -p ritk-io -p ritk-snap -- --check
           cargo clippy --locked -p ritk-dicom -p ritk-io --all-targets --all-features -- -D warnings
-      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
-        if: always()
-        with:
-          repository: ryancinsight/ritk
-          ref: 20ee26d0f4295eb083c3c7b00da6159afd1822bf
-          path: ritk-tm-1431
-          persist-credentials: false
-          clean: false
-      - name: Confirm exact repair callback preflight regression
-        if: always()
-        working-directory: ritk-tm-1431
-        shell: bash
-        run: |
-          set -euo pipefail
-          test "$(git rev-parse HEAD)" = "20ee26d0f4295eb083c3c7b00da6159afd1822bf"
-          cargo test --locked --release -p ritk-io --lib rejected_repair_depth_emits_no_provisional_locations_or_mutations -- --nocapture 2>&1 | tee repair-preflight.log
-          grep -F '::rejected_repair_depth_emits_no_provisional_locations_or_mutations ... ok' repair-preflight.log
