@@ -32,7 +32,7 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ryancinsight/ritk
-          ref: 5894ac672a671546147cd5e41ed888299cd32507
+          ref: 63853e7bc6b23d0c83fe2a6ae2268116f29520ed
           path: ritk-native-1432
           persist-credentials: false
           clean: false
@@ -41,7 +41,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "5894ac672a671546147cd5e41ed888299cd32507"
+          test "$(git rev-parse HEAD)" = "63853e7bc6b23d0c83fe2a6ae2268116f29520ed"
           rustc -vV
           cargo test --locked --release -p ritk-dicom --lib --tests -- --nocapture 2>&1 | tee bare-native.log
           grep -F '::bare_native_datasets_share_the_scanner_and_preserve_geometry_and_pixels ... ok' bare-native.log
@@ -61,7 +61,7 @@ jobs:
         run: |
           set -euo pipefail
           cargo test --locked --release -p ritk-io --lib format::dicom::repair:: -- --nocapture 2>&1 | tee study-native.log
-          for test in study_recovery_preserves_mixed_sources_and_wraps_all_native_encodings unrecoverable_native_instances_roll_back_and_name_the_relative_source framed_corruption_never_falls_back_to_headerless_detection rejected_repair_depth_emits_no_provisional_locations_or_mutations repair_restores_missing_preamble_and_discards_retired_group_lengths; do
+          for test in study_recovery_preserves_mixed_sources_and_wraps_all_native_encodings unrecoverable_native_instances_roll_back_and_name_the_relative_source framed_corruption_never_falls_back_to_headerless_detection rejected_repair_depth_emits_no_provisional_locations_or_mutations repair_restores_missing_preamble_and_discards_retired_group_lengths existing_original_attributes_are_not_repaired_as_live_metadata nested_signatures_protect_the_entire_dataset_before_mutation repair_preserves_signed_sources_without_blocking_unsigned_repair repair_keeps_existing_original_attributes_and_their_historical_group_lengths; do
             grep -F "::$test ... ok" study-native.log
           done
           cargo test --locked --release -p ritk-io --test dicom_tm_allocation -- --nocapture
