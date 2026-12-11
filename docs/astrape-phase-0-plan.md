@@ -1,6 +1,6 @@
 # Astrape Phase 0: proposed charter and qualification plan
 
-Status: implementation authorized 2026-12-10; registration and release not qualified.
+Status: implementation authorized; registration and release not qualified.
 Decision: [Atlas #959](https://github.com/ryancinsight/atlas/issues/959).
 This plan does not register a package or amend accepted ADRs prematurely.
 
@@ -34,8 +34,19 @@ Proteus owns material response laws and Astrape owns their field balance.
   rectangular second-order curl and positive transpose; fixed edge projection.
   Higher-order, fused and device kernels remain to be qualified.
 
-These are draft candidates, not releases. Neither a native pass nor a runtime
-benchmark is implied by opening a pull request.
+- [Proteus #154](https://github.com/ryancinsight/proteus/pull/154): validated
+  isotropic Ohmic constitutive response; Astrape consumes this response, it
+  does not introduce a second material model.
+
+These are draft candidates, not releases. A local CPU integration must use one
+Aequitas source identity across all typed interfaces. The available Aequitas
+0.8.0 archive does not already provide the proposed magnetic flux density rate.
+The Horae, Leto, Gaia and Proteus Aequitas migrations change the common type
+identity; version and qualify those changes in their owning packages. Leto's
+Complex scalar compatibility with Eunomia 0.12.2 is tracked in
+[Leto #524](https://github.com/ryancinsight/leto/pull/524); do not treat its
+review hold as a release workaround. Keep GPU support out of the Phase 0
+consumer manifest until Hephaestus can resolve the same provider cohort.
 
 ## Phase 0 contract
 
@@ -62,7 +73,18 @@ Run against actual Rust production paths, not merely standalone formulas:
 vacuum and dielectric propagation, PEC cavity eigenfrequencies, discrete
 adjoint/divergence identities, charge continuity, Fresnel coefficients,
 conductive decay and skin depth, dipole angular pattern, polarization
-quadrature, peak/RMS SAR and CPML reflection at oblique incidence.
+quadrature, peak/RMS SAR and CPML reflection at oblique incidence. Separate the
+discrete conductive time-mode decay from spatial attenuation at a fixed
+frequency. The textbook skin-depth approximation is the high-conductivity
+limit, not a general oracle. Charge continuity must include the Ohmic midpoint
+current as well as impressed current (or explicitly account for each current in
+a split charge budget). Independence controls must fail when either current is
+dropped, even when divergence-of-curl still holds.
+
+An absorbing-layer qualification needs angle- and resolution-dependent tests
+with a sufficiently long settling period; a coarse-grid normal-incidence
+reflection result cannot qualify the grazing case. Check power-deposition tests
+for a factor of two when peak field amplitudes are substituted for RMS.
 Require order studies and error tolerances selected before execution,
 f32/f64 qualification, allocation and throughput measurements, and native
 backend parity when device execution is enabled.
@@ -84,8 +106,10 @@ backend parity when device execution is enabled.
 
 Verify the crates.io name before creating the repository (ADR 0056).
 The repository and first commit must contain a complete real, qualified
-vertical slice, not an empty scaffold. Registry availability and native
-qualification are still outstanding. Once qualified, the same delivery
+vertical slice, not an empty scaffold. On December 11, 2026, the crates.io package API and sparse index both
+returned 404 for `astrape`; recheck immediately before registration. An
+unindexed name is not a reservation. Native qualification of the full slice is
+still outstanding. Once qualified, the same delivery
 unit updates ADR 0055/0056/0032/0030/0036, the charter, .gitmodules, stack
 and naming tables, roadmap and architecture tests. Do not mark coverage
 present until this gate passes. Merge and publishing remain separately gated.
