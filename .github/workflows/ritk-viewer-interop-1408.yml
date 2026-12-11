@@ -35,15 +35,25 @@ jobs:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           repository: ryancinsight/ritk
-          ref: cd51d9ea08123abe64f93e37ae4ada3cee85df21
+          ref: c24fe068c3628944c6579e69744b12bae8e0aeaa
           path: ritk-tm-1431
           persist-credentials: false
+      - name: Probe installed viewer availability without opening clinical data
+        shell: bash
+        run: |
+          set -euo pipefail
+          if python3 --version >/dev/null 2>&1; then
+            py=python3
+          else
+            py=python
+          fi
+          "$py" atlas-ritk-viewer-qualification/scripts/qualification/ritk_tm_viewers.py --probe
       - name: Qualify exact repair-location candidate
         working-directory: ritk-tm-1431
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git rev-parse HEAD)" = "cd51d9ea08123abe64f93e37ae4ada3cee85df21"
+          test "$(git rev-parse HEAD)" = "c24fe068c3628944c6579e69744b12bae8e0aeaa"
           git rev-parse HEAD
           cargo fmt -p ritk-io -- --check
           cargo test --release --locked -p ritk-io --lib format::dicom::repair:: -- --nocapture 2>&1 | tee tm-repair-locations.log

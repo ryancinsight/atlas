@@ -154,8 +154,9 @@ def main():
                 str(slicer_exe), "--disable-settings", "--testing",
                 "--no-splash", "--no-main-window", "--python-script", str(script)
             ], env=env, timeout=240, capture_output=True, text=True)
-            (root / "slicer-output.txt").write_text(result.stdout + "\n" + result.stderr,
-                                                    encoding="utf-8")
+            status["slicer_exit_code"] = result.returncode
+            # Application startup logs may include local paths. Retain only
+            # the synthetic result, exit status and capability flag.
             if result.returncode or not (root / "slicer-result.json").is_file():
                 raise RuntimeError("Slicer did not complete the synthetic volume assertions")
             status["slicer_result"] = "passed"
@@ -167,4 +168,9 @@ def main():
 
 
 if __name__ == "__main__":
-    main()
+    if sys.argv[1:] == ["--probe"]:
+        slicer_exe, radiant = installed_apps()
+        print(json.dumps({"slicer_detected": slicer_exe is not None,
+                          "radiant_detected": radiant}))
+    else:
+        main()
