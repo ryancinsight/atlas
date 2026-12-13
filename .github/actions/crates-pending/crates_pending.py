@@ -49,7 +49,9 @@ INDEX_POLL_ATTEMPTS = 30
 
 
 # A release whose changelog section carries a `[major]` entry or a `### Breaking` heading.
-BREAKING_ENTRY = re.compile(r"\[major\]|^###\s+Breaking\b", re.IGNORECASE)
+# The `[major]` tag counts only where it classifies a list item, not where prose mentions it.
+BREAKING_ENTRY = re.compile(r"^\s*[-*+]\s+(?:\[[^\]]+\]\s*)*\[major\]|^###\s+Breaking\b",
+                            re.IGNORECASE)
 RELEASE = re.compile(r"^(\d+)\.(\d+)\.(\d+)(?:[-+].*)?$")
 
 
@@ -165,7 +167,8 @@ def compatibility_line(version: tuple[int, int, int]) -> tuple[int, ...]:
 def compatible_bump(version: str, published: list[str]) -> str | None:
     """The newest published release below `version` in the same Cargo compatibility line."""
     new = release(version)
-    if new is None:
+    # Cargo never resolves a caret requirement to a pre-release, so only releases are held.
+    if new is None or "-" in version:
         return None
     below = [(old, text) for text in published
              if (old := release(text)) is not None and old < new and "-" not in text]
@@ -194,7 +197,7 @@ def breaking_entries(text: str, version: str) -> list[str]:
         if line.startswith("## "):
             heading = line[3:]
             inside = "unreleased" in heading.lower() or re.search(
-                rf"(?<![\w.]){re.escape(version)}(?![\w.])", heading) is not None
+                rf"(?<![\w.-])(?:[\w-]*-)?v?{re.escape(version)}(?![\w.])", heading) is not None
             continue
         if inside and BREAKING_ENTRY.search(line):
             found.append(line.strip())

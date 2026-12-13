@@ -835,10 +835,6 @@ class ActionScriptTests(unittest.TestCase):
             "PUBLISH_OUTCOME": "${{ inputs.publish-outcome }}", "GH_TOKEN": "${{ github.token }}"})
 
 
-if __name__ == "__main__":
-    unittest.main()
-
-
 class BreakingChangeInCompatibleBumpTests(unittest.TestCase):
     """A version inside its predecessor's Cargo compatibility line must not carry breaking entries."""
 
@@ -864,6 +860,7 @@ class BreakingChangeInCompatibleBumpTests(unittest.TestCase):
         self.assertIsNone(cp.compatible_bump("0.0.4", ["0.0.3"]))
         self.assertIsNone(cp.compatible_bump("0.12.2", []))
         self.assertIsNone(cp.compatible_bump("0.12.2", ["0.12.2-rc.1"]))
+        self.assertIsNone(cp.compatible_bump("0.12.2-rc.1", ["0.12.1"]))
 
     def test_breaking_entries_read_unreleased_and_the_version_section_only(self) -> None:
         self.assertEqual(len(cp.breaking_entries(self.UNRELEASED_MAJOR, "0.12.2")), 2)
@@ -871,6 +868,13 @@ class BreakingChangeInCompatibleBumpTests(unittest.TestCase):
         self.assertEqual(cp.breaking_entries(released, "0.12.2"), ["- [major] narrowed"])
         self.assertEqual(cp.breaking_entries(released, "0.12.20"), [])
         self.assertEqual(cp.breaking_entries("## [Unreleased]\n\n- [patch] fix\n", "0.12.2"), [])
+        prose = "## [Unreleased]\n\n- [patch] Hold bumps that carry a `[major]` entry.\n"
+        self.assertEqual(cp.breaking_entries(prose, "0.12.2"), [])
+        tagged = "## Unreleased\n\n* [arch] [major] split the crate\n"
+        self.assertEqual(cp.breaking_entries(tagged, "0.12.2"), ["* [arch] [major] split the crate"])
+        for heading in ("## v0.12.2", "## eunomia-v0.12.2 - 2026-12-09", "## 0.12.2"):
+            self.assertEqual(len(cp.breaking_entries(f"{heading}\n\n- [major] x\n", "0.12.2")), 1, heading)
+        self.assertEqual(cp.breaking_entries("## 10.12.2\n\n- [major] x\n", "0.12.2"), [])
 
     def test_the_eunomia_0_12_2_release_is_held(self) -> None:
         root, manifest = self.workspace(self.UNRELEASED_MAJOR, member=True)
@@ -920,3 +924,6 @@ class BreakingChangeInCompatibleBumpTests(unittest.TestCase):
         with contextlib.redirect_stdout(out), self.assertRaises(SystemExit):
             cp.command_plan(OWNER, registry, with_root, no_sleep)
         self.assertIn("::error::eunomia 0.12.2 is a compatible bump", out.getvalue())
+
+if __name__ == "__main__":
+    unittest.main()
