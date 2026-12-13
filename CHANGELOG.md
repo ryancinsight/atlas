@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- [patch] Add the [v1.0.0 readiness audit and patch roadmap](docs/coordination/v1-release/roadmap.md): 122 patch releases from 0.1.0 to 0.9.9, root fixes in Leto and Coeus for gaps RITK would otherwise work around, a scheduled cross-repository redundancy hunt, and ten open decisions with the patch each one gates.
 - [patch] Give Atlas pin verification time to report an unavailable result after process cleanup. The compile gate uses one committed snapshot to select and report the Aequitas and Eunomia revisions.
 - [arch] Register the Panacea provider pin and an Atlas reference analysis for pharmacology evidence, analytical PK, and compartment transport. [ADR 0074](docs/adr/0074-panacea-pharmacology-promotion.md)
 
