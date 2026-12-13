@@ -844,8 +844,7 @@ class BreakingChangeInCompatibleBumpTests(unittest.TestCase):
         "### Fixed\n\n- Quiet signaling NaNs.\n\n## [0.12.1]\n\n- [major] older entry\n")
 
     def workspace(self, changelog: str | None, *, member: bool = False) -> tuple[str, str]:
-        root = tempfile.mkdtemp()
-        self.addCleanup(shutil.rmtree, root)
+        root = self.enterContext(tempfile.TemporaryDirectory())
         crate = Path(root, "crates", "eunomia") if member else Path(root)
         crate.mkdir(parents=True, exist_ok=True)
         if changelog is not None:
