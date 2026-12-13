@@ -4,10 +4,10 @@
 
 ## 0.1.0 - 2026-12-13
 
-First Atlas integration release. The version names the tested set of member
-gitlink pins recorded at tag `v0.1.0`; each member keeps its own version.
-Later Atlas releases follow the patch order in the
-[v1.0.0 roadmap](docs/coordination/v1-release/roadmap.md).
+First Atlas release. The version names this commit of Atlas at tag `v0.1.0`:
+its reusable workflows, hooks, schemas, tools and member pins. Each member
+keeps its own version. Later Atlas releases are numbered in landing order, as
+the [v1.0.0 roadmap](docs/coordination/v1-release/roadmap.md) sets out.
 
 - [patch] Hold a version-change publish whose version stays in its predecessor's Cargo compatibility line while the changelog lists `[major]` or `### Breaking` entries for it. Eunomia 0.12.2 shipped two breaking changes this way on 2026-12-09 and broke clean builds of `leto-ops` 0.52.0; the plan step now fails and publishes nothing.
 - [patch] Add the [v1.0.0 readiness audit and patch roadmap](docs/coordination/v1-release/roadmap.md): 123 patch releases from 0.1.0 to 0.9.9, root fixes in Leto and Coeus for gaps RITK would otherwise work around, a scheduled cross-repository redundancy hunt, and ten decisions, seven adopted on 2026-12-13, with the patch each one gates.
