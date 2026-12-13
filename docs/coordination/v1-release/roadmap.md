@@ -8,7 +8,7 @@ Atlas is at the start of its own v1 plan: 2 of 94 sprint exits are checked, and 
 
 Three things matter more than the remaining checklist rows:
 
-- **The definition of v1 is unsigned.** [ADR 0072](https://github.com/ryancinsight/atlas/blob/main/docs/adr/0072-stack-stability-qualification.md), which says what stack stability means, is still Proposed.
+- **The definition of v1 is unsigned.** [ADR 0072](../../adr/0072-stack-stability-qualification.md), which says what stack stability means, is still Proposed.
 - **Atlas has never cut a version.** The repo has zero Git tags, and its CHANGELOG has one heading, Unreleased, over 1,270 lines. The sprint numbers (v0.1.8, v0.1.10) exist only as text. Members such as RITK call Atlas's reusable workflows pinned to nine different raw commit SHAs.
 - **Full four-framework parity is in the 1.0 gate.** Of 38,096 NumPy, JAX, PyTorch and TensorFlow declarations, 37,998 are unmapped. Left as a gate, this alone puts 1.0 out of reach.
 
@@ -70,7 +70,7 @@ RITK also depends on atlas members for four operations that it planned to write 
 
 ## Monomorphization chances and overlapping PRs
 
-Seven PRs are open. #968 advances 23 drifted member pins (RITK to `2c8b80e`) and covers most of the pin moves in #949, #955 and #956; two of those three (#949 at `233057f`, #956 at `85f8f25`) would also move RITK's pin backwards from main's `8bc8717`. So #968 lands first, and the other three keep only their non-pin content.
+Six other PRs are open. #968 advances 23 drifted member pins (RITK to `2c8b80e`) and covers most of the pin moves in #949, #955 and #956; two of those three (#949 at `233057f`, #956 at `85f8f25`) would also move RITK's pin backwards from main's `8bc8717`. So #968 lands first, and the other three keep only their non-pin content.
 
 | PR | What it does | Overlap or problem | Suggested action |
 | --- | --- | --- | --- |
@@ -106,7 +106,7 @@ Related duplication: #953 asks to merge the xtask tooling copied across CFDrs, K
 
 The roadmap runs nine minors and 123 patch releases before beta, RC and 1.0.0, including a scheduled cross-repo hunt lane for duplicates, monomorphization and modularity. Each minor opens with its x.0 tag, then patches x.1, x.2 and so on, one reviewed, merged PR each. The dependency order is Atlas's own: foundation providers, numerical, runtime and data, the blocked edges, products, distribution, hardware, freeze.
 
-**How patches are numbered.** Atlas's [sprints.md](https://github.com/ryancinsight/atlas/blob/main/docs/coordination/v1-release/sprints.md) pre-assigns ten slots per minor (x.0 to x.9), so v0.1.8 and v0.1.9 closed before v0.1.0 and nothing was tagged. Here a patch number is given when the PR merges, in landing order, and the tag goes on that merge. The planned numbers below are the expected order; if two land the other way round, swap their numbers at tag time. Sprint-row IDs from sprints.md are kept in brackets, such as (row 0.1.4), so the two documents stay linked.
+**How patches are numbered.** Atlas's [sprints.md](sprints.md) pre-assigns ten slots per minor (x.0 to x.9), so v0.1.8 and v0.1.9 closed before v0.1.0 and nothing was tagged. Here a patch number is given when the PR merges, in landing order, and the tag goes on that merge. The planned numbers below are the expected order; if two land the other way round, swap their numbers at tag time. Sprint-row IDs from sprints.md are kept in brackets, such as (row 0.1.4), so the two documents stay linked.
 
 **The review loop every patch goes through.** A patch is one Atlas PR that moves pins and records evidence. Before merge: CI green on the pinned overlay, version guard, conformance ratchet and the scoped pin-drift check; then a subagent judge checks it for overlap with other open PRs and for monomorphization chances; findings are fixed in the same PR and re-judged. After merge: tag `v0.x.y` and cut its CHANGELOG section. The tables list only review beyond this loop.
 
@@ -161,7 +161,7 @@ These 14 patches add to the minors' own numbering: v0.1 ends at 0.1.17 (0.1.17 i
 | Patch | Scope | Extra review | Exit check | Runs |
 | --- | --- | --- | --- | --- |
 | 0.1.0 | Tag current main; move the Unreleased CHANGELOG into 0.1.0; adopt landing-order numbering | none | Tag `v0.1.0` exists; CHANGELOG has a 0.1.0 section | First |
-| 0.1.1 | Land #968: advance the 23 drifted member pins to their default tips | Judge checks each pin is a descendant of main's; overlap with #949, #955, #956 resolved in their favour of the newer pin | Nightly pin-drift green; no pin older than main | After 0.1.0 |
+| 0.1.1 | Land #968: advance the 23 drifted member pins to their default tips | Judge checks each pin is a descendant of main's; overlap with #949, #955, #956 resolved in favour of the newer pin | Nightly pin-drift green; no pin older than main | After 0.1.0 |
 | 0.1.2 | Land #956 rebased onto #968: GPU stack guard only | No pin moves left in the diff; 106 guard tests | Version guard reports 0 GPU mismatches on main; #954 closed | After 0.1.1 |
 | 0.1.3 | Land #955 rebased onto #968: ADR 0075 entry and Kwavers grid workflows | ADR 0075 entry matches the #968 pins | Gaia and Kwavers pins on main; Kwavers UST workflows pass | After 0.1.1; parallel with 0.1.2 |
 | 0.1.4 | Land #949 rebased onto #968: Panacea reference qualification | Panacea reference suite passes at the #968 pin | Panacea row in register at the new pin | After 0.1.1; parallel |
@@ -177,7 +177,7 @@ These 14 patches add to the minors' own numbering: v0.1 ends at 0.1.17 (0.1.17 i
 | 0.1.14 | Finish or retire #938's 25 held items | Each item closed or moved to a minor | #938 closed | Parallel |
 | 0.1.17 | Scope pin-drift to changed members on PRs; keep a scheduled whole-stack drift run and a weekly pin train (decision 4) | Test that a 2-pin PR passes while other members drift | Small pin PRs no longer blocked by unrelated drift | After 0.1.1 |
 
-v0.2.0 opens when 0.1.0 to 0.1.17 are all tagged.
+0.1.15 and 0.1.16 are hunt patches and sit in the hunt table above. v0.2.0 opens when 0.1.0 to 0.1.17 are all tagged.
 
 ### v0.2.x · Foundation contracts (waves 1 and 2)
 
@@ -215,7 +215,7 @@ Each provider's type-suffixed clones are collapsed in the patch before its contr
 | 0.3.10 | Electra, Ares, CFDrs solver replays on these providers (row 0.3.8) | none | Replays green | After 0.3.2, 0.3.7 |
 | 0.3.11 | Baseline science and viewer smoke outputs; file regressions (row 0.3.9) | none | Every regression has an issue | Last sprint row |
 
-**Coeus and Leto root fixes for RITK.** The RITK plan found four gaps that it was going to work around locally. These patches fix them in the provider instead, and they land before Coeus is qualified in 0.4.4, so RITK's 0.8.0 can pin them and drop its workarounds. I checked each gap at the pinned commits: Coeus has `resize_1d` and `resize_2d` but no 3-D resize; Leto's `SumAxis` and `MeanAxis` fold in the element type, so an f32 volume sums in f32; and Coeus has no morphology, distance-map or level-set ops.
+**Coeus and Leto root fixes for RITK.** The RITK plan found four gaps that it was going to work around locally. These patches fix them in the provider instead, and they land before Coeus is qualified in 0.4.4, so RITK's 0.8.0 can pin them and drop its workarounds. Each gap was checked at the pinned commits: Coeus has `resize_1d` and `resize_2d` but no 3-D resize; Leto's `SumAxis` and `MeanAxis` fold in the element type, so an f32 volume sums in f32; and Coeus has no morphology, distance-map or level-set ops.
 
 | Patch | Scope | Extra review | Exit check | Runs |
 | --- | --- | --- | --- | --- |
