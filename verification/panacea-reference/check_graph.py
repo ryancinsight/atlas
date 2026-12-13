@@ -46,7 +46,8 @@ require(
 )
 providers = runtime(panacea)
 require(
-    providers.keys() == {"aequitas", "eunomia", "horae-time", "libm", "serde", "serde_json"},
+    providers.keys()
+    == {"aequitas", "eunomia", "horae-time", "libm", "serde", "serde_json", "typenum"},
     f"Unexpected Panacea runtime dependencies: {', '.join(sorted(providers))}",
 )
 # Panacea enables libm's `arch` feature for Eunomia's fused arithmetic.
@@ -68,4 +69,10 @@ for name in ("aequitas", "eunomia", "horae-time"):
 require(
     runtime(providers["aequitas"])["eunomia"] == providers["eunomia"],
     "Aequitas and Panacea must share Eunomia",
+)
+# Panacea 0.7.0-alpha.16 names type-level dimensions directly; they must be the
+# same typenum package Aequitas encodes its quantities with.
+require(
+    runtime(providers["aequitas"])["typenum"] == providers["typenum"],
+    "Aequitas and Panacea must share typenum",
 )
