@@ -837,3 +837,86 @@ class ActionScriptTests(unittest.TestCase):
 
 if __name__ == "__main__":
     unittest.main()
+
+
+class BreakingChangeInCompatibleBumpTests(unittest.TestCase):
+    """A version inside its predecessor's Cargo compatibility line must not carry breaking entries."""
+
+    UNRELEASED_MAJOR = (
+        "# Changelog\n\n## [Unreleased]\n\n### Breaking\n\n"
+        "- [major] `Complex<T>` is a `NumericElement` only for `T: RealElement`.\n\n"
+        "### Fixed\n\n- Quiet signaling NaNs.\n\n## [0.12.1]\n\n- [major] older entry\n")
+
+    def workspace(self, changelog: str | None, *, member: bool = False) -> tuple[str, str]:
+        root = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, root)
+        crate = Path(root, "crates", "eunomia") if member else Path(root)
+        crate.mkdir(parents=True, exist_ok=True)
+        if changelog is not None:
+            Path(root, "CHANGELOG.md").write_text(changelog, encoding="utf-8")
+        return root, str(crate / "Cargo.toml")
+
+    def test_compatibility_lines_follow_cargo_caret_rules(self) -> None:
+        self.assertEqual(cp.compatible_bump("0.12.2", ["0.12.0", "0.12.1", "0.11.0"]), "0.12.1")
+        self.assertIsNone(cp.compatible_bump("0.13.0", ["0.12.1"]))
+        self.assertEqual(cp.compatible_bump("1.4.0", ["1.3.9", "0.9.0"]), "1.3.9")
+        self.assertIsNone(cp.compatible_bump("2.0.0", ["1.3.9"]))
+        self.assertIsNone(cp.compatible_bump("0.0.4", ["0.0.3"]))
+        self.assertIsNone(cp.compatible_bump("0.12.2", []))
+        self.assertIsNone(cp.compatible_bump("0.12.2", ["0.12.2-rc.1"]))
+
+    def test_breaking_entries_read_unreleased_and_the_version_section_only(self) -> None:
+        self.assertEqual(len(cp.breaking_entries(self.UNRELEASED_MAJOR, "0.12.2")), 2)
+        released = "## [0.12.2] - 2026-12-09\n\n- [major] narrowed\n\n## [0.12.1]\n\n- [major] old\n"
+        self.assertEqual(cp.breaking_entries(released, "0.12.2"), ["- [major] narrowed"])
+        self.assertEqual(cp.breaking_entries(released, "0.12.20"), [])
+        self.assertEqual(cp.breaking_entries("## [Unreleased]\n\n- [patch] fix\n", "0.12.2"), [])
+
+    def test_the_eunomia_0_12_2_release_is_held(self) -> None:
+        root, manifest = self.workspace(self.UNRELEASED_MAJOR, member=True)
+        package = dict(pkg("eunomia", "0.12.2"), manifest_path=manifest)
+        registry = Registry({"eunomia": ["0.12.0", "0.12.1"]}, {"eunomia": [OWNER]})
+        plan = cp.select({"packages": [package], "workspace_root": root}, OWNER, registry, no_sleep)
+        self.assertEqual(plan.pending, [])
+        self.assertEqual(len(plan.blocked), 1)
+        self.assertIn("eunomia 0.12.2 is a compatible bump from 0.12.1", plan.blocked[0])
+        self.assertIn("(and 1 more)", plan.blocked[0])
+
+    def test_an_incompatible_bump_may_carry_breaking_entries(self) -> None:
+        root, manifest = self.workspace(self.UNRELEASED_MAJOR)
+        package = dict(pkg("eunomia", "0.13.0"), manifest_path=manifest)
+        registry = Registry({"eunomia": ["0.12.1"]}, {"eunomia": [OWNER]})
+        plan = cp.select({"packages": [package], "workspace_root": root}, OWNER, registry, no_sleep)
+        self.assertEqual((plan.pending, plan.blocked), (["eunomia"], []))
+
+    def test_a_compatible_bump_without_breaking_entries_publishes(self) -> None:
+        root, manifest = self.workspace("## [Unreleased]\n\n- [patch] quiet NaNs\n")
+        package = dict(pkg("eunomia", "0.12.3"), manifest_path=manifest)
+        registry = Registry({"eunomia": ["0.12.2"]}, {"eunomia": [OWNER]})
+        plan = cp.select({"packages": [package], "workspace_root": root}, OWNER, registry, no_sleep)
+        self.assertEqual((plan.pending, plan.blocked), (["eunomia"], []))
+
+    def test_a_workspace_without_a_changelog_is_not_held(self) -> None:
+        root, manifest = self.workspace(None, member=True)
+        package = dict(pkg("eunomia", "0.12.2"), manifest_path=manifest)
+        registry = Registry({"eunomia": ["0.12.1"]}, {"eunomia": [OWNER]})
+        plan = cp.select({"packages": [package], "workspace_root": root}, OWNER, registry, no_sleep)
+        self.assertEqual(plan.pending, ["eunomia"])
+
+    def test_plan_fails_and_publishes_nothing_when_a_bump_is_held(self) -> None:
+        root, manifest = self.workspace(self.UNRELEASED_MAJOR)
+        cargo = Cargo([dict(pkg("eunomia", "0.12.2"), manifest_path=manifest)])
+
+        def with_root(argv):
+            result = cargo(argv)
+            if argv[:2] == ["cargo", "metadata"]:
+                data = json.loads(result.stdout)
+                data["workspace_root"] = root
+                result = subprocess.CompletedProcess(argv, 0, json.dumps(data), "")
+            return result
+
+        registry = Registry({"eunomia": ["0.12.1"]}, {"eunomia": [OWNER]})
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), self.assertRaises(SystemExit):
+            cp.command_plan(OWNER, registry, with_root, no_sleep)
+        self.assertIn("::error::eunomia 0.12.2 is a compatible bump", out.getvalue())
