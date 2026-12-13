@@ -8,7 +8,7 @@
 | Relates to | [ADR 0072](../../adr/0072-stack-stability-qualification.md), [ADR 0060](../../adr/0060-publish-order-optional-dependencies.md), [parity work packages](../../parity/execution.md) |
 | Index reference | [Coordination index](../INDEX.md) |
 
-Start independent foundation work together. Let each consumer advance when its actual dependency and product-path evidence are ready. The [sprint checklist](sprints.md) gives Atlas a separate exit at every patch through v0.9.9, followed by beta, RC and v1.0.0. The [patch roadmap](roadmap.md) turns those exits into 122 tagged patch releases, each one reviewed and merged on its own, and adds a scheduled cross-repository hunt for duplicated code, monomorphization and modularity. The [member and crate plan](members.md) assigns the same handoffs to each owner. [Atlas's execution backlog](../../../backlog/atlas-stable-stack-001.md) tracks the open decisions and final promotion.
+Start independent foundation work together. Let each consumer advance when its actual dependency and product-path evidence are ready. The [sprint checklist](sprints.md) gives Atlas a separate exit at every patch through v0.9.9, followed by beta, RC and v1.0.0. The [patch roadmap](roadmap.md) turns those exits into 123 tagged patch releases, each one reviewed and merged on its own, and adds a scheduled cross-repository hunt for duplicated code, monomorphization and modularity. The [member and crate plan](members.md) assigns the same handoffs to each owner. [Atlas's execution backlog](../../../backlog/atlas-stable-stack-001.md) tracks the open decisions and final promotion.
 
 ## Review baseline
 

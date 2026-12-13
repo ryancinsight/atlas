@@ -4,7 +4,7 @@ Status: planning baseline, audited at `baff919` on 2026-12-13. Patch numbers are
 
 ## Where atlas stands
 
-Atlas is at the start of its own v1 plan: 2 of 94 sprint exits are checked, and none of the 31 rows in the qualification register (30 members plus Atlas) has any qualification evidence yet. The plan already sequences nine 0.x minors before beta, RC and 1.0.0, and that spine is sound. I keep it, and break each minor into the patch releases that actually ship: 122 in all, each one reviewed, revised, merged and tagged on its own. That includes four that fix the Coeus and Leto gaps RITK was going to work around, and 14 that hunt down code duplicated between members on a schedule. Ten decisions of yours gate specific patches, and most of the rest can run in parallel lanes.
+Atlas is at the start of its own v1 plan: 2 of 94 sprint exits are checked, and none of the 31 rows in the qualification register (30 members plus Atlas) has any qualification evidence yet. The plan already sequences nine 0.x minors before beta, RC and 1.0.0, and that spine is sound. This roadmap keeps it and breaks each minor into the patch releases that actually ship: 123 in all, each one reviewed, revised, merged and tagged on its own. That includes four that fix the Coeus and Leto gaps RITK was going to work around, and 14 that hunt down code duplicated between members on a schedule. Ten decisions gate specific patches; seven were settled on 2026-12-13, and most of the remaining patches can run in parallel lanes.
 
 Three things matter more than the remaining checklist rows:
 
@@ -25,10 +25,10 @@ Atlas is a meta-repo, so its public API is not a crate. It is what 30 members co
 | 3 | Reusable workflows have a versioned contract (for example `@v1`) | Not met | RITK calls 8 Atlas workflows at 9 raw SHAs; two different SHAs for `semver-gate.yml` |
 | 4 | Member set frozen | Not met | Panacea joined Dec 8 (plan says 29, `.gitmodules` has 30); Astrape proposed in #959 |
 | 5 | Every member qualified in the register | Not met | 31 rows, all `not_qualified`, 0 evidence records |
-| 6 | Critical features pass end to end | Not met | 69 feature IDs registered; no receipts |
+| 6 | Critical features pass end to end | Not met | 71 feature IDs registered; no receipts |
 | 7 | Pins coherent and current | Partly | Stack overlay aligned; pin-drift blocks PRs over 10 members' drift |
 | 8 | One GPU and provider version per stack | Pending | #956 adds the guard and reaches zero mismatches; not merged |
-| 9 | Debt ratchets at or near zero for release-blocking classes | Not met | 339 production unwraps, 446 allow sites, 207 type-suffixed clones (totals in the conformance baseline) |
+| 9 | Debt ratchets at or near zero for release-blocking classes | Not met | 339 production unwraps, 446 allow sites, 213 type-suffixed clones (totals in the conformance baseline) |
 | 10 | Atlas CI reliable | Partly | 19 workflows; #950 shared conformance job times out before reporting success |
 | 11 | Distribution channels decided | Not met | Harmonia private edge (F15); Python floor and changelog generator undecided |
 | 12 | Parity scoped to what 1.0 ships | Not met | 37,998 of 38,096 declarations unmapped; full parity is in v0.8 |
@@ -52,9 +52,9 @@ The whole stack is no closer to 1.0 than its slowest required handoff, and the s
 | Eunomia and Hermes | 0.12.x and 0.10.x | 1 and 2 | F01/F03 scalar and SIMD contracts | 34 and 26 type-suffixed clones in the two lowest providers |
 | Panacea | 0.6.x, joined Dec 8 | n/a | Two critical features added; register row open | #949 pin not merged |
 
-Atlas itself has 77 ADRs, 19 workflows, about 140 backlog items and a 947-line gap audit. The planning is thorough. What is missing is execution evidence: every register row is `not_qualified`, and the checked sprint rows (v0.1.8, v0.1.9) are planning steps, not qualification.
+Atlas itself has 75 ADRs (0001 to 0076, 0052 unused), 19 workflows, about 140 backlog items and a 947-line gap audit. The planning is thorough. What is missing is execution evidence: every register row is `not_qualified`, and the checked sprint rows (v0.1.8, v0.1.9) are planning steps, not qualification.
 
-I could not confirm from the Atlas repo whether the AsterSlice Enhanced per-frame windows still wait on a `ritk-io` change. The RITK thread owns that check.
+The Atlas repo does not show whether the AsterSlice Enhanced per-frame windows still wait on a `ritk-io` change. That check belongs to RITK's own plan.
 
 ## How atlas 1.0 and ritk 1.0 depend on each other
 
@@ -70,19 +70,20 @@ RITK also depends on atlas members for four operations that it planned to write 
 
 ## Monomorphization chances and overlapping PRs
 
-Three of the five open PRs would move RITK's pin backwards if merged as they stand. Main's RITK pin is `8bc8717` (the PackedRows merge, set by #967 on Dec 12), and each PR's pin is an ancestor of it.
+Seven PRs are open. #968 advances 23 drifted member pins (RITK to `2c8b80e`) and covers most of the pin moves in #949, #955 and #956; two of those three (#949 at `233057f`, #956 at `85f8f25`) would also move RITK's pin backwards from main's `8bc8717`. So #968 lands first, and the other three keep only their non-pin content.
 
 | PR | What it does | Overlap or problem | Suggested action |
 | --- | --- | --- | --- |
+| #968 | Advances all 23 drifted member pins to their default tips | Supersedes the pin moves in #949, #955, #956; also edits `verification/panacea-reference/*` | Land first (0.1.1) |
 | #965 | Draft preflight for RITK #1358 pin and ARCH-008 ratchet | Superseded by merged #967; author left it open to close | Close |
-| #956 | One GPU dependency stack; pins Athena, CFDrs, Helios, RITK | RITK pin `85f8f25` is older than main; pin-drift check blocks it over drift in 10 other members | Rebase to main's RITK pin, then merge; it closes #954 |
-| #955 | Pins Gaia `gaia-cartesian` 0.1.8 and Kwavers grid consumers | RITK pin `ed03e4b` older than main; same pin-drift block | Rebase and merge; this is the Gaia-for-grids work |
-| #949 | Pins Panacea 0.6.1, Mnemosyne, RITK | RITK pin `233057f` older than main | Rebase and merge |
-| #957 | Batches pre-push cargo gates for Windows | Hook-only; no overlap found | Review and merge |
+| #956 | One GPU dependency stack; pins Athena, CFDrs, Helios, RITK | RITK pin older than main; pin moves overlap #968 | Rebase onto #968 and keep the version-guard change; it closes #954 |
+| #955 | Pins Gaia `gaia-cartesian` 0.1.8 and Kwavers grid consumers | Gaia and Kwavers pin moves overlap #968 | Rebase onto #968 and keep the ADR 0075 entry and workflow changes |
+| #949 | Pins Panacea 0.6.1, Mnemosyne, RITK | RITK pin older than main; overlaps #968's Panacea pin and reference files | Rebase onto #968 and keep the Panacea reference qualification |
+| #957 | Batches pre-push cargo gates for Windows | Draft; hook-only; no overlap found | Review and merge |
 
 The pin-drift gate is the systemic problem. It blocks any PR that moves a few pins whenever other members have drifted, so small patch PRs stall. Scoping it to the changed members on PRs, and running whole-stack drift on a schedule with a weekly pin train, keeps pins current without blocking every patch.
 
-**Monomorphization.** The conformance check already counts type-suffixed clones (functions copied per type, such as `_f32` and `_f64`). They total 207 across the stack, and most sit in low-wave providers whose contracts freeze early:
+**Monomorphization.** The conformance check already counts type-suffixed clones (functions copied per type, such as `_f32` and `_f64`). They total 213 across the stack, and most sit in low-wave providers whose contracts freeze early:
 
 | Member | Type-suffixed clones | Wave | Freeze sprint |
 | --- | --: | --: | --- |
@@ -92,8 +93,10 @@ The pin-drift gate is the systemic problem. It blocks any PR that moves a few pi
 | Eunomia | 34 | 1 | v0.2.1 |
 | Hermes | 26 | 2 | v0.2.6 |
 | Apollo | 14 | 5 | v0.3.4 |
+| Kwavers | 5 | 9 | v0.6.x |
+| Gaia | 4 | 7 | v0.3.9 |
 
-The count matches names only, so some entries will be legitimate, such as byte readers like `read_u16` in file-format code in Consus and RITK. Each one needs a look before it is called a clone.
+Helios (4) and Leto (2) hold the other six. The count matches names only, so some entries will be legitimate, such as byte readers like `read_u16` in file-format code in Consus and RITK. Each one needs a look before it is called a clone.
 
 Collapsing a provider's clones into one generic is a breaking change, so it costs least in the same minor that freezes that provider's contract. After the freeze it becomes a major on that package line. The roadmap puts each cleanup in the minor where its provider freezes. Scattered containers (146 total, ARCH-008) follow the same rule for RITK, Kwavers and Gaia.
 
@@ -101,7 +104,7 @@ Related duplication: #953 asks to merge the xtask tooling copied across CFDrs, K
 
 ## Roadmap to 1.0.0
 
-The roadmap runs nine minors and 122 patch releases before beta, RC and 1.0.0, including a scheduled cross-repo hunt lane for duplicates, monomorphization and modularity. Each minor opens with its x.0 tag, then patches x.1, x.2 and so on, one reviewed, merged PR each. The dependency order is Atlas's own: foundation providers, numerical, runtime and data, the blocked edges, products, distribution, hardware, freeze.
+The roadmap runs nine minors and 123 patch releases before beta, RC and 1.0.0, including a scheduled cross-repo hunt lane for duplicates, monomorphization and modularity. Each minor opens with its x.0 tag, then patches x.1, x.2 and so on, one reviewed, merged PR each. The dependency order is Atlas's own: foundation providers, numerical, runtime and data, the blocked edges, products, distribution, hardware, freeze.
 
 **How patches are numbered.** Atlas's [sprints.md](https://github.com/ryancinsight/atlas/blob/main/docs/coordination/v1-release/sprints.md) pre-assigns ten slots per minor (x.0 to x.9), so v0.1.8 and v0.1.9 closed before v0.1.0 and nothing was tagged. Here a patch number is given when the PR merges, in landing order, and the tag goes on that merge. The planned numbers below are the expected order; if two land the other way round, swap their numbers at tag time. Sprint-row IDs from sprints.md are kept in brackets, such as (row 0.1.4), so the two documents stay linked.
 
@@ -113,7 +116,7 @@ The roadmap runs nine minors and 122 patch releases before beta, RC and 1.0.0, i
 
 Today the conformance ratchet only looks inside one repo at a time. The same primitive written again in four members never shows up. This lane adds a cross-repo hunt that runs on a schedule, a rule for which member owns each shared primitive, and consolidation patches in every minor. A minor doesn't close until its hunt targets are met.
 
-**What the first cross-repo scan found.** I scanned the Rust sources of all 30 members on their default branches on Dec 13. Name matches are leads to confirm, not proof. Identical bodies are exact clones of 8 or more lines after stripping whitespace and comments.
+**What the first cross-repo scan found.** The scan covered the Rust sources of all 30 members on their default branches on Dec 13. Name matches are leads to confirm, not proof. Identical bodies are exact clones of 8 or more lines after stripping whitespace and comments.
 
 | Area | Where the copies are | Owner it belongs in |
 | --- | --- | --- |
@@ -146,34 +149,35 @@ FFT is the counter-example: Kwavers, RITK and Coeus already call Apollo instead 
 | 0.3.18 | Identical helper bodies: `require_contiguous`, `clamp`, `assert_rejects` | none | Identical-body class at zero for helpers | Parallel |
 | 0.4.12 | Tensor op types and storage: Coeus, Hephaestus, Leto overlap on `AddOp`, `BinaryOp`, `Storage`, `Layout` | Follows the ADR 0073 decision | One definition per op type, or a written reason | After 0.4.0 |
 | 0.4.13 | Monomorphization sweep of Hermes (26) and Eunomia (34) type-suffixed functions | Benchmarks show generic versions keep their speed | Both at their justified floor | Parallel |
-| 0.5.12 | Grids onto Gaia: Kwavers and RITK grid structs, Electra and Hyperion adopt `gaia-cartesian` (ties to #955) | Spacing and origin parity tests | Grid structs outside Gaia at their justified floor | After 0.5.0 |
+| 0.5.12 | Remaining grids onto Gaia: Kwavers, Electra and Hyperion adopt `gaia-cartesian` (RITK and CFDrs moved in 0.3.9) | Spacing and origin parity tests | Grid structs outside Gaia at their justified floor | After 0.5.0 |
 | 0.6.10 | Monomorphization sweep of RITK (44), CFDrs (41) and Apollo (14) | Benchmarks per collapsed family | Each at its justified floor | Parallel |
 | 0.7.11 | Modularity: split oversized crates, break dependency cycles, trim public surface the report flags | SemVer check per package | Modularity report has no open finding | Parallel |
 | 0.8.10 | Final hunt: every cross-repo and type-suffixed class at zero or waived | Independent judge review of each waiver | Ratchet baseline at its floor | Last in v0.8 |
 
-These 14 patches add to the minors' own numbering: v0.1 now ends at 0.1.16, v0.2 at 0.2.14, v0.3 at 0.3.18, and so on, for 122 patches in all.
+These 14 patches add to the minors' own numbering: v0.1 ends at 0.1.17 (0.1.17 is the pin-drift scope change, moved behind #968), v0.2 at 0.2.14, v0.3 at 0.3.18, and so on, for 123 patches in all.
 
 ### v0.1.x · Baseline, release mechanics and the v1 definition
 
 | Patch | Scope | Extra review | Exit check | Runs |
 | --- | --- | --- | --- | --- |
 | 0.1.0 | Tag current main; move the Unreleased CHANGELOG into 0.1.0; adopt landing-order numbering | none | Tag `v0.1.0` exists; CHANGELOG has a 0.1.0 section | First |
-| 0.1.1 | Scope pin-drift to changed members on PRs; add a scheduled whole-stack drift run | Test that a 2-pin PR passes while other members drift | #955 and #956 no longer blocked by unrelated drift | After 0.1.0; Ryan: D4 |
-| 0.1.2 | Land #956 rebased onto RITK `8bc8717`; GPU stack guard | RITK pin not older than main; 106 guard tests | Version guard reports 0 GPU mismatches on main; #954 closed | After 0.1.1 |
-| 0.1.3 | Land #955 rebased: Gaia `gaia-cartesian` 0.1.8, Kwavers grid consumers | ADR 0075 entry matches the pins | Gaia and Kwavers pins on main; Kwavers UST workflows pass | After 0.1.1; parallel with 0.1.2 |
-| 0.1.4 | Land #949 rebased: Panacea 0.6.1, Mnemosyne | Panacea reference suite passes | Panacea row in register at the new pin | After 0.1.1; parallel |
+| 0.1.1 | Land #968: advance the 23 drifted member pins to their default tips | Judge checks each pin is a descendant of main's; overlap with #949, #955, #956 resolved in their favour of the newer pin | Nightly pin-drift green; no pin older than main | After 0.1.0 |
+| 0.1.2 | Land #956 rebased onto #968: GPU stack guard only | No pin moves left in the diff; 106 guard tests | Version guard reports 0 GPU mismatches on main; #954 closed | After 0.1.1 |
+| 0.1.3 | Land #955 rebased onto #968: ADR 0075 entry and Kwavers grid workflows | ADR 0075 entry matches the #968 pins | Gaia and Kwavers pins on main; Kwavers UST workflows pass | After 0.1.1; parallel with 0.1.2 |
+| 0.1.4 | Land #949 rebased onto #968: Panacea reference qualification | Panacea reference suite passes at the #968 pin | Panacea row in register at the new pin | After 0.1.1; parallel |
 | 0.1.5 | Land #957: batch pre-push cargo gates for Windows | Run the hook on a Windows host | Long pushes no longer exceed spawn length | Parallel |
 | 0.1.6 | Fix #950: conformance job records success before it expires | Job time measured against its bound | Three consecutive green scheduled runs | Parallel |
 | 0.1.7 | Hosted receipt for the pin-deadline repair (row 0.1.10) | Reviewer named in backlog | Scheduled run log attached | Parallel |
-| 0.1.8 | Accept ADR 0072 with the 1.0 parity scope written in | You sign off | ADR 0072 status Accepted | Ryan: D1, D2 |
+| 0.1.8 | Accept ADR 0072 with the 1.0 parity scope written in | Ryan signs off the ADR text | ADR 0072 status Accepted | Ryan: D1, D2 |
 | 0.1.9 | Freeze membership at 30; record the #959 Astrape decision; name maintainers per handoff (row 0.1.0) | Register and `.gitmodules` agree | 30 register rows plus Atlas; #959 resolved | Ryan: D3 |
 | 0.1.10 | Manifest sources, default-branch drift, artifact lines (rows 0.1.1 to 0.1.3) | Drift classified per member | Drift table current at the new pins | After 0.1.9 |
-| 0.1.11 | Critical-feature inventory review with owners (row 0.1.4) | Independent reviewer per feature | 69 features each have an owner and reviewer | After 0.1.9 |
+| 0.1.11 | Critical-feature inventory review with owners (row 0.1.4) | Independent reviewer per feature | 71 features each have an owner and reviewer | After 0.1.9 |
 | 0.1.12 | WP-001 and WP-002 against the scoped parity denominator (rows 0.1.5, 0.1.6) | Parity check passes | Denominator matches the D2 scope | After 0.1.8 |
 | 0.1.13 | Package and feature baselines vs runtime records (row 0.1.7) | none | Lock replay covers all members | After 0.1.10 |
 | 0.1.14 | Finish or retire #938's 25 held items | Each item closed or moved to a minor | #938 closed | Parallel |
+| 0.1.17 | Scope pin-drift to changed members on PRs; keep a scheduled whole-stack drift run and a weekly pin train (decision 4) | Test that a 2-pin PR passes while other members drift | Small pin PRs no longer blocked by unrelated drift | After 0.1.1 |
 
-v0.2.0 opens when all fifteen are tagged, together with the hunt patches 0.1.15 and 0.1.16.
+v0.2.0 opens when 0.1.0 to 0.1.17 are all tagged.
 
 ### v0.2.x · Foundation contracts (waves 1 and 2)
 
@@ -192,7 +196,7 @@ Each provider's type-suffixed clones are collapsed in the patch before its contr
 | 0.2.8 | Hermes: collapse or justify its 26 type-suffixed clones | Judge per clone | Count at its justified floor | Parallel |
 | 0.2.9 | Hermes scaled CSR dispatch (F03, row 0.2.6) | Scalar reference and fallback compared | ISA dispatch matches scalar | After 0.2.8 |
 | 0.2.10 | Replay Aequitas, Hermes, Leto, Moirai, Apollo on the new foundation (rows 0.2.7, 0.2.8) | none | All replays green at the pins | After 0.2.2 to 0.2.9 |
-| 0.2.11 | Foundation artifact and clean-consumer receipts (row 0.2.9) | Fresh external project, no overrides | Register rows for the six providers move to qualified | Last |
+| 0.2.11 | Foundation artifact and clean-consumer receipts (row 0.2.9) | Fresh external project, no overrides | Register rows for the six providers move to qualified | Last sprint row |
 
 ### v0.3.x · Numerical and scientific providers (waves 3 to 5, plus Gaia)
 
@@ -207,9 +211,9 @@ Each provider's type-suffixed clones are collapsed in the patch before its contr
 | 0.3.6 | Horae rejection, order, civil time (F13, row 0.3.5) | none | Order tests pass | Parallel |
 | 0.3.7 | Proteus ranges, Prometheus rates and conservation (F14/F23, row 0.3.6) | none | Dimensioned rates enforced | Parallel |
 | 0.3.8 | Gaia: 16 scattered containers flattened; clipping and topology (F12, row 0.3.7) | Plane-segment midpoint case reproduced | Gaia ratchet lowered | Parallel |
-| 0.3.9 | Gaia Cartesian grids adopted by CFDrs and RITK (ADR 0075) | No second grid type left in a consumer | Gaia is the only grid owner in the stack | After 0.3.8 |
+| 0.3.9 | Gaia Cartesian grids adopted by CFDrs and RITK (ADR 0075) | No second grid type left in CFDrs or RITK | CFDrs and RITK use Gaia grids | After 0.3.8 |
 | 0.3.10 | Electra, Ares, CFDrs solver replays on these providers (row 0.3.8) | none | Replays green | After 0.3.2, 0.3.7 |
-| 0.3.11 | Baseline science and viewer smoke outputs; file regressions (row 0.3.9) | none | Every regression has an issue | Last |
+| 0.3.11 | Baseline science and viewer smoke outputs; file regressions (row 0.3.9) | none | Every regression has an issue | Last sprint row |
 
 **Coeus and Leto root fixes for RITK.** The RITK plan found four gaps that it was going to work around locally. These patches fix them in the provider instead, and they land before Coeus is qualified in 0.4.4, so RITK's 0.8.0 can pin them and drop its workarounds. I checked each gap at the pinned commits: Coeus has `resize_1d` and `resize_2d` but no 3-D resize; Leto's `SumAxis` and `MeanAxis` fold in the element type, so an f32 volume sums in f32; and Coeus has no morphology, distance-map or level-set ops.
 
@@ -220,7 +224,7 @@ Each provider's type-suffixed clones are collapsed in the patch before its contr
 | 0.3.14 | Coeus: binary and grayscale morphology (erode, dilate, open, close) on N-D tensors with a structuring element | Oracle against scipy.ndimage fixtures in 2-D and 3-D | Fixtures match | Ryan: D9 |
 | 0.3.15 | Coeus: exact Euclidean and signed distance maps, and level-set primitives (reinitialisation, upwind gradient on a narrow band), honouring voxel spacing | Oracle against distance-transform fixtures with anisotropic spacing | Fixtures match; RITK can delete its local copies | After 0.3.14; Ryan: D9 |
 
-v0.4.0 still opens after 0.3.11. These four run beside it but must merge before 0.4.4.
+v0.4.0 opens once all of v0.3.x is tagged, including these four and the hunt patches 0.3.16 to 0.3.18, so Coeus is qualified with the fixes in.
 
 Tracked as leto #553 (0.3.12) and coeus #756, #757 and #758 (0.3.13 to 0.3.15), filed Dec 13.
 
@@ -239,7 +243,7 @@ Tracked as leto #553 (0.3.12) and coeus #756, #757 and #758 (0.3.13 to 0.3.15), 
 | 0.4.8 | Tyche stream and state replay (F22, row 0.4.7) | Independent distribution checks | Checkpoint restore matches | Parallel |
 | 0.4.9 | Moirai WebView into Metis host events and IPC (F05/F17, row 0.4.8) | Windows and Apple installed runs | Remount and focus receipts | After 0.4.1 |
 | 0.4.10 | #953: one shared xtask crate for CFDrs, Kwavers, Helios | No copied xtask left | Three members call the shared crate | Parallel |
-| 0.4.11 | Lock and feature deltas; remove duplicate type-bearing provider identities (row 0.4.9) | none | Lock duplicates class at zero for providers | Last |
+| 0.4.11 | Lock and feature deltas; remove duplicate type-bearing provider identities (row 0.4.9) | none | Lock duplicates class at zero for providers | Last sprint row |
 
 ### v0.5.x · Release the blocked edges
 
@@ -256,7 +260,7 @@ Tracked as leto #553 (0.3.12) and coeus #756, #757 and #758 (0.3.13 to 0.3.15), 
 | 0.5.8 | RITK: 44 type-suffixed clones and 50 scattered containers | Judge per clone; flat storage per ARCH-008 | RITK ratchets lowered | Parallel |
 | 0.5.9 | RITK geometry, DICOM I/O, registration as separate artifacts (F18, row 0.5.8) | Asymmetric landmark fixtures | Each artifact qualified on its own | After 0.5.8 |
 | 0.5.10 | AsterSlice Enhanced per-frame windows, if the `ritk-io` change is still open | Confirm status with the RITK plan first | Per-frame windows open in the viewer | After 0.5.7 |
-| 0.5.11 | Collect accepted handoff receipts (row 0.5.9) | none | F15 to F20 receipts in the register | Last |
+| 0.5.11 | Collect accepted handoff receipts (row 0.5.9) | none | F15 to F20 receipts in the register | Last sprint row |
 
 ### v0.6.x · Assembled product paths
 
@@ -273,7 +277,7 @@ Most of these run in parallel, since each product owns its own workflow. They sh
 | 0.6.6 | Native CUDA, Metal, ROCm, WGPU lanes for selected products (row 0.6.6) | Device identity in each receipt | Every required lane has hashed evidence | Parallel |
 | 0.6.7 | AMD ROCm Laplacian on an identified device (row 0.6.7) | Needs AMD hardware | `rocm-laplacian` receipt | Parallel |
 | 0.6.8 | Atlas optical and photomedicine workflows (row 0.6.8) | none | `multiphysics-verification` passes | Parallel |
-| 0.6.9 | Per-product rejection, checkpoint recovery and oracle review (row 0.6.9) | Independent reviewer | All 69 critical features have receipts | Last |
+| 0.6.9 | Per-product rejection, checkpoint recovery and oracle review (row 0.6.9) | Independent reviewer | All 71 critical features have receipts | Last sprint row |
 
 ### v0.7.x · Distribution
 
@@ -289,7 +293,7 @@ Most of these run in parallel, since each product owns its own workflow. They sh
 | 0.7.7 | Migration and packaging decisions for held packages (row 0.7.7) | none | No package left undecided | After 0.7.1 |
 | 0.7.8 | Adopt the changelog generator (ATLAS-CHANGELOG-GENERATOR) | Generated output matches the hand-cut tags | Generator writes the next tag's section | Ryan: D8 |
 | 0.7.9 | Recheck drift between defaults, pins and published artifacts (row 0.7.8) | none | Drift table current | Parallel |
-| 0.7.10 | Approve the distribution rehearsal (row 0.7.9) | You approve | Clean external install of every declared artifact | Last |
+| 0.7.10 | Approve the distribution rehearsal (row 0.7.9) | Ryan approves | Clean external install of every declared artifact | Last sprint row |
 
 ### v0.8.x · Hardware, performance and recovery
 
@@ -306,9 +310,9 @@ The debt patches (0.8.4 to 0.8.6) can start in any earlier minor in leaf members
 | 0.8.6 | SeqCst audit, 44 sites (ATLAS-MOIRAI-SEQCST-002) | Weakest correct ordering, Loom where needed | Each site justified or weakened | Parallel |
 | 0.8.7 | Storage and format exchange, old checkpoints, failure diagnostics (row 0.8.3) | none | Old checkpoints load | Parallel |
 | 0.8.8 | Failure and evidence-budget bounds in shared gate tooling (F24, row 0.8.8) | none | Gates fail closed on partial input | Parallel |
-| 0.8.9 | Parity review against the scoped denominator (row 0.8.9) | Independent reviewer | Definition and release gates pass | Last; Ryan: D2 |
+| 0.8.9 | Parity review against the scoped denominator (row 0.8.9) | Independent reviewer | Definition and release gates pass | Last sprint row; decision 2 |
 
-If you keep full four-framework parity in the 1.0 gate, rows 0.8.0 to 0.8.2 of sprints.md (WP-014 to WP-029) come back as roughly three more patches each, and this minor becomes the critical path.
+If full four-framework parity stayed in the 1.0 gate, rows 0.8.0 to 0.8.2 of sprints.md (WP-014 to WP-029) come back as roughly three more patches each, and this minor becomes the critical path.
 
 ### v0.9.x · Candidate freeze
 
@@ -323,27 +327,27 @@ If you keep full four-framework parity in the 1.0 gate, rows 0.8.0 to 0.8.2 of s
 | 0.9.6 | Release-order rehearsal with mixed versions and rollback (row 0.9.6) | none | Rollback receipt | After 0.9.4 |
 | 0.9.7 | Branch, board, definition and release gates on the proposed graph (row 0.9.7) | none | All gates green | After 0.9.6 |
 | 0.9.8 | Tag reusable workflows `v1`; regenerate the stack manifest (row 0.9.8) | Members switch from `@v1-beta` | Every member calls `@v1` | After 0.9.7 |
-| 0.9.9 | Beta readiness (row 0.9.9) | You approve | Readiness recorded | Last |
+| 0.9.9 | Beta readiness (row 0.9.9) | Ryan approves | Readiness recorded | Last |
 
 Then v1.0.0-beta.1, v1.0.0-rc.1 and v1.0.0 as sprints.md already defines. After 1.0.0, v1.0.1 and later carry compatible fixes; new capability is a v1.y minor; a breaking change is a new major on that package line.
 
-## Decisions waiting on Ryan
+## Decisions
 
-The first four block v0.1 from closing; the rest can wait for the minor named.
+On 2026-12-13 Ryan adopted the suggested answer for decisions 1 to 5, 9 and 10. Decisions 6 to 8 stay open until the patch named. Decision 1 still needs Ryan's sign-off on the ADR 0072 text at 0.1.8.
 
-| # | Decision | Options | My suggestion | Needed by |
+| # | Decision | Options | Adopted or suggested | Needed by |
 | --- | --- | --- | --- | --- |
 | 1 | Accept ADR 0072 as the definition of v1 | Accept; revise; replace | Accept, with decision 2's parity scope written in | 0.1.8 |
 | 2 | Full four-framework parity as a 1.0 gate | Gate 1.0 on full parity; gate on critical features only and move full parity to 1.x | Critical features for 1.0; full parity as a 1.x track | 0.1.8 (and 0.8.9) |
 | 3 | Freeze the member set | Freeze now at 30; allow new members until v0.9.0; allow anytime | Freeze at 30 for 1.0; Astrape (#959) starts after 1.0 or as an unregistered incubator | 0.1.9 |
-| 4 | Pin-drift gate scope | Whole stack on every PR (today); changed members on PRs plus a scheduled whole-stack check and weekly pin train | Changed members on PRs plus the weekly train, which matches your preference to keep everything current | 0.1.1 |
+| 4 | Pin-drift gate scope | Whole stack on every PR (today); changed members on PRs plus a scheduled whole-stack check and weekly pin train | Changed members on PRs plus the weekly train, which keeps every pin current | 0.1.17 |
 | 5 | Versioned workflow contract | Tags such as `@v1` on reusable workflows; keep raw SHAs | Tags, starting as `v1-beta` in v0.2 | 0.2.0 |
 | 6 | ADR 0073 (Eunomia, Leto, Coeus vertical consolidation) | Accept; reject | Decide before Coeus freezes | 0.4.0 |
 | 7 | Harmonia distribution (F15) | Publish `harmonia-coupling`; change how Ares and CFDrs expose it | Decide after the real coupled window runs | 0.5.1 |
 | 8 | Python floor and changelog generator | Per ATLAS-PYTHON-39-FLOOR and ATLAS-CHANGELOG-GENERATOR | Decide with the distribution work | 0.7.3 and 0.7.8 |
 
-**9. Where morphology, distance maps and level sets live.** The options are Coeus ops on tensors, or Gaia, which owns grids and spacing. I suggest the kernels go in Coeus, taking Gaia's grid spacing as input, so there is one implementation and RITK, Kwavers and CFDrs all call it. This is needed by 0.3.14.
+**9. Where morphology, distance maps and level sets live.** The options are Coeus ops on tensors, or Gaia, which owns grids and spacing. Adopted: the kernels go in Coeus, taking Gaia's grid spacing as input, so there is one implementation and RITK, Kwavers and CFDrs all call it. This is needed by 0.3.14.
 
-**10. Ownership map for shared primitives.** Each shared primitive needs one owning member, so the ratchet knows which copies are duplicates. Grids to Gaia, SIMD and CPU detection to Hermes, linear algebra, geometry and sampling to Leto, and FFT to Apollo are clear from what each member already is. The open calls are activations (Hephaestus or Leto), special functions and quadrature (Leto or Eunomia), and time-step controllers (Horae, which CFDrs and Kwavers also define). I suggest Hephaestus, Leto and Horae. This is needed by 0.1.15.
+**10. Ownership map for shared primitives.** Each shared primitive needs one owning member, so the ratchet knows which copies are duplicates. Grids to Gaia, SIMD and CPU detection to Hermes, linear algebra, geometry and sampling to Leto, and FFT to Apollo are clear from what each member already is. The open calls are activations (Hephaestus or Leto), special functions and quadrature (Leto or Eunomia), and time-step controllers (Horae, which CFDrs and Kwavers also define). Adopted: Hephaestus, Leto and Horae. This is needed by 0.1.15.
 
-If you agree with decisions 2 and 3, v0.8 shrinks to hardware, performance and recovery, and the critical path becomes the viewer chain and the Harmonia edge rather than parity.
+With decisions 2 and 3 adopted, v0.8 shrinks to hardware, performance and recovery, and the critical path becomes the viewer chain and the Harmonia edge rather than parity.
