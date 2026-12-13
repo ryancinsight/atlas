@@ -36,9 +36,8 @@ def validate_core_tensor(root: Path, relative: str, program, capabilities, repos
     for path, row in unique(index["artifacts"], "path", "core tensor artifact").items():
         digest(row.get("sha256"), path)
         file = local_path(root, path)
-        need(hashlib.sha256(file.read_bytes()).hexdigest() == row["sha256"], "core tensor artifact hash drift")
         paths.append(file)
-        documents[path] = read_json(file)
+        documents[path] = read_json(file, sha256=row["sha256"], hash_error="core tensor artifact hash drift")
 
     def get(name):
         key = "core-tensor/" + name + ".json"

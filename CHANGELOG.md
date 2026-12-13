@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [patch] Read each hashed parity artifact once. Five validators hashed a file and then read it again to parse it, including the four reference inventories; `read_json(sha256=...)` now checks the hash on the bytes it parses, with the same drift messages. Refs [#950](https://github.com/ryancinsight/atlas/issues/950).
+
 - [patch] Parse each parity document once per load. Seven validators each re-parsed the four reference inventories (22 MB) on every `atlas_parity.load`; a load now reuses a parsed document while its bytes hash the same, and the duplicate-key check builds each object in one pass. A full load drops from about 7.2 s to 5.8 s on a 4-core runner. This is the first step on [#950](https://github.com/ryancinsight/atlas/issues/950).
 
 ## 0.1.0 - 2026-12-13

@@ -37,10 +37,9 @@ def validate_closure(root: Path, relative: str, program: dict) -> tuple[dict, li
         need(not row["public_surface_complete"], f"{identity}: bounded audit is not full public surface")
         digest(row["sha256"], identity)
         artifact = local_path(root, identity)
-        need(hashlib.sha256(artifact.read_bytes()).hexdigest() == row["sha256"],
-             f"{identity}: source-closure artifact hash drift")
         inputs.append(artifact)
-        data_by_path[identity] = read_json(artifact)
+        data_by_path[identity] = read_json(artifact, sha256=row["sha256"],
+                                           hash_error=f"{identity}: source-closure artifact hash drift")
 
     def get(name: str) -> dict:
         key = "reference/closure/" + name

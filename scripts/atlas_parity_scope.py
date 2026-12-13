@@ -4,7 +4,7 @@ from collections import Counter, defaultdict
 import hashlib
 from pathlib import Path
 
-from atlas_parity_schema import (digest, fields, file_sha256, local_path, need, read_json, revision,
+from atlas_parity_schema import (digest, fields, local_path, need, read_json, revision,
                                  source_entry_at, unique)
 from atlas_parity_tables import canonical, canonical_record_sha256, unpack
 from atlas_parity_scope_sources import audit_identity, classify, family_rows, input_parent
@@ -131,9 +131,8 @@ def validate_scope(root: Path, relative: str, refs: dict, capabilities: dict,
         fields(row, {"sha256": str, "role": str}, identity)
         digest(row["sha256"], identity)
         path = local_path(root, identity)
-        need(file_sha256(path) == row["sha256"],
-             f"{identity}: public-scope artifact hash drift")
-        documents[identity] = read_json(path)
+        documents[identity] = read_json(path, sha256=row["sha256"],
+                                        hash_error=f"{identity}: public-scope artifact hash drift")
         paths.append(path)
     need(index["contracts"] in documents and index["bindings"] in documents,
          "public scope: unregistered contracts or bindings")
