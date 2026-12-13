@@ -28,8 +28,9 @@ class DtypePolicyTests(unittest.TestCase):
         cls.citations = set(cls.original['source-receipts.json']['citations'])
 
     def validate(self, mutate=None):
-        def altered_read(path):
-            value = read_json(path)
+        # Runs outside `load`, so no parsed document is shared and the edit stays local.
+        def altered_read(path, **options):
+            value = read_json(path, **options)
             if mutate:
                 mutate(path.relative_to(ROOT).as_posix(), value)
             return value

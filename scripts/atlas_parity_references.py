@@ -3,7 +3,7 @@
 from collections import Counter
 from pathlib import Path
 
-from atlas_parity_schema import (api_identity, digest, fields, file_sha256, https, local_path, need,
+from atlas_parity_schema import (api_identity, digest, fields, https, local_path, need,
                                  nonempty, read_json, revision, unique)
 
 FRAMEWORKS = {"numpy", "jax", "pytorch", "tensorflow"}
@@ -22,9 +22,7 @@ def _documents(root: Path, framework: str, documents: list[dict],
                           "semantics_complete": bool}, framework)
         digest(snapshot["sha256"], framework)
         path = local_path(root, snapshot["path"])
-        need(file_sha256(path) == snapshot["sha256"],
-             f"{framework}: snapshot content hash drift")
-        data = read_json(path)
+        data = read_json(path, sha256=snapshot["sha256"], hash_error=f"{framework}: snapshot content hash drift")
         fields(data, {"framework": str, "version": str, "source_revision": str,
                       "records": list, "sources": list, "extraction": dict}, framework)
         need(data["framework"] == framework and data["version"] == snapshot["version"],
