@@ -1,34 +1,63 @@
-name: DICOM release qualification with isolated output
+name: DICOM against candidate Moirai archives
 on:
   push:
     branches: [verify/1473-819-native]
 permissions:
   contents: read
 jobs:
-  release:
-    runs-on: [self-hosted, macOS]
+  consumer:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [Windows, macOS]
+    runs-on: [self-hosted, "${{ matrix.os }}"]
     timeout-minutes: 90
     env:
       RUSTUP_TOOLCHAIN: 1.97.0
       CARGO_BUILD_JOBS: 3
       CARGO_INCREMENTAL: 0
+      CARGO_PROFILE_DEV_DEBUG: 0
       CARGO_PROFILE_RELEASE_DEBUG: 0
-      CARGO_TARGET_DIR: ${{ github.workspace }}/target-1473-${{ github.run_id }}
+      CARGO_TARGET_DIR: ${{ github.workspace }}/out-${{ github.run_id }}
+    defaults:
+      run:
+        shell: bash
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
-          repository: ryancinsight/ritk
-          ref: 8e3c57ad1d1b9a6d24668a995ea396e42f909091
+          repository: ryancinsight/Moirai
+          ref: f1e5353f02820151f1783614b991b6c65972846f
           persist-credentials: false
-      - run: df -h .
-      - run: cargo test --release --locked -p ritk-filter --lib clahe
-      - run: cargo test --release --locked -p ritk-io --lib format::dicom::series
-      - run: cargo clean --target-dir "$CARGO_TARGET_DIR"
+          path: m
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: ryancinsight/ritk
-          ref: 5e4ae10d124035c6059720ef6ed3f071cb6eb504
+          ref: b247a1301b27c97d2d333be9eb8fe86732fe5b02
           persist-credentials: false
+          path: t
+      - name: Stage normalized Cargo archives
+        working-directory: m
+        run: |
+          cargo package --locked -p moirai-stream -p moirai-utils -p moirai-executor -p moirai-async -p moirai-iter -p moirai-runtime
+          mkdir ../archives-$GITHUB_RUN_ID
+          for pkg in stream-0.12.0 utils-0.12.1 executor-0.12.1 async-0.12.1 iter-0.12.1 runtime-0.12.1; do
+            tar -xzf "../out-$GITHUB_RUN_ID/package/moirai-$pkg.crate" -C ../archives-$GITHUB_RUN_ID
+          done
+          cargo clean --target-dir "$CARGO_TARGET_DIR"
+      - name: Replace the temporary Git override only in this checkout
+        working-directory: t
+        run: |
+          sed -e '/^\[patch.crates-io\]/,$d' -e 's/package = "moirai-runtime", version = "0.12.0"/package = "moirai-runtime", version = "0.12.1"/' Cargo.toml >candidate
+          mv candidate Cargo.toml
+          echo '[patch.crates-io]' >>Cargo.toml
+          for pkg in stream-0.12.0 utils-0.12.1 executor-0.12.1 async-0.12.1 iter-0.12.1 runtime-0.12.1; do
+            echo "moirai-${pkg%-*} = { path = \"../archives-$GITHUB_RUN_ID/moirai-$pkg\" }" >> Cargo.toml
+          done
+          cargo tree -p ritk-io >tree.txt
+          grep -F 'moirai-runtime v0.12.1' tree.txt
+          grep -F 'moirai-executor v0.12.1' tree.txt
       - run: cargo test --release --locked -p ritk-io --lib format::dicom::series
+        working-directory: t
       - if: always()
         run: cargo clean --target-dir "$CARGO_TARGET_DIR"
+        working-directory: t
