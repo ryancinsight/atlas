@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [patch] Parse each parity document once per load. Seven validators each re-parsed the four reference inventories (22 MB) on every `atlas_parity.load`; a load now reuses a parsed document while its bytes hash the same, and the duplicate-key check builds each object in one pass. A full load drops from about 7.2 s to 5.8 s on a 4-core runner. This is the first step on [#950](https://github.com/ryancinsight/atlas/issues/950).
+
 ## 0.1.0 - 2026-12-13
 
 First Atlas release. The version names this commit of Atlas at tag `v0.1.0`:
