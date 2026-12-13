@@ -119,3 +119,19 @@ Revisit this decision if:
 
 - a push-mode run publishes a version that the release-event path would have rejected; or
 - crates.io allows trusted publishing for a crate's first publish, which would remove the never-published skip.
+
+### Maintenance patches
+
+A maintenance branch opts in by including its exact name in the push trigger
+and passing that literal as `maintenance-branch` to the shared publisher.
+For example, on `release/eunomia-0.12.x` pass `maintenance-branch: release/eunomia-0.12.x`,
+`cohort-json: '{"eunomia":"0.12.3"}'` and `tag-prefix: crate-` for the legacy tag.
+Update the cohort together with each patch bump. Keep the default branch
+caller separate and omit the maintenance input there. Schedules run on the
+default branch only. Retry a failed maintenance run on its original commit.
+
+The read-only plan checks the package, release line and positive stable patch
+before selection. The existing manifest, ownership, package and SemVer checks
+still precede trusted publishing. The existing tag step uses `--latest=false`.
+Protect each opted-in release branch and include it in the crates-io environment
+rules. Consumers must update their reusable workflow pin to adopt this change.

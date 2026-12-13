@@ -52,6 +52,11 @@ on:
         required: false
         default: ""
         type: string
+      maintenance-branch:
+        description: Exact release/<package>-<major>.<minor>.x branch for a single pinned patch cohort
+        required: false
+        default: ""
+        type: string
       apt-packages:
         description: >-
           System packages the crates' build scripts need, space separated.
@@ -66,12 +71,12 @@ permissions:
 
 jobs:
   plan:
-    # Only the default branch releases; a caller whose push trigger lists no
-    # branches still cannot publish from a feature branch or a tag.
     if: >-
       github.event_name == 'schedule'
-      || (github.event_name == 'push'
-          && github.ref == format('refs/heads/{0}', github.event.repository.default_branch))
+      || (github.event_name == 'push' && !github.event.deleted
+          && (github.ref == format('refs/heads/{0}', github.event.repository.default_branch)
+              || (inputs.maintenance-branch != '' && startsWith(github.ref, 'refs/heads/release/')
+                  && github.ref == format('refs/heads/{0}', inputs.maintenance-branch))))
     name: Plan version-change publish
     runs-on: ubuntu-latest
     timeout-minutes: 45
@@ -81,7 +86,7 @@ jobs:
       packages: ${{ steps.plan.outputs.packages }}
       count: ${{ steps.plan.outputs.count }}
     steps:
-      - name: Check out the default-branch revision
+      - name: Check out the triggering revision
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
@@ -100,6 +105,27 @@ jobs:
         uses: dtolnay/rust-toolchain@4cda84d5c5c54efe2404f9d843567869ab1699d4 # stable
         with:
           toolchain: ${{ inputs.rust-toolchain }}
+
+      - name: Verify maintenance branch and patch identity
+        if: inputs.maintenance-branch != ''
+        env:
+          BRANCH: ${{ inputs.maintenance-branch }}
+          COHORT: ${{ inputs.cohort-json }}
+        run: |
+          python3 - <<'PYTHON'
+          import json, os, re
+          branch = os.environ["BRANCH"]
+          cohort = json.loads(os.environ["COHORT"], object_pairs_hook=list)
+          if not isinstance(cohort, list) or len(cohort) != 1 or not isinstance(cohort[0], tuple):
+              raise SystemExit("maintenance requires exactly one explicit package")
+          name, version = cohort[0]
+          match = re.fullmatch(r"(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.[1-9][0-9]*", str(version))
+          if not match or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_-]*", name):
+              raise SystemExit("expected a stable patch version and a Cargo package name")
+          expected = f"release/{name}-{match[1]}.{match[2]}.x"
+          if branch != expected or os.environ["GITHUB_REF"] != f"refs/heads/{expected}":
+              raise SystemExit("maintenance branch does not match package and version")
+          PYTHON
 
       - name: Select and verify the pending set
         id: plan
@@ -138,7 +164,7 @@ jobs:
       contents: write # release tags for the published versions
       id-token: write # OIDC trusted publishing; no stored registry token
     steps:
-      - name: Check out the default-branch revision
+      - name: Check out the triggering revision
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           persist-credentials: false
