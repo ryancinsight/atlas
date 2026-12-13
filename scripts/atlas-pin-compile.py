@@ -26,6 +26,9 @@ from atlas_stack import ROOT, member_pins
 
 CONSUMER = "aequitas"
 PROVIDER = "eunomia"
+# Eunomia through 0.12.1 shipped its derive macros as the separate
+# `eunomia-derive` package; 0.12.2 folded them into `eunomia`. The provider is
+# always measured; a companion is measured exactly when the lock records it.
 REGISTRY_PACKAGES = (PROVIDER, "eunomia-derive")
 CRATES_IO = "registry+https://github.com/rust-lang/crates.io-index"
 PROBE = "atlas-pin-compile-probe"
@@ -126,6 +129,8 @@ def _registry_versions(lockfile: Path) -> dict[str, str]:
     versions = {}
     for name in REGISTRY_PACKAGES:
         entries = [package for package in packages if package.get("name") == name]
+        if not entries and name != PROVIDER:
+            continue
         if len(entries) != 1:
             raise MeasurementError(f"Cargo.lock has {len(entries)} entries for {name}, expected one")
         entry = entries[0]
@@ -214,7 +219,7 @@ def _compile_registry(
         cargo + ["metadata", "--format-version", "1"] + locked,
         consumer, environment,
     )
-    for name, package in _selected_packages(metadata, REGISTRY_PACKAGES).items():
+    for name, package in _selected_packages(metadata, tuple(versions)).items():
         if package.get("version") != versions[name] or package.get("source") != CRATES_IO:
             raise MeasurementError(f"Cargo did not select locked crates.io {name}@{versions[name]}")
     provider_labels = ", ".join(f"{name}@{version}" for name, version in versions.items())

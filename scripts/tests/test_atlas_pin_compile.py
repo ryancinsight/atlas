@@ -153,6 +153,11 @@ class PinCompileTestCase(unittest.TestCase):
             pin_compile._registry_versions(lock),
             {"eunomia": "0.12.0", "eunomia-derive": "0.12.0"},
         )
+        lock.write_text(entries[0], encoding="utf-8")
+        self.assertEqual(pin_compile._registry_versions(lock), {"eunomia": "0.12.0"})
+        lock.write_text(entries[1], encoding="utf-8")
+        with self.assertRaisesRegex(pin_compile.MeasurementError, "0 entries for eunomia,"):
+            pin_compile._registry_versions(lock)
         lock.write_text("".join(entries + entries[:1]), encoding="utf-8")
         with self.assertRaisesRegex(pin_compile.MeasurementError, "2 entries for eunomia"):
             pin_compile._registry_versions(lock)
