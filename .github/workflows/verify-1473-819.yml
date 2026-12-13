@@ -39,7 +39,7 @@ jobs:
         working-directory: m
       - run: cargo test --release --locked -p ritk-filter --lib clahe
         working-directory: s
-      - run: cargo test --release --locked -p ritk-io --lib format::dicom::series::
+      - run: cargo test --release --locked -p ritk-io --lib format::dicom::series
         working-directory: s
-      - run: cargo test --release --locked -p ritk-io --lib format::dicom::series::
+      - run: cargo test --release --locked -p ritk-io --lib format::dicom::series
         working-directory: t
