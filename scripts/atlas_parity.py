@@ -25,7 +25,7 @@ from atlas_parity_public_evidence import prepare_public_evidence, validate_publi
 from atlas_parity_tf_conversion import prepare_tf_conversion, validate_tf_conversion
 from atlas_parity_repository import (ATLAS_GATES, RUST_GATES, critical_feature_devices,
                                      validate_repository_evidence)
-from atlas_parity_schema import (ParityError, api_identity, dag, digest, fields, finite_number, https,
+from atlas_parity_schema import (ParityError, shared_documents, api_identity, dag, digest, fields, finite_number, https,
                                  local_path, need, nonempty, read_json, revision, unique)
 
 FRAMEWORKS = {"numpy", "jax", "pytorch", "tensorflow"}
@@ -113,6 +113,11 @@ def _read_program(root: Path) -> dict:
 
 
 def load(root: Path = DEFAULT) -> dict:
+    with shared_documents():
+        return _load(root)
+
+
+def _load(root: Path) -> dict:
     program = _read_program(root)
     objects = {}
     for key in ("capabilities", "repositories", "work_packages", "mappings", "evidence", "repository_evidence", "decisions"):
