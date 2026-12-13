@@ -19,27 +19,11 @@ jobs:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           repository: ryancinsight/Moirai
-          ref: 3f68d087a420c4f6f5b792c28ce24b2a6ac8eaab
+          ref: f1e5353f02820151f1783614b991b6c65972846f
           persist-credentials: false
           path: m
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          repository: ryancinsight/ritk
-          ref: 8e3c57ad1d1b9a6d24668a995ea396e42f909091
-          persist-credentials: false
-          path: s
-      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
-        with:
-          repository: ryancinsight/ritk
-          ref: 5e4ae10d124035c6059720ef6ed3f071cb6eb504
-          persist-credentials: false
-          path: t
       - run: rustup toolchain install 1.97.0 --profile minimal
       - run: cargo test --release --locked -p moirai-iter -p moirai-runtime --test pipeline
         working-directory: m
-      - run: cargo test --release --locked -p ritk-filter --lib clahe
-        working-directory: s
-      - run: cargo test --release --locked -p ritk-io --lib format::dicom::series
-        working-directory: s
-      - run: cargo test --release --locked -p ritk-io --lib format::dicom::series
-        working-directory: t
+      - run: cargo package --locked -p moirai-stream -p moirai-utils -p moirai-executor -p moirai-async -p moirai-iter -p moirai-runtime
+        working-directory: m
