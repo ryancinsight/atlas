@@ -875,6 +875,22 @@ class BreakingChangeInCompatibleBumpTests(unittest.TestCase):
             self.assertEqual(len(cp.breaking_entries(f"{heading}\n\n- [major] x\n", "0.12.2")), 1, heading)
         self.assertEqual(cp.breaking_entries("## 10.12.2\n\n- [major] x\n", "0.12.2"), [])
 
+    def test_an_unreleased_heading_naming_other_versions_is_not_this_release(self) -> None:
+        # Moirai's workspace changelog keeps "## [0.11.0] - Unreleased" for a shipped
+        # release; its breaking entry is 0.11.0's, not that of the 0.12.1 cohort.
+        stale = ("## moirai-core 0.12.1 — Unreleased\n\n- [patch] Memory 0.11\n\n"
+                 "## moirai-http 0.12.6 — Unreleased\n\n- [major] http only\n\n"
+                 "## [0.11.0] - Unreleased\n\n### Breaking\n\n- [major] UDP config moves\n")
+        self.assertEqual(cp.breaking_entries(stale, "0.12.1"), [])
+        self.assertEqual(cp.breaking_entries(stale, "0.11.0"),
+                         ["- [major] UDP config moves", "### Breaking"])
+        # A heading naming this version, or no version at all, still counts.
+        self.assertEqual(cp.breaking_entries(stale, "0.12.6"), ["- [major] http only"])
+        named = "## moirai-core 0.12.1 — Unreleased\n\n### Breaking\n\n- [major] x\n"
+        self.assertEqual(len(cp.breaking_entries(named, "0.12.1")), 2)
+        dated = "## [Unreleased] - 2026-12-14\n\n- [major] x\n"
+        self.assertEqual(cp.breaking_entries(dated, "0.12.1"), ["- [major] x"])
+
     def test_the_eunomia_0_12_2_release_is_held(self) -> None:
         root, manifest = self.workspace(self.UNRELEASED_MAJOR, member=True)
         package = dict(pkg("eunomia", "0.12.2"), manifest_path=manifest)
