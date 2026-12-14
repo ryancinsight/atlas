@@ -233,8 +233,9 @@ class Resolver:
                               for variant in variants]
             elif binding[1]["kind"] == "module":
                 entry = self._lookup(binding[1], [name])
-                if entry is not None:
-                    found.append(("external", entry) if public else BLOCKED)
+                # `paths` lists only the external items this crate references, so a miss
+                # means unknown, not absent: the module may still supply the name.
+                found.append(("external", entry) if entry is not None and public else BLOCKED)
             else:
                 found.append(BLOCKED)  # an external enum's variants are not listed
         return found, True

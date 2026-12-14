@@ -257,6 +257,22 @@ class ReviewTests(unittest.TestCase):
         self.assertIn(("moirai_async::sync::oneshot::Sender", "moirai_utils::oneshot::Sender"),
                       [(a.path, a.target) for a in verdict.accepted])
 
+    def test_an_external_glob_missing_from_paths_may_still_supply_the_name(self):
+        # pub mod oneshot { pub use moirai_utils::*; pub use moirai_utils::oneshot::*; } where
+        # moirai_utils also defines a root `Sender` the candidate never references, so `paths`
+        # lacks it -- rustc: E0659 at the use site, so the miss must not read as absent.
+        tree = document()
+        tree["index"]["2"]["inner"]["module"]["items"] = [7, 8, 9, 11, 12]
+        tree["paths"]["105"] = external("moirai_utils", "module")
+        tree["index"]["11"] = use(11, "moirai_utils", 105, "moirai_utils", glob=True)
+        tree["index"]["12"] = use(12, "oneshot", 104, "moirai_utils::oneshot", glob=True)
+        verdict = review(STRUCTS, summary(1), tree)
+        self.assertEqual(verdict.accepted, [])
+        self.assertIn("moirai_async::sync::oneshot::Sender does not resolve", verdict.reason)
+        # The glob over the module that `paths` does list still resolves alone.
+        tree["index"]["2"]["inner"]["module"]["items"] = [7, 8, 9, 12]
+        self.assertIsNone(review(STRUCTS, summary(1), tree).reason)
+
     def test_globs_supplying_two_modules_of_one_name_are_not_accepted(self):
         # pub mod sync { pub use self::x::*; pub use self::y::*; } with a `pub mod oneshot`
         # in each of x and y -- rustc: E0659 at the middle segment.
