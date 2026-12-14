@@ -209,6 +209,70 @@ class ReviewTests(unittest.TestCase):
                                   visibility="crate")
         self.assertIn("oneshot::Sender", review(STRUCTS, summary(1), tree).reason)
 
+    def test_a_named_use_rustdoc_cannot_resolve_shadows_a_glob(self):
+        # pub mod oneshot { pub use u8 as Sender; pub use self::detail::*; } -- rustc
+        # resolves Sender to u8; rustdoc records the primitive re-export with a null id.
+        tree = document()
+        tree["index"]["2"]["inner"]["module"]["items"] = [7, 8, 9, 10, 11, 6]
+        tree["index"]["10"] = module(10, "detail", [16], visibility="crate")
+        tree["index"]["11"] = use(11, "detail", 10, "self::detail", glob=True)
+        tree["index"]["16"] = use(16, "Sender", 100, "moirai_utils::oneshot::Sender")
+        self.assertIsNone(review(STRUCTS, summary(1), tree).reason)
+        tree["index"]["6"] = use(6, "Sender", None, "u8")
+        verdict = review(STRUCTS, summary(1), tree)
+        self.assertEqual(verdict.accepted, [])
+        self.assertIn("moirai_async::sync::oneshot::Sender does not resolve", verdict.reason)
+        # Reached through a glob, the null binding still supplies the name and blocks it.
+        tree["index"]["2"]["inner"]["module"]["items"] = [7, 8, 9, 10, 11, 12, 15]
+        tree["index"]["12"] = module(12, "primitive", [6], visibility="crate")
+        tree["index"]["15"] = use(15, "primitive", 12, "self::primitive", glob=True)
+        self.assertIn("oneshot::Sender", review(STRUCTS, summary(1), tree).reason)
+        # So does a glob rustdoc could not resolve, which may supply any name.
+        tree["index"]["15"] = use(15, "unknown", None, "unknown", glob=True)
+        self.assertIn("oneshot::Sender", review(STRUCTS, summary(1), tree).reason)
+
+    def test_globs_supplying_one_name_ambiguously_are_not_accepted(self):
+        # pub mod oneshot { pub use self::a::*; pub use moirai_utils::oneshot::*; } where
+        # a::Sender is a local enum -- rustc: E0659, Sender is ambiguous.
+        tree = document()
+        tree["index"]["2"]["inner"]["module"]["items"] = [7, 8, 9, 10, 11, 12]
+        tree["index"]["10"] = module(10, "a", [13])
+        tree["index"]["11"] = use(11, "a", 10, "self::a", glob=True)
+        tree["index"]["12"] = use(12, "oneshot", 104, "moirai_utils::oneshot", glob=True)
+        tree["index"]["13"] = item(13, "Sender", {"enum": {"variants": []}})
+        verdict = review(STRUCTS, summary(1), tree)
+        self.assertEqual(verdict.accepted, [])
+        self.assertIn("moirai_async::sync::oneshot::Sender does not resolve", verdict.reason)
+        # A glob over an enum's variants supplies the name the same way.
+        tree["index"]["13"] = item(13, "Kind", {"enum": {"variants": [14]}})
+        tree["index"]["14"] = item(14, "Sender", {"variant": {}}, visibility="default")
+        tree["index"]["11"] = use(11, "Kind", 13, "self::Kind", glob=True)
+        self.assertIn("oneshot::Sender", review(STRUCTS, summary(1), tree).reason)
+        # Two globs that reach the same item are not ambiguous.
+        tree["index"]["10"]["inner"]["module"]["items"] = [16]
+        tree["index"]["16"] = use(16, "Sender", 100, "moirai_utils::oneshot::Sender")
+        tree["index"]["11"] = use(11, "a", 10, "self::a", glob=True)
+        verdict = review(STRUCTS, summary(1), tree)
+        self.assertIsNone(verdict.reason)
+        self.assertIn(("moirai_async::sync::oneshot::Sender", "moirai_utils::oneshot::Sender"),
+                      [(a.path, a.target) for a in verdict.accepted])
+
+    def test_globs_supplying_two_modules_of_one_name_are_not_accepted(self):
+        # pub mod sync { pub use self::x::*; pub use self::y::*; } with a `pub mod oneshot`
+        # in each of x and y -- rustc: E0659 at the middle segment.
+        tree = document()
+        tree["index"]["1"]["inner"]["module"]["items"] = [3, 4, 5, 20, 21, 22, 23]
+        tree["index"]["20"] = module(20, "x", [2], visibility="crate")
+        tree["index"]["21"] = use(21, "x", 20, "self::x", glob=True)
+        tree["index"]["22"] = module(22, "y", [2], visibility="crate")
+        tree["index"]["23"] = use(23, "y", 22, "self::y", glob=True)
+        self.assertIsNone(review(STRUCTS, summary(1), tree).reason)  # both reach module 2
+        tree["index"]["22"]["inner"]["module"]["items"] = [24]
+        tree["index"]["24"] = module(24, "oneshot", [6, 7, 8, 9])
+        verdict = review(STRUCTS, summary(1), tree)
+        self.assertEqual(verdict.accepted, [])
+        self.assertIn("moirai_async::sync::oneshot::RecvFuture does not resolve", verdict.reason)
+
     def test_only_a_sibling_library_of_the_workspace_counts_as_a_target(self):
         # Replacing an own `pub struct Sender` with `pub use std::sync::mpsc::Sender`.
         tree = document()

@@ -24,13 +24,22 @@ Name resolution follows rustc: a named binding (an item or a non-glob `use`) of 
 visibility shadows every glob import of that name, and the winning binding must itself be
 public and not hidden. A glob import of any visibility can supply the name, so a binding
 supplied by a private or hidden glob, or a private item reached through a glob, blocks the
-path instead of being skipped. Anything this module cannot resolve, any other lint, and
-any output it cannot parse leaves the failure standing.
+path instead of being skipped. A named `use` whose `id` is null (a primitive such as
+`pub use u8 as Sender;`, or an import rustdoc could not resolve) still binds the name and
+shadows every glob, but resolves to nothing, so the path fails; a glob whose target is null,
+unknown or an external enum may supply any name, so it blocks every name it is not shadowed
+for. When globs supply a name, rustc rejects the use site as ambiguous (E0659) unless they all
+resolve to the same item, so every glob-supplied binding, of any kind, must be the one
+accepted item (the one module, at a middle segment) before bindings are filtered by kind.
+Anything this module cannot resolve, any other lint, and any output it cannot parse leaves
+the failure standing.
 
 Follow-up, not covered here: the moved item's member API (methods, generics, trait impls)
 is not compared against the baseline. The re-exporting crate's gate only proves that the
 path still names an item of the same kind in a workspace sibling; the target crate's own
-release gate compares that crate's API with its own baseline only.
+release gate compares that crate's API with its own baseline only. Nor is a sibling target
+that is itself `#[doc(hidden)]` seen: the candidate's `paths` entry carries no attrs, and the
+path still compiles.
 """
 
 from __future__ import annotations
@@ -157,7 +166,7 @@ def _open(item: dict) -> bool:
     return item.get("visibility") == "public" and not _hidden(item)
 
 
-BLOCKED = ("blocked", None)  # a non-public or hidden binding wins the name
+BLOCKED = ("blocked", None)  # a non-public, hidden or unresolvable binding wins the name
 
 
 class Resolver:
@@ -184,9 +193,10 @@ class Resolver:
         return entry if entry is not None and entry.get("crate_id") != 0 else None
 
     def _children(self, module: dict, name: str, seen: frozenset,
-                  open_route: bool = True) -> list[tuple[str, object]]:
+                  open_route: bool = True) -> tuple[list[tuple[str, object]], bool]:
         """Return the bindings of `name` in a module: (`local`, id), (`external`, paths
-        entry) or BLOCKED. `open_route` is false when a private or hidden glob led here."""
+        entry) or BLOCKED, and whether globs supplied them (no named binding shadows them).
+        `open_route` is false when a private or hidden glob led here."""
         named, globs = [], []
         for child_id in module["inner"]["module"]["items"]:
             child = self.index.get(str(child_id))
@@ -202,24 +212,32 @@ class Resolver:
                 named.append(BLOCKED)
             elif use is None:
                 named.append(("local", str(child_id)))
-            elif use.get("id") is not None:
-                named.append(self._target(use["id"]))
+            else:  # a null or unknown id still binds the name, to nothing this can check
+                named.append((self._target(use["id"]) if use.get("id") is not None else None)
+                             or BLOCKED)
         if named:  # a named binding of any visibility shadows every glob import
-            return [binding for binding in named if binding is not None]
+            return named, False
         found = []
         for target, public in globs:
             binding = self._target(target) if target is not None else None
             if binding is None:
-                continue
-            if binding[0] == "local" and binding[1] not in seen:
+                found.append(BLOCKED)  # an unresolved glob may supply any name
+            elif binding[0] == "local":
                 local = self.index[binding[1]]
-                if "module" in local["inner"]:
-                    found += self._children(local, name, seen | {binding[1]}, public)
-            elif binding[0] == "external" and binding[1]["kind"] == "module":
+                if "module" in local["inner"] and binding[1] not in seen:
+                    found += self._children(local, name, seen | {binding[1]}, public)[0]
+                elif "enum" in local["inner"]:
+                    variants = [str(variant) for variant in local["inner"]["enum"]["variants"]
+                                if self.index[str(variant)].get("name") == name]
+                    found += [("local", variant) if public else BLOCKED
+                              for variant in variants]
+            elif binding[1]["kind"] == "module":
                 entry = self._lookup(binding[1], [name])
                 if entry is not None:
                     found.append(("external", entry) if public else BLOCKED)
-        return found
+            else:
+                found.append(BLOCKED)  # an external enum's variants are not listed
+        return found, True
 
     def _target(self, ident) -> tuple[str, object] | None:
         if self._local(ident) is not None:
@@ -245,14 +263,17 @@ class Resolver:
         if len(segments) < 2 or segments[0] != self.crate:
             return None
         frontier: list[tuple[str, object]] = [("local", self.root)]
+        supplied: set = set()
         for depth, name in enumerate(segments[1:], start=1):
             last = depth == len(segments) - 1
-            following = []
+            following, supplied = [], set()
             for binding in frontier:
                 if binding[0] == "local":
                     module = self.index[binding[1]]
                     if "module" in module["inner"]:
-                        following += self._children(module, name, frozenset({binding[1]}))
+                        found, globbed = self._children(module, name, frozenset({binding[1]}))
+                        following += found
+                        supplied |= {self._key(b) for b in found} if globbed else set()
                 elif binding[1]["kind"] == "module":
                     entry = self._lookup(binding[1], [name])
                     following += [("external", entry)] if entry else []
@@ -261,12 +282,26 @@ class Resolver:
             if last:
                 frontier = following
             else:
-                frontier = [b for b in following if self._is_module(b)]
-        targets = sorted({("::".join(b[1]["path"]), self._sibling(b[1])) for b in frontier
-                          if b[0] == "external" and b[1]["kind"] == kind})
-        if len(targets) != 1 or not targets[0][1]:
+                frontier = list({self._key(b): b for b in following if self._is_module(b)}
+                                .values())
+                if supplied and (len(frontier) != 1 or supplied != {self._key(frontier[0])}):
+                    return None  # ambiguous glob imports (E0659), checked before the kind
+        targets = list({self._key(b): b for b in frontier
+                        if b[0] == "external" and b[1]["kind"] == kind}.values())
+        if len(targets) != 1 or not self._sibling(targets[0][1]):
             return None
-        return targets[0][0]
+        if supplied and supplied != {self._key(targets[0])}:
+            return None  # ambiguous glob imports (E0659), checked before the kind
+        return "::".join(targets[0][1]["path"])
+
+    @staticmethod
+    def _key(binding: tuple[str, object]) -> tuple:
+        """Identify the item a binding names, so globs reaching one item count once."""
+        if binding[0] == "external":
+            entry = binding[1]
+            return ("external", entry.get("crate_id"), tuple(entry.get("path", [])),
+                    entry.get("kind"))
+        return binding
 
     def _is_module(self, binding: tuple[str, object]) -> bool:
         if binding[0] == "external":
