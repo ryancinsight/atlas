@@ -196,8 +196,13 @@ def breaking_entries(text: str, version: str) -> list[str]:
     for line in text.splitlines():
         if line.startswith("## "):
             heading = line[3:]
-            inside = "unreleased" in heading.lower() or re.search(
+            # An Unreleased heading that names other versions (a workspace changelog's
+            # "## [0.11.0] - Unreleased", or another crate's "## moirai-http 0.12.6 —
+            # Unreleased") is about those versions, not this one.
+            names_version = re.search(
                 rf"(?<![\w.-])(?:[\w-]*-)?v?{re.escape(version)}(?![\w.])", heading) is not None
+            names_other = re.search(r"(?<![\w.])v?\d+\.\d+\.\d+(?![\w.])", heading) is not None
+            inside = names_version or ("unreleased" in heading.lower() and not names_other)
             continue
         if inside and BREAKING_ENTRY.search(line):
             found.append(line.strip())
