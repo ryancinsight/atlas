@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [patch] Pass the SemVer gates when every reported removal is a re-export of an item that another library of the candidate's Cargo workspace defines, which cargo-semver-checks does not follow; each path must still resolve in the candidate's rustdoc JSON (formats 57 to 61), with rustc's shadowing of glob imports, through public, non-hidden re-exports, to an item of the same kind, and the gate prints each accepted path with its target. A re-export of std or any crate outside the workspace still fails, and the moved item's own API is checked only by its crate's release gate. Moirai's moirai-async 0.12.1, which moved `sync::oneshot` into moirai-utils and re-exported it, failed the release gate this way.
+
 - [patch] Log the slowest fast-suite tests. The fast pytest job now prints every test that took 5 s or more (up to 30), so each run records where its time goes against the 600 s bound. Refs [#950](https://github.com/ryancinsight/atlas/issues/950).
 
 - [patch] Read each hashed parity artifact once. Five validators hashed a file and then read it again to parse it, including the four reference inventories; `read_json(sha256=...)` now checks the hash on the bytes it parses, with the same drift messages. Refs [#950](https://github.com/ryancinsight/atlas/issues/950).
