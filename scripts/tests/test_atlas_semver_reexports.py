@@ -386,8 +386,16 @@ class GateTests(unittest.TestCase):
                  "targets": [{"kind": ["lib"], "name": "moirai-utils"}],
                  "workspace_root": str(self.root)}
         tree = json.dumps(document())
+        # The head's resolved package graph: (package, workspace member).
+        graph = [(crate, True), (utils, True)]
 
         def fake(argv, cwd, env):
+            if argv[1] == "metadata":
+                listed = [dict(p, id=f"{p['name']}#{i}") for i, (p, _) in enumerate(graph)]
+                members = [p["id"] for p, (_, member) in zip(listed, graph) if member]
+                metadata = {"packages": listed, "workspace_members": members}
+                return types.SimpleNamespace(returncode=0, stdout=json.dumps(metadata).encode(),
+                                             stderr=b"")
             if argv[1] == "doc":
                 out = Path(argv[argv.index("--target-dir") + 1]) / "doc"
                 out.mkdir(parents=True)
@@ -414,9 +422,26 @@ class GateTests(unittest.TestCase):
         self.assertEqual(outcome.status, "update-required")
         # Without moirai-utils in the head workspace its items are not siblings.
         tree = json.dumps(document())
+        graph = [(crate, True)]
         alone = (packages[0], {"moirai-async": crate})
         with mock.patch.object(atlas_semver_pr, "run", fake):
             outcome = atlas_semver_pr.compare_package(
                 "moirai-async", (self.root / "b.toml", self.root / "h.toml"), alone,
                 self.root / "doc3", {}, "nightly-pin", strict=True)
+        self.assertEqual(outcome.status, "update-required")
+        # A package outside the workspace with a member's library name (a renamed older
+        # release of moirai-utils) could be the crate rustdoc names, so it is no sibling.
+        graph = [(crate, True), (utils, True), (dict(utils, version="0.11.0"), False)]
+        with mock.patch.object(atlas_semver_pr, "run", fake):
+            outcome = atlas_semver_pr.compare_package(
+                "moirai-async", (self.root / "b.toml", self.root / "h.toml"), packages,
+                self.root / "doc4", {}, "nightly-pin", strict=True)
+        self.assertEqual(outcome.status, "update-required")
+        # A failed resolution names no siblings, so nothing is accepted.
+        with mock.patch.object(atlas_semver_pr, "run", side_effect=lambda argv, cwd, env:
+                               types.SimpleNamespace(returncode=101, stdout=b"", stderr=b"no")
+                               if argv[1] == "metadata" else fake(argv, cwd, env)):
+            outcome = atlas_semver_pr.compare_package(
+                "moirai-async", (self.root / "b.toml", self.root / "h.toml"), packages,
+                self.root / "doc5", {}, "nightly-pin", strict=True)
         self.assertEqual(outcome.status, "update-required")

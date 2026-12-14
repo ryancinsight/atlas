@@ -118,9 +118,31 @@ def locked_rustdoc(manifest: Path, package: dict, library: str, target_dir: Path
     return produced
 
 
-def workspace_libraries(packages: dict[str, dict]) -> frozenset[str]:
-    """Return the library crate names of a workspace's members."""
-    return frozenset(filter(None, map(library_name, packages.values())))
+def workspace_libraries(manifest: Path, env: dict[str, str]) -> frozenset[str]:
+    """Return the library crate names of a workspace's members that no other package shares.
+
+    rustdoc names an external crate only by its library name, so a dependency outside the
+    workspace with a member's library name (a renamed older release of that member, or an
+    unrelated crate) would pass for the member. Any such name is dropped, and a failed
+    resolution yields no names, so the re-export exemption fails closed.
+    """
+    try:
+        result = run(["cargo", "metadata", "--locked", "--format-version", "1",
+                      "--manifest-path", str(manifest)], manifest.parent, env)
+    except PROCESS_FAILURES as error:
+        print(f"no re-export targets: cargo metadata did not finish: {error}", flush=True)
+        return frozenset()
+    if result.returncode != 0:
+        print(f"no re-export targets: cargo metadata failed:\n{tail(result)}", flush=True)
+        return frozenset()
+    metadata = json.loads(result.stdout)
+    members = set(metadata["workspace_members"])
+    owners: dict[str, set[bool]] = {}
+    for package in metadata["packages"]:
+        library = library_name(package)
+        if library is not None:
+            owners.setdefault(library, set()).add(package["id"] in members)
+    return frozenset(name for name, sides in owners.items() if sides == {True})
 
 
 def reexported(name: str, result, current: Path, libraries: frozenset[str]) -> int:
@@ -177,7 +199,7 @@ def compare_package(name: str, manifests: tuple[Path, Path], packages: tuple[dic
         return Outcome(name, "failed", f"cargo-semver-checks did not finish: {error}")
     print(f"--- {name}: exit {result.returncode}{chr(10)}{tail(result, 40)}", flush=True)
     if result.returncode == 100:
-        accepted = reexported(name, result, documents[1], workspace_libraries(packages[1]))
+        accepted = reexported(name, result, documents[1], workspace_libraries(manifests[1], env))
         if accepted:
             return Outcome(name, "clean", f"{DETAILS['clean']}; accepted {accepted} reported "
                            "removals that are re-exports of items defined in another library "

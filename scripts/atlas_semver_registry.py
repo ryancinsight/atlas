@@ -93,7 +93,7 @@ def main():
     manifest = args.manifest_path.resolve()
     env = dict(os.environ, CARGO_INCREMENTAL="0", CARGO_PROFILE_DEV_DEBUG="0")
     packages = workspace_packages(manifest, env)
-    libraries = workspace_libraries(packages)
+    libraries = workspace_libraries(manifest, env)
     print(f"workspace libraries a re-export may name: {', '.join(sorted(libraries))}", flush=True)
     with tempfile.TemporaryDirectory(prefix="atlas-registry-semver-") as path:
         for name in args.packages.split(","):
