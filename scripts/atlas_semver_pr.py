@@ -140,9 +140,11 @@ def workspace_libraries(manifest: Path, env: dict[str, str]) -> frozenset[str]:
     members = set(metadata["workspace_members"])
     owners: dict[str, set[bool]] = {}
     for package in metadata["packages"]:
-        library = library_name(package)
-        if library is not None:
-            owners.setdefault(library, set()).add(package["id"] in members)
+        # A proc-macro crate is a crate rustdoc can name too, though it has no API surface.
+        for target in package["targets"]:
+            if (LIBRARY_KINDS | {"proc-macro"}) & set(target["kind"]):
+                owners.setdefault(target["name"].replace("-", "_"), set()).add(
+                    package["id"] in members)
     return frozenset(name for name, sides in owners.items() if sides == {True})
 
 

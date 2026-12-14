@@ -455,6 +455,17 @@ class GateTests(unittest.TestCase):
                 "moirai-async", (self.root / "b.toml", self.root / "h.toml"), packages,
                 self.root / "doc6", {}, "nightly-pin", strict=True)
         self.assertEqual(outcome.status, "update-required")
+        # So does a proc-macro package outside the workspace that takes a member's name.
+        macros = {"name": "moirai-utils-macros", "version": "0.1.0", "features": {},
+                  "targets": [{"kind": ["proc-macro"], "name": "moirai_utils"}],
+                  "workspace_root": str(self.root)}
+        graph = [(crate, True), (utils, True), (macros, False)]
+        with mock.patch.object(atlas_semver_pr, "run", fake):
+            outcome = atlas_semver_pr.compare_package(
+                "moirai-async", (self.root / "b.toml", self.root / "h.toml"), packages,
+                self.root / "doc7", {}, "nightly-pin", strict=True)
+        self.assertEqual(outcome.status, "update-required")
+        graph = [(crate, True), (utils, True)]
         # A failed resolution names no siblings, so nothing is accepted.
         with mock.patch.object(atlas_semver_pr, "run", side_effect=lambda argv, cwd, env:
                                types.SimpleNamespace(returncode=101, stdout=b"", stderr=b"no")
