@@ -44,6 +44,7 @@ path still compiles.
 
 from __future__ import annotations
 
+from pathlib import Path
 import re
 from typing import NamedTuple
 
@@ -172,7 +173,8 @@ BLOCKED = ("blocked", None)  # a non-public, hidden or unresolvable binding wins
 class Resolver:
     """Resolve crate paths through the public module tree of one rustdoc JSON document."""
 
-    def __init__(self, document: dict, libraries: frozenset[str] = frozenset()):
+    def __init__(self, document: dict, libraries: frozenset[str] = frozenset(),
+                 build_root: Path | None = None):
         version = document.get("format_version")
         if version not in VERIFIED_FORMATS:
             raise Unaccepted(f"rustdoc JSON format_version {version!r} is outside the verified "
@@ -183,6 +185,7 @@ class Resolver:
         self.root = str(document["root"])
         self.crate = self.index[self.root]["name"]
         self.libraries = frozenset(libraries) - {self.crate}
+        self.build_root = None if build_root is None else Path(build_root).resolve()
 
     def _local(self, ident) -> dict | None:
         item = self.index.get(str(ident))
@@ -256,7 +259,12 @@ class Resolver:
     def _sibling(self, entry: dict) -> bool:
         """Whether a workspace sibling library, not the candidate, defines an external item."""
         crate = self.crates.get(str(entry["crate_id"]))
-        return crate is not None and crate.get("name") in self.libraries
+        if crate is None or crate.get("name") not in self.libraries or self.build_root is None:
+            return False
+        # A name alone can be taken (a member may call its library `alloc`); a sibling was
+        # compiled into this build's own target directory, which the sysroot never is.
+        built = crate.get("path")
+        return isinstance(built, str) and Path(built).resolve().is_relative_to(self.build_root)
 
     def resolve(self, path: str, kind: str) -> str | None:
         """Return the sibling `crate::path` a public crate path names, if of `kind`."""
@@ -310,14 +318,16 @@ class Resolver:
         return "module" in self.index[binding[1]]["inner"]
 
 
-def review(stdout: str, stderr: str, document: dict, libraries: frozenset[str]) -> Review:
+def review(stdout: str, stderr: str, document: dict, libraries: frozenset[str],
+           build_root: Path | None) -> Review:
     """Accept a failing report only if every failure resolves to a workspace sibling's item.
 
-    `libraries` holds the library crate names of the candidate's Cargo workspace members.
+    `libraries` holds the library crate names of the candidate's Cargo workspace members, and
+    `build_root` the target directory the candidate's rustdoc build compiled them into.
     """
     try:
         failures = parse_report(stdout, stderr)
-        resolver = Resolver(document, libraries)
+        resolver = Resolver(document, libraries, build_root)
     except Unaccepted as error:
         return Review([], str(error))
     except (KeyError, TypeError, ValueError) as error:

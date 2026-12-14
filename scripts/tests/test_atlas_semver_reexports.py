@@ -42,10 +42,18 @@ METHOD = ("\n--- failure inherent_method_missing: pub method removed or renamed 
 
 # moirai-async's workspace: the library crate names its members define.
 LIBRARIES = frozenset({"moirai_async", "moirai_utils", "moirai_core"})
+# The candidate's rustdoc target directory, where its siblings were compiled.
+BUILD = "/atlas-build/target"
+SYSROOT = "/toolchains/nightly/lib/rustlib/x86_64-unknown-linux-gnu/lib"
 
 
-def review(stdout, stderr, tree, libraries=LIBRARIES):
-    return review_with(stdout, stderr, tree, libraries)
+def review(stdout, stderr, tree, libraries=LIBRARIES, build=BUILD):
+    return review_with(stdout, stderr, tree, libraries, Path(build))
+
+
+def placed(tree: dict, build) -> str:
+    """Serialize a fixture whose sibling crates were compiled under `build`."""
+    return json.dumps(tree).replace(BUILD, str(build))
 
 
 def summary(major: int, minor: int = 0) -> str:
@@ -99,7 +107,9 @@ def document():
         "103": external("moirai_utils::oneshot::RecvFuture", "struct"),
         "104": external("moirai_utils::oneshot", "module"),
     }
-    crates = {"1": {"name": "std"}, "3": {"name": "moirai_utils"}}
+    crates = {"1": {"name": "std", "path": f"{SYSROOT}/libstd-0.rmeta"},
+              "3": {"name": "moirai_utils",
+                    "path": f"{BUILD}/debug/deps/libmoirai_utils-0.rmeta"}}
     return {"format_version": 57, "root": 0, "crate_version": "0.12.1",
             "index": {str(entry["id"]): entry for entry in index}, "paths": paths,
             "external_crates": crates}
@@ -257,6 +267,21 @@ class ReviewTests(unittest.TestCase):
         self.assertIn(("moirai_async::sync::oneshot::Sender", "moirai_utils::oneshot::Sender"),
                       [(a.path, a.target) for a in verdict.accepted])
 
+    def test_a_target_not_compiled_in_this_build_is_no_sibling(self):
+        # A member may name its library `alloc`; rustdoc then names the sysroot's alloc the
+        # same way, but the sysroot crate was never compiled into this build's target dir.
+        tree = document()
+        tree["external_crates"]["3"]["path"] = f"{SYSROOT}/libmoirai_utils-0.rmeta"
+        verdict = review(STRUCTS, summary(1), tree)
+        self.assertEqual(verdict.accepted, [])
+        self.assertIn("does not resolve to a struct", verdict.reason)
+        # A crate entry without a path cannot be placed, so it is no sibling either.
+        del tree["external_crates"]["3"]["path"]
+        self.assertIn("does not resolve", review(STRUCTS, summary(1), tree).reason)
+        # Nor is anything without a known build directory.
+        self.assertIn("does not resolve", review_with(STRUCTS, summary(1), document(),
+                                                     LIBRARIES, None).reason)
+
     def test_an_external_glob_missing_from_paths_may_still_supply_the_name(self):
         # pub mod oneshot { pub use moirai_utils::*; pub use moirai_utils::oneshot::*; } where
         # moirai_utils also defines a root `Sender` the candidate never references, so `paths`
@@ -354,8 +379,9 @@ class GateTests(unittest.TestCase):
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name)
         (self.root / "Cargo.lock").write_text("", encoding="utf-8")
-        self.current = self.root / "current.json"
-        self.current.write_text(json.dumps(document()), encoding="utf-8")
+        self.current = self.root / "target" / "doc" / "moirai_async.json"
+        self.current.parent.mkdir(parents=True)
+        self.current.write_text(placed(document(), self.root / "target"), encoding="utf-8")
 
     def gate(self, stdout, stderr, boundary="patch"):
         result = types.SimpleNamespace(returncode=100, stdout=stdout.encode(),
@@ -372,7 +398,7 @@ class GateTests(unittest.TestCase):
     def test_release_gate_still_fails_an_unresolved_removal(self):
         tree = document()
         del tree["paths"]["103"]
-        self.current.write_text(json.dumps(tree), encoding="utf-8")
+        self.current.write_text(placed(tree, self.root / "target"), encoding="utf-8")
         with self.assertRaisesRegex(RuntimeError, "patch-compatibility audit exited 100"):
             self.gate(FUNCTIONS + STRUCTS, summary(2))
         with self.assertRaisesRegex(RuntimeError, "minor version boundary did not pass"):
@@ -399,7 +425,8 @@ class GateTests(unittest.TestCase):
             if argv[1] == "doc":
                 out = Path(argv[argv.index("--target-dir") + 1]) / "doc"
                 out.mkdir(parents=True)
-                (out / "moirai_async.json").write_text(tree, encoding="utf-8")
+                built = tree.replace(BUILD, str(out.parent))
+                (out / "moirai_async.json").write_text(built, encoding="utf-8")
                 return types.SimpleNamespace(returncode=0, stdout=b"", stderr=b"")
             return types.SimpleNamespace(returncode=100, stdout=(FUNCTIONS + STRUCTS).encode(),
                                          stderr=summary(2).encode())

@@ -160,7 +160,10 @@ def reexported(name: str, result, current: Path, libraries: frozenset[str]) -> i
     except (OSError, ValueError) as error:
         print(f"{name}: no cross-crate re-export exemption: {error}", flush=True)
         return 0
-    verdict = reexports.review(text(result.stdout), text(result.stderr), document, libraries)
+    # locked_rustdoc writes <target-dir>/doc/<library>.json, and the siblings it compiled
+    # sit under that same target directory.
+    verdict = reexports.review(text(result.stdout), text(result.stderr), document, libraries,
+                               current.parent.parent)
     if verdict.reason is not None:
         print(f"{name}: no cross-crate re-export exemption: {verdict.reason}", flush=True)
         return 0
