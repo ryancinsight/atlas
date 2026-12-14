@@ -12,7 +12,8 @@ from unittest import mock
 
 import atlas_semver_pr
 import atlas_semver_registry
-from atlas_semver_reexports import Unaccepted, parse_report, review
+from atlas_semver_reexports import Unaccepted, _hidden, parse_report
+from atlas_semver_reexports import review as review_with
 
 # Captured from cargo-semver-checks on moirai-async 0.12.0 -> 0.12.1 (Moirai a5df02e6).
 DESCRIPTION = """
@@ -37,6 +38,14 @@ STRUCTS = ("\n--- failure struct_missing: pub struct removed or renamed ---\n"
 METHOD = ("\n--- failure inherent_method_missing: pub method removed or renamed ---\n"
           "\nDescription:\nA publicly-visible method or associated fn is no longer available.\n\n"
           "Failed in:\n  Sender::send, previously in file src/sync/oneshot.rs:40\n")
+
+
+# moirai-async's workspace: the library crate names its members define.
+LIBRARIES = frozenset({"moirai_async", "moirai_utils", "moirai_core"})
+
+
+def review(stdout, stderr, tree, libraries=LIBRARIES):
+    return review_with(stdout, stderr, tree, libraries)
 
 
 def summary(major: int, minor: int = 0) -> str:
@@ -90,8 +99,10 @@ def document():
         "103": external("moirai_utils::oneshot::RecvFuture", "struct"),
         "104": external("moirai_utils::oneshot", "module"),
     }
+    crates = {"1": {"name": "std"}, "3": {"name": "moirai_utils"}}
     return {"format_version": 57, "root": 0, "crate_version": "0.12.1",
-            "index": {str(entry["id"]): entry for entry in index}, "paths": paths}
+            "index": {str(entry["id"]): entry for entry in index}, "paths": paths,
+            "external_crates": crates}
 
 
 class ReviewTests(unittest.TestCase):
@@ -160,6 +171,93 @@ class ReviewTests(unittest.TestCase):
         self.assertIsNone(verdict.reason)
         self.assertEqual({a.target for a in verdict.accepted}, {"moirai_utils::oneshot::channel"})
 
+    def test_a_private_named_binding_shadows_a_glob_that_would_resolve(self):
+        # pub mod oneshot { struct Sender; pub use self::detail::*; } -- rustc: E0603.
+        tree = document()
+        tree["index"]["2"]["inner"]["module"]["items"] = [7, 8, 9, 10, 11, 13]
+        tree["index"]["10"] = module(10, "detail", [6], visibility="crate")
+        tree["index"]["11"] = use(11, "detail", 10, "self::detail", glob=True)
+        tree["index"]["13"] = item(13, "Sender", {"struct": {}},
+                                   visibility={"restricted": {"parent": 2, "path": "::oneshot"}})
+        verdict = review(STRUCTS, summary(1), tree)
+        self.assertEqual(verdict.accepted, [])
+        self.assertIn("moirai_async::sync::oneshot::Sender does not resolve", verdict.reason)
+        del tree["index"]["13"]  # without the private struct the glob supplies Sender
+        tree["index"]["2"]["inner"]["module"]["items"].remove(13)
+        self.assertIsNone(review(STRUCTS, summary(1), tree).reason)
+        # A private named `use` and a hidden public one shadow the glob the same way.
+        tree["index"]["2"]["inner"]["module"]["items"].append(14)
+        tree["index"]["14"] = use(14, "Sender", 100, "moirai_utils::oneshot::Sender",
+                                  visibility="crate")
+        self.assertIn("oneshot::Sender", review(STRUCTS, summary(1), tree).reason)
+        tree["index"]["14"] = use(14, "Sender", 100, "moirai_utils::oneshot::Sender",
+                                  attrs=[{"other": "#[doc(hidden)]"}])
+        self.assertIn("oneshot::Sender", review(STRUCTS, summary(1), tree).reason)
+
+    def test_a_name_a_private_glob_also_supplies_is_not_accepted(self):
+        # rustc reports the name private or ambiguous when a private glob also supplies it.
+        tree = document()
+        tree["index"]["10"] = module(10, "detail", [6], visibility="crate")
+        tree["index"]["11"] = use(11, "detail", 10, "self::detail", glob=True)
+        tree["index"]["12"] = module(12, "legacy", [13], visibility="crate")
+        tree["index"]["13"] = item(13, "Sender", {"struct": {}})
+        tree["index"]["2"]["inner"]["module"]["items"] = [7, 8, 9, 10, 11, 12, 15]
+        tree["index"]["15"] = use(15, "legacy", 12, "self::legacy", glob=True,
+                                  visibility="crate")
+        self.assertIn("oneshot::Sender", review(STRUCTS, summary(1), tree).reason)
+        tree["index"]["15"] = use(15, "oneshot", 104, "moirai_utils::oneshot", glob=True,
+                                  visibility="crate")
+        self.assertIn("oneshot::Sender", review(STRUCTS, summary(1), tree).reason)
+
+    def test_only_a_sibling_library_of_the_workspace_counts_as_a_target(self):
+        # Replacing an own `pub struct Sender` with `pub use std::sync::mpsc::Sender`.
+        tree = document()
+        tree["paths"]["100"] = external("std::sync::mpsc::Sender", "struct", 1)
+        verdict = review(STRUCTS, summary(1), tree)
+        self.assertEqual(verdict.accepted, [])
+        self.assertIn("oneshot::Sender does not resolve to a struct defined in another "
+                      "library of the workspace", verdict.reason)
+        # moirai_utils is a sibling only while it is a member of the candidate's workspace.
+        self.assertIsNone(review(STRUCTS, summary(1), document()).reason)
+        alone = review(STRUCTS, summary(1), document(), frozenset({"moirai_async"}))
+        self.assertIn("RecvFuture", alone.reason)
+        unnamed = document()
+        del unnamed["external_crates"]["3"]
+        self.assertIn("RecvFuture", review(STRUCTS, summary(1), unnamed).reason)
+        # An older release of the candidate itself is not a sibling.
+        own = document()
+        own["external_crates"]["3"]["name"] = "moirai_async"
+        self.assertIn("RecvFuture", review(STRUCTS, summary(1), own).reason)
+
+    def test_only_verified_rustdoc_json_formats_are_read(self):
+        for version in (57, 61):
+            tree = dict(document(), format_version=version)
+            self.assertIsNone(review(STRUCTS, summary(1), tree).reason, version)
+        for version in (56, 62, None, "57"):
+            tree = dict(document(), format_version=version)
+            verdict = review(STRUCTS, summary(1), tree)
+            self.assertEqual(verdict.accepted, [])
+            self.assertIn("outside the verified range 57..=61", verdict.reason)
+        tree = document()
+        del tree["format_version"]
+        self.assertIn("format_version None", review(STRUCTS, summary(1), tree).reason)
+
+    def test_doc_hidden_is_seen_in_every_attrs_shape(self):
+        # Shapes emitted by formats 57 and 61: one {"other": ...} entry per doc argument.
+        hidden = ([{"other": "#[doc(hidden)]"}],
+                  [{"other": '#[doc(alias = "x")]'}, {"other": "#[doc(hidden)]"}],
+                  [{"other": '#[doc(alias = "x", hidden)]'}],
+                  [{"other": "#[doc( hidden )]"}],
+                  ["#[doc(hidden)]"],
+                  [{"doc": "hidden"}])  # an unrecognized shape counts as hidden
+        for attrs in hidden:
+            self.assertTrue(_hidden({"attrs": attrs}), attrs)
+        shown = ([], ["non_exhaustive"], [{"other": '#[doc(alias = "hidden")]'}],
+                 [{"other": '#[doc = "hidden words"]'}],
+                 [{"other": "#[attr = TrackCaller]"}], [{"must_use": {"reason": None}}])
+        for attrs in shown:
+            self.assertFalse(_hidden({"attrs": attrs}), attrs)
+
     def test_unparseable_output_keeps_the_failure(self):
         with self.assertRaisesRegex(Unaccepted, "summary"):
             parse_report(FUNCTIONS, "error: rustdoc JSON format mismatch\n")
@@ -185,7 +283,7 @@ class GateTests(unittest.TestCase):
         with mock.patch.object(atlas_semver_registry, "run", return_value=result) as run:
             atlas_semver_registry.compare_api(self.root / "Cargo.toml", "moirai-async",
                                               self.root / "baseline.json", self.current,
-                                              boundary, {})
+                                              boundary, {}, LIBRARIES)
         return run
 
     def test_release_gate_passes_a_patch_whose_removals_are_re_exports(self):
@@ -204,6 +302,9 @@ class GateTests(unittest.TestCase):
         crate = {"name": "moirai-async", "version": "0.12.1", "features": {},
                  "targets": [{"kind": ["lib"], "name": "moirai-async"}],
                  "workspace_root": str(self.root)}
+        utils = {"name": "moirai-utils", "version": "0.12.1", "features": {},
+                 "targets": [{"kind": ["lib"], "name": "moirai-utils"}],
+                 "workspace_root": str(self.root)}
         tree = json.dumps(document())
 
         def fake(argv, cwd, env):
@@ -215,7 +316,8 @@ class GateTests(unittest.TestCase):
             return types.SimpleNamespace(returncode=100, stdout=(FUNCTIONS + STRUCTS).encode(),
                                          stderr=summary(2).encode())
 
-        packages = ({"moirai-async": dict(crate, version="0.12.0")}, {"moirai-async": crate})
+        packages = ({"moirai-async": dict(crate, version="0.12.0")},
+                    {"moirai-async": crate, "moirai-utils": utils})
         with mock.patch.object(atlas_semver_pr, "run", fake):
             outcome = atlas_semver_pr.compare_package(
                 "moirai-async", (self.root / "b.toml", self.root / "h.toml"), packages,
@@ -229,4 +331,12 @@ class GateTests(unittest.TestCase):
             outcome = atlas_semver_pr.compare_package(
                 "moirai-async", (self.root / "b.toml", self.root / "h.toml"), packages,
                 self.root / "doc2", {}, "nightly-pin", strict=True)
+        self.assertEqual(outcome.status, "update-required")
+        # Without moirai-utils in the head workspace its items are not siblings.
+        tree = json.dumps(document())
+        alone = (packages[0], {"moirai-async": crate})
+        with mock.patch.object(atlas_semver_pr, "run", fake):
+            outcome = atlas_semver_pr.compare_package(
+                "moirai-async", (self.root / "b.toml", self.root / "h.toml"), alone,
+                self.root / "doc3", {}, "nightly-pin", strict=True)
         self.assertEqual(outcome.status, "update-required")

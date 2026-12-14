@@ -6,15 +6,31 @@ moving a type to a lower crate and re-exporting it at the old path reads as a re
 moirai-utils). This module reads the checker's report and the candidate's rustdoc JSON
 and accepts the failure only when every reported failure is an item-missing lint and
 every reported path still resolves, through public, non-hidden items of the crate's
-module tree, to an item of the same kind that another crate defines.
+module tree, to an item of the same kind that another library of the candidate's own
+Cargo workspace defines. A re-export of a crate outside the workspace (std or any
+dependency) is not accepted: replacing an own type with a `pub use` of a foreign one
+changes the API.
 
-rustdoc JSON (format 57 on 1.97) records `pub use` as an item whose `inner.use` holds
-`name` (the name it binds, so renames are seen), `id` (the final target, already
-resolved through local `use` chains; null when rustdoc could not resolve it) and
-`is_glob`. An item defined in another crate is not in `index`; it appears in `paths`
-under that id with a nonzero `crate_id`, its path in that crate, and its `kind`.
-Anything this module cannot resolve, any other lint, and any output it cannot parse
-leaves the failure standing.
+rustdoc JSON records `pub use` as an item whose `inner.use` holds `name` (the name it
+binds, so renames are seen), `id` (the final target, already resolved through local `use`
+chains; null when rustdoc could not resolve it) and `is_glob`. An item defined in another
+crate is not in `index`; it appears in `paths` under that id with a nonzero `crate_id`,
+its path in that crate, and its `kind`, and `external_crates[crate_id].name` names that
+crate. `#[doc(hidden)]` appears in `attrs` as `{"other": "#[doc(hidden)]"}`, one entry per
+doc argument. These shapes were read from formats 57 (1.97.0 with RUSTC_BOOTSTRAP) and 61
+(nightly-2026-08-01); any other `format_version` leaves the failure standing.
+
+Name resolution follows rustc: a named binding (an item or a non-glob `use`) of any
+visibility shadows every glob import of that name, and the winning binding must itself be
+public and not hidden. A glob import of any visibility can supply the name, so a binding
+supplied by a private or hidden glob, or a private item reached through a glob, blocks the
+path instead of being skipped. Anything this module cannot resolve, any other lint, and
+any output it cannot parse leaves the failure standing.
+
+Follow-up, not covered here: the moved item's member API (methods, generics, trait impls)
+is not compared against the baseline. The re-exporting crate's gate only proves that the
+path still names an item of the same kind in a workspace sibling; the target crate's own
+release gate compares that crate's API with its own baseline only.
 """
 
 from __future__ import annotations
@@ -110,18 +126,54 @@ def parse_report(stdout: str, stderr: str) -> list[Failure]:
     return failures
 
 
+VERIFIED_FORMATS = range(57, 62)  # rustdoc JSON format_version 57..=61
+DOC_ATTR = re.compile(r"^#\[doc\((.*)\)\]$", re.DOTALL)
+
+
+def _attr_text(attr) -> str:
+    """Return an attribute's source text: format 57-61 wrap it as {"other": text}."""
+    if isinstance(attr, str):
+        return attr
+    if isinstance(attr, dict) and set(attr) == {"other"} and isinstance(attr["other"], str):
+        return attr["other"]
+    return ""
+
+
 def _hidden(item: dict) -> bool:
-    return any("doc(hidden)" in str(attr).replace(" ", "") for attr in item.get("attrs") or [])
+    """Whether `#[doc(hidden)]` marks an item, in any attrs shape (unknown shapes count)."""
+    for attr in item.get("attrs") or []:
+        if "hidden" in str(attr) and "doc" in str(attr) and not _attr_text(attr):
+            return True  # an unrecognized shape that may carry doc(hidden)
+        match = DOC_ATTR.match(_attr_text(attr).strip())
+        if match is None:
+            continue
+        arguments = re.sub(r'"(?:[^"\\]|\\.)*"', '""', match.group(1))
+        if any(argument.strip() == "hidden" for argument in arguments.split(",")):
+            return True
+    return False
+
+
+def _open(item: dict) -> bool:
+    return item.get("visibility") == "public" and not _hidden(item)
+
+
+BLOCKED = ("blocked", None)  # a non-public or hidden binding wins the name
 
 
 class Resolver:
     """Resolve crate paths through the public module tree of one rustdoc JSON document."""
 
-    def __init__(self, document: dict):
+    def __init__(self, document: dict, libraries: frozenset[str] = frozenset()):
+        version = document.get("format_version")
+        if version not in VERIFIED_FORMATS:
+            raise Unaccepted(f"rustdoc JSON format_version {version!r} is outside the verified "
+                             f"range {VERIFIED_FORMATS.start}..={VERIFIED_FORMATS.stop - 1}")
         self.index = document["index"]
         self.paths = document.get("paths", {})
+        self.crates = document.get("external_crates", {})
         self.root = str(document["root"])
         self.crate = self.index[self.root]["name"]
+        self.libraries = frozenset(libraries) - {self.crate}
 
     def _local(self, ident) -> dict | None:
         item = self.index.get(str(ident))
@@ -131,35 +183,42 @@ class Resolver:
         entry = self.paths.get(str(ident))
         return entry if entry is not None and entry.get("crate_id") != 0 else None
 
-    def _children(self, module: dict, name: str, seen: frozenset) -> list[tuple[str, object]]:
-        """Return (`local` id | `external` paths entry) bindings of `name` in a module."""
-        explicit, globs = [], []
+    def _children(self, module: dict, name: str, seen: frozenset,
+                  open_route: bool = True) -> list[tuple[str, object]]:
+        """Return the bindings of `name` in a module: (`local`, id), (`external`, paths
+        entry) or BLOCKED. `open_route` is false when a private or hidden glob led here."""
+        named, globs = [], []
         for child_id in module["inner"]["module"]["items"]:
             child = self.index.get(str(child_id))
-            if child is None or child.get("visibility") != "public" or _hidden(child):
+            if child is None:
                 continue
             use = child["inner"].get("use")
-            if use is None:
-                if child.get("name") == name:
-                    explicit.append(("local", str(child_id)))
-            elif use.get("is_glob"):
-                globs.append(use.get("id"))
-            elif use.get("name") == name and use.get("id") is not None:
-                explicit.append(self._target(use["id"]))
-        if explicit:  # an explicit binding shadows every glob import
-            return [binding for binding in explicit if binding is not None]
+            if use is not None and use.get("is_glob"):
+                globs.append((use.get("id"), open_route and _open(child)))
+                continue
+            if (child.get("name") if use is None else use.get("name")) != name:
+                continue
+            if not (open_route and _open(child)):
+                named.append(BLOCKED)
+            elif use is None:
+                named.append(("local", str(child_id)))
+            elif use.get("id") is not None:
+                named.append(self._target(use["id"]))
+        if named:  # a named binding of any visibility shadows every glob import
+            return [binding for binding in named if binding is not None]
         found = []
-        for target in globs:
+        for target, public in globs:
             binding = self._target(target) if target is not None else None
             if binding is None:
                 continue
             if binding[0] == "local" and binding[1] not in seen:
                 local = self.index[binding[1]]
                 if "module" in local["inner"]:
-                    found += self._children(local, name, seen | {binding[1]})
+                    found += self._children(local, name, seen | {binding[1]}, public)
             elif binding[0] == "external" and binding[1]["kind"] == "module":
                 entry = self._lookup(binding[1], [name])
-                found += [("external", entry)] if entry else []
+                if entry is not None:
+                    found.append(("external", entry) if public else BLOCKED)
         return found
 
     def _target(self, ident) -> tuple[str, object] | None:
@@ -175,8 +234,13 @@ class Resolver:
                      if entry.get("crate_id") == module["crate_id"]
                      and list(entry.get("path", [])) == wanted), None)
 
+    def _sibling(self, entry: dict) -> bool:
+        """Whether a workspace sibling library, not the candidate, defines an external item."""
+        crate = self.crates.get(str(entry["crate_id"]))
+        return crate is not None and crate.get("name") in self.libraries
+
     def resolve(self, path: str, kind: str) -> str | None:
-        """Return the external `crate::path` a public crate path names, if of `kind`."""
+        """Return the sibling `crate::path` a public crate path names, if of `kind`."""
         segments = path.split("::")
         if len(segments) < 2 or segments[0] != self.crate:
             return None
@@ -192,13 +256,17 @@ class Resolver:
                 elif binding[1]["kind"] == "module":
                     entry = self._lookup(binding[1], [name])
                     following += [("external", entry)] if entry else []
+            if BLOCKED in following:
+                return None
             if last:
                 frontier = following
             else:
                 frontier = [b for b in following if self._is_module(b)]
-        targets = sorted({"::".join(b[1]["path"]) for b in frontier
+        targets = sorted({("::".join(b[1]["path"]), self._sibling(b[1])) for b in frontier
                           if b[0] == "external" and b[1]["kind"] == kind})
-        return targets[0] if len(targets) == 1 else None
+        if len(targets) != 1 or not targets[0][1]:
+            return None
+        return targets[0][0]
 
     def _is_module(self, binding: tuple[str, object]) -> bool:
         if binding[0] == "external":
@@ -206,11 +274,14 @@ class Resolver:
         return "module" in self.index[binding[1]]["inner"]
 
 
-def review(stdout: str, stderr: str, document: dict) -> Review:
-    """Accept a failing report only if every failure is a resolvable cross-crate re-export."""
+def review(stdout: str, stderr: str, document: dict, libraries: frozenset[str]) -> Review:
+    """Accept a failing report only if every failure resolves to a workspace sibling's item.
+
+    `libraries` holds the library crate names of the candidate's Cargo workspace members.
+    """
     try:
         failures = parse_report(stdout, stderr)
-        resolver = Resolver(document)
+        resolver = Resolver(document, libraries)
     except Unaccepted as error:
         return Review([], str(error))
     except (KeyError, TypeError, ValueError) as error:
@@ -223,7 +294,8 @@ def review(stdout: str, stderr: str, document: dict) -> Review:
             return Review([], f"unreadable rustdoc JSON at {failure.path}: {error!r}")
         if target is None:
             return Review([], f"{failure.lint}: {failure.path} does not resolve to a "
-                              f"{failure.kind} defined in another crate")
+                              f"{failure.kind} defined in another library of the "
+                              "workspace")
         accepted.append(Accepted(failure.kind, failure.path, target))
     return Review(accepted, None)
 
@@ -231,8 +303,9 @@ def review(stdout: str, stderr: str, document: dict) -> Review:
 def notice(name: str, accepted: list[Accepted]) -> str:
     """Render the reviewer-facing list of accepted re-exports."""
     lines = [(f"::notice title=SemVer re-exports accepted::{name}: {len(accepted)} reported "
-              "removals are re-exports of items defined in another crate"),
+              "removals are re-exports of items defined in a workspace sibling"),
              (f"{name}: cargo-semver-checks does not follow re-exports of items defined in "
-              f"another crate; accepted {len(accepted)} reported removals that still resolve:")]
+              f"another crate; accepted {len(accepted)} reported removals that still resolve to "
+              "a sibling library of the workspace:")]
     lines += [f"  {item.kind} {item.path} -> {item.target}" for item in accepted]
     return "\n".join(lines)
