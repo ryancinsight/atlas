@@ -621,7 +621,7 @@
     "junk_drawer_modules": 0,
     "ladder_exits_unscoped": 0,
     "ladder_versions_reached": 1,
-    "ladder_versions_repeated": 1,
+    "ladder_versions_repeated": 0,
     "ladder_versions_unbound": 0,
     "lane_kernel_uninlined": 0,
     "manifest_implementation": 2,
