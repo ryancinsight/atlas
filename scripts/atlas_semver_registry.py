@@ -9,7 +9,7 @@ import tempfile
 
 from atlas_git_process import extract_archive
 from atlas_semver_locked import digest_bytes, permission
-from atlas_semver_pr import library_name, locked_rustdoc, run, tail, workspace_packages
+from atlas_semver_pr import library_name, locked_rustdoc, reexported, run, tail, workspace_packages
 from atlas_stack import load_sibling
 
 
@@ -50,12 +50,14 @@ def compare_api(manifest, name, previous, current, boundary, env):
                "--current-rustdoc", str(current)]
     audit = run([*command, "--release-type", "patch"], manifest.parent, env)
     print(tail(audit, 60), flush=True)
-    if audit.returncode == 0:
+    if audit.returncode == 0 or (audit.returncode == 100 and reexported(name, audit, current)):
         return
     if audit.returncode != 100 or boundary == "patch":
         raise RuntimeError(f"{name}: patch-compatibility audit exited {audit.returncode}")
     verdict = run([*command, "--release-type", boundary], manifest.parent, env)
     print(tail(verdict, 60), flush=True)
+    if verdict.returncode == 100 and reexported(name, verdict, current):
+        return
     if verdict.returncode != 0:
         raise RuntimeError(f"{name}: the {boundary} version boundary did not pass the API check")
 

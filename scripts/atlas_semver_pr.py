@@ -12,6 +12,8 @@ are shared with atlas_semver_locked.py.
 Limits: on this path cargo-semver-checks reads no `metadata.cargo-semver-checks` lint levels
 (`OverrideStack::new()` in 0.51.0), and a lock-only change can register as an API change
 because each side resolves its own lock (a hypothesis, not witnessed).
+cargo-semver-checks also does not follow a `pub use` of an item defined in another crate,
+so a check whose only failures are such re-exports is accepted (atlas_semver_reexports.py).
 
 Strict mode requires both locks and library targets. It checks all features and
 selects the allowed release class from the two committed manifest versions.
@@ -28,6 +30,7 @@ import tempfile
 from pathlib import Path
 from typing import NamedTuple
 
+import atlas_semver_reexports as reexports
 import process_tree
 from atlas_semver_locked import export, invoke as run, permission, text
 
@@ -114,6 +117,25 @@ def locked_rustdoc(manifest: Path, package: dict, library: str, target_dir: Path
     return produced
 
 
+def reexported(name: str, result, current: Path) -> int:
+    """Count accepted cross-crate re-exports when they are the check's only failures, else 0.
+
+    cargo-semver-checks does not follow re-exports of items defined in another crate; see
+    atlas_semver_reexports.py for what is accepted.
+    """
+    try:
+        document = json.loads(current.read_text(encoding="utf-8"))
+    except (OSError, ValueError) as error:
+        print(f"{name}: no cross-crate re-export exemption: {error}", flush=True)
+        return 0
+    verdict = reexports.review(text(result.stdout), text(result.stderr), document)
+    if verdict.reason is not None:
+        print(f"{name}: no cross-crate re-export exemption: {verdict.reason}", flush=True)
+        return 0
+    print(reexports.notice(name, verdict.accepted), flush=True)
+    return len(verdict.accepted)
+
+
 def compare_package(name: str, manifests: tuple[Path, Path], packages: tuple[dict, dict],
                     scratch: Path, env: dict[str, str], toolchain: str,
                     *, strict: bool = False) -> Outcome:
@@ -147,6 +169,11 @@ def compare_package(name: str, manifests: tuple[Path, Path], packages: tuple[dic
     except PROCESS_FAILURES as error:
         return Outcome(name, "failed", f"cargo-semver-checks did not finish: {error}")
     print(f"--- {name}: exit {result.returncode}{chr(10)}{tail(result, 40)}", flush=True)
+    if result.returncode == 100:
+        accepted = reexported(name, result, documents[1])
+        if accepted:
+            return Outcome(name, "clean", f"{DETAILS['clean']}; accepted {accepted} reported "
+                           "removals that are re-exports of items defined in another crate")
     status = classify(result.returncode)
     return Outcome(name, status, DETAILS[status] + (
         f" (exit {result.returncode})" if status == "failed" else ""))

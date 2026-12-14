@@ -1,0 +1,232 @@
+"""Cross-crate re-exports that cargo-semver-checks reports as removed (Moirai 0.12.1)."""
+
+from __future__ import annotations
+
+import copy
+import json
+import tempfile
+import types
+import unittest
+from pathlib import Path
+from unittest import mock
+
+import atlas_semver_pr
+import atlas_semver_registry
+from atlas_semver_reexports import Unaccepted, parse_report, review
+
+# Captured from cargo-semver-checks on moirai-async 0.12.0 -> 0.12.1 (Moirai a5df02e6).
+DESCRIPTION = """
+Description:
+A publicly-visible {0} cannot be imported by its prior path. A `pub use` may have been removed, or the {0} itself may have been renamed or removed entirely.
+        ref: https://doc.rust-lang.org/cargo/reference/semver.html#item-remove
+       impl: https://github.com/obi1kenobi/cargo-semver-checks/tree/v0.51.0/src/lints/{0}_missing.ron
+
+Failed in:
+"""
+FUNCTIONS = ("\n--- failure function_missing: pub fn removed or renamed ---\n"
+             + DESCRIPTION.format("function")
+             + "  function moirai_async::sync::oneshot::channel, previously in file src/sync/oneshot.rs:170\n"
+             "  function moirai_async::sync::oneshot_channel, previously in file src/sync/oneshot.rs:170\n")
+STRUCTS = ("\n--- failure struct_missing: pub struct removed or renamed ---\n"
+           + DESCRIPTION.format("struct")
+           + "  struct moirai_async::sync::oneshot::RecvFuture, previously in file src/sync/oneshot.rs:148\n"
+           "  struct moirai_async::sync::oneshot::Sender, previously in file src/sync/oneshot.rs:24\n"
+           "  struct moirai_async::sync::OneshotSender, previously in file src/sync/oneshot.rs:24\n"
+           "  struct moirai_async::sync::oneshot::Receiver, previously in file src/sync/oneshot.rs:80\n"
+           "  struct moirai_async::sync::OneshotReceiver, previously in file src/sync/oneshot.rs:80\n")
+METHOD = ("\n--- failure inherent_method_missing: pub method removed or renamed ---\n"
+          "\nDescription:\nA publicly-visible method or associated fn is no longer available.\n\n"
+          "Failed in:\n  Sender::send, previously in file src/sync/oneshot.rs:40\n")
+
+
+def summary(major: int, minor: int = 0) -> str:
+    return ("     Checking moirai-async v0.12.0 -> v0.12.1 (patch change)\n"
+            f"     Checked [   0.048s] 235 checks: 233 pass, {major + minor} fail, 0 warn, 44 skip\n\n"
+            f"     Summary semver requires new major version: {major} major and {minor} minor "
+            "checks failed\n")
+
+
+def item(ident, name, inner, crate_id=0, visibility="public", attrs=()):
+    return {"id": ident, "crate_id": crate_id, "name": name, "visibility": visibility,
+            "attrs": list(attrs), "inner": inner}
+
+
+def module(ident, name, items, **extra):
+    return item(ident, name, {"module": {"is_crate": ident == 0, "items": items,
+                                         "is_stripped": False}}, **extra)
+
+
+def use(ident, name, target, source, glob=False, **extra):
+    return item(ident, None, {"use": {"source": source, "name": name, "id": target,
+                                      "is_glob": glob}}, **extra)
+
+
+def external(path, kind, crate_id=3):
+    return {"crate_id": crate_id, "path": path.split("::"), "kind": kind}
+
+
+def document():
+    """moirai-async's current `sync` tree in rustdoc JSON format 57, cut to the oneshot items."""
+    index = [
+        module(0, "moirai_async", [1]),
+        module(1, "sync", [2, 3, 4, 5]),
+        module(2, "oneshot", [6, 7, 8, 9]),
+        use(6, "Sender", 100, "moirai_utils::oneshot::Sender"),
+        use(7, "Receiver", 101, "moirai_utils::oneshot::Receiver"),
+        use(8, "channel", 102, "moirai_utils::oneshot::channel"),
+        use(9, "RecvFuture", 103, "moirai_utils::oneshot::RecvFuture"),
+        # rustdoc records a local `use` chain by its final target id.
+        use(3, "OneshotSender", 100, "oneshot::Sender"),
+        use(4, "OneshotReceiver", 101, "oneshot::Receiver"),
+        use(5, "oneshot_channel", 102, "oneshot::channel"),
+    ]
+    paths = {
+        "0": external("moirai_async", "module", 0),
+        "1": external("moirai_async::sync", "module", 0),
+        "2": external("moirai_async::sync::oneshot", "module", 0),
+        "100": external("moirai_utils::oneshot::Sender", "struct"),
+        "101": external("moirai_utils::oneshot::Receiver", "struct"),
+        "102": external("moirai_utils::oneshot::channel", "function"),
+        "103": external("moirai_utils::oneshot::RecvFuture", "struct"),
+        "104": external("moirai_utils::oneshot", "module"),
+    }
+    return {"format_version": 57, "root": 0, "crate_version": "0.12.1",
+            "index": {str(entry["id"]): entry for entry in index}, "paths": paths}
+
+
+class ReviewTests(unittest.TestCase):
+    def test_every_failure_re_exported_from_another_crate_is_accepted(self):
+        verdict = review(FUNCTIONS + STRUCTS, summary(2), document())
+        self.assertIsNone(verdict.reason)
+        self.assertEqual(len(verdict.accepted), 7)
+        targets = {entry.path: entry.target for entry in verdict.accepted}
+        self.assertEqual(targets["moirai_async::sync::OneshotReceiver"],
+                         "moirai_utils::oneshot::Receiver")
+        self.assertEqual(targets["moirai_async::sync::oneshot::RecvFuture"],
+                         "moirai_utils::oneshot::RecvFuture")
+
+    def test_a_renamed_re_export_through_a_parent_module_is_accepted(self):
+        report = FUNCTIONS.replace(
+            "  function moirai_async::sync::oneshot::channel, previously in file "
+            "src/sync/oneshot.rs:170\n", "")
+        verdict = review(report, summary(1), document())
+        self.assertIsNone(verdict.reason)
+        self.assertEqual([(a.kind, a.path, a.target) for a in verdict.accepted],
+                         [("function", "moirai_async::sync::oneshot_channel",
+                           "moirai_utils::oneshot::channel")])
+
+    def test_one_unresolved_path_keeps_the_failure(self):
+        tree = document()
+        tree["index"]["2"]["inner"]["module"]["items"].remove(9)  # RecvFuture really removed
+        verdict = review(FUNCTIONS + STRUCTS, summary(2), tree)
+        self.assertEqual(verdict.accepted, [])
+        self.assertIn("moirai_async::sync::oneshot::RecvFuture", verdict.reason)
+
+    def test_a_target_of_another_kind_keeps_the_failure(self):
+        tree = document()
+        tree["paths"]["103"]["kind"] = "enum"
+        verdict = review(STRUCTS, summary(1), tree)
+        self.assertIn("RecvFuture does not resolve to a struct", verdict.reason)
+
+    def test_a_lint_other_than_item_missing_keeps_the_failure(self):
+        verdict = review(FUNCTIONS + STRUCTS + METHOD, summary(3), document())
+        self.assertEqual(verdict.accepted, [])
+        self.assertIn("inherent_method_missing", verdict.reason)
+
+    def test_a_hidden_or_private_route_does_not_count(self):
+        hidden = document()
+        hidden["index"]["9"]["attrs"] = [{"other": "#[doc(hidden)]"}]
+        self.assertIn("RecvFuture", review(STRUCTS, summary(1), hidden).reason)
+        private = document()
+        private["index"]["2"]["visibility"] = {"restricted": {"parent": 1, "path": "::sync"}}
+        self.assertIn("oneshot::", review(STRUCTS, summary(1), private).reason)
+
+    def test_an_item_still_defined_locally_is_not_a_cross_crate_re_export(self):
+        tree = document()
+        tree["index"]["9"] = item(9, "RecvFuture", {"struct": {}})
+        self.assertIn("RecvFuture", review(STRUCTS, summary(1), tree).reason)
+
+    def test_glob_imports_resolve_through_local_and_external_modules(self):
+        tree = document()
+        inner = tree["index"]["2"]["inner"]["module"]
+        inner["items"] = [10, 11]
+        tree["index"]["10"] = module(10, "detail", [7, 8, 9], visibility="crate")
+        tree["index"]["11"] = use(11, "detail", 10, "self::detail", glob=True)
+        tree["index"]["1"]["inner"]["module"]["items"] += [12]
+        tree["index"]["12"] = use(12, "oneshot", 104, "moirai_utils::oneshot", glob=True)
+        report = (FUNCTIONS + "  function moirai_async::sync::channel, previously in file "
+                  "src/sync/oneshot.rs:170\n")
+        verdict = review(report, summary(1), tree)
+        self.assertIsNone(verdict.reason)
+        self.assertEqual({a.target for a in verdict.accepted}, {"moirai_utils::oneshot::channel"})
+
+    def test_unparseable_output_keeps_the_failure(self):
+        with self.assertRaisesRegex(Unaccepted, "summary"):
+            parse_report(FUNCTIONS, "error: rustdoc JSON format mismatch\n")
+        with self.assertRaisesRegex(Unaccepted, "summary counts 2"):
+            parse_report(FUNCTIONS, summary(2))
+        garbled = FUNCTIONS.replace("  function moirai_async::sync::oneshot_channel",
+                                    "  struct moirai_async::sync::oneshot_channel")
+        self.assertIn("unrecognized line", review(garbled, summary(1), document()).reason)
+
+
+class GateTests(unittest.TestCase):
+    def setUp(self):
+        directory = tempfile.TemporaryDirectory()
+        self.addCleanup(directory.cleanup)
+        self.root = Path(directory.name)
+        (self.root / "Cargo.lock").write_text("", encoding="utf-8")
+        self.current = self.root / "current.json"
+        self.current.write_text(json.dumps(document()), encoding="utf-8")
+
+    def gate(self, stdout, stderr, boundary="patch"):
+        result = types.SimpleNamespace(returncode=100, stdout=stdout.encode(),
+                                       stderr=stderr.encode())
+        with mock.patch.object(atlas_semver_registry, "run", return_value=result) as run:
+            atlas_semver_registry.compare_api(self.root / "Cargo.toml", "moirai-async",
+                                              self.root / "baseline.json", self.current,
+                                              boundary, {})
+        return run
+
+    def test_release_gate_passes_a_patch_whose_removals_are_re_exports(self):
+        self.assertEqual(self.gate(FUNCTIONS + STRUCTS, summary(2)).call_count, 1)
+
+    def test_release_gate_still_fails_an_unresolved_removal(self):
+        tree = document()
+        del tree["paths"]["103"]
+        self.current.write_text(json.dumps(tree), encoding="utf-8")
+        with self.assertRaisesRegex(RuntimeError, "patch-compatibility audit exited 100"):
+            self.gate(FUNCTIONS + STRUCTS, summary(2))
+        with self.assertRaisesRegex(RuntimeError, "minor version boundary did not pass"):
+            self.gate(FUNCTIONS + STRUCTS, summary(2), boundary="minor")
+
+    def test_pull_request_comparison_reports_accepted_re_exports_as_clean(self):
+        crate = {"name": "moirai-async", "version": "0.12.1", "features": {},
+                 "targets": [{"kind": ["lib"], "name": "moirai-async"}],
+                 "workspace_root": str(self.root)}
+        tree = json.dumps(document())
+
+        def fake(argv, cwd, env):
+            if argv[1] == "doc":
+                out = Path(argv[argv.index("--target-dir") + 1]) / "doc"
+                out.mkdir(parents=True)
+                (out / "moirai_async.json").write_text(tree, encoding="utf-8")
+                return types.SimpleNamespace(returncode=0, stdout=b"", stderr=b"")
+            return types.SimpleNamespace(returncode=100, stdout=(FUNCTIONS + STRUCTS).encode(),
+                                         stderr=summary(2).encode())
+
+        packages = ({"moirai-async": dict(crate, version="0.12.0")}, {"moirai-async": crate})
+        with mock.patch.object(atlas_semver_pr, "run", fake):
+            outcome = atlas_semver_pr.compare_package(
+                "moirai-async", (self.root / "b.toml", self.root / "h.toml"), packages,
+                self.root / "doc", {}, "nightly-pin", strict=True)
+        self.assertEqual(outcome.status, "clean")
+        self.assertIn("accepted 7", outcome.detail)
+        broken = copy.deepcopy(document())
+        broken["index"]["1"]["inner"]["module"]["items"].remove(4)
+        tree = json.dumps(broken)
+        with mock.patch.object(atlas_semver_pr, "run", fake):
+            outcome = atlas_semver_pr.compare_package(
+                "moirai-async", (self.root / "b.toml", self.root / "h.toml"), packages,
+                self.root / "doc2", {}, "nightly-pin", strict=True)
+        self.assertEqual(outcome.status, "update-required")
