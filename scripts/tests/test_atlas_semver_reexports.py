@@ -437,6 +437,24 @@ class GateTests(unittest.TestCase):
                 "moirai-async", (self.root / "b.toml", self.root / "h.toml"), packages,
                 self.root / "doc4", {}, "nightly-pin", strict=True)
         self.assertEqual(outcome.status, "update-required")
+        # An optional dependency counts too: cargo lists it only with --all-features.
+        graph = [(crate, True), (utils, True)]
+        optional = dict(utils, version="0.11.0")
+
+        def featured(argv, cwd, env):
+            if argv[1] == "metadata" and "--all-features" in argv:
+                graph.append((optional, False))
+                try:
+                    return fake(argv, cwd, env)
+                finally:
+                    graph.pop()
+            return fake(argv, cwd, env)
+
+        with mock.patch.object(atlas_semver_pr, "run", featured):
+            outcome = atlas_semver_pr.compare_package(
+                "moirai-async", (self.root / "b.toml", self.root / "h.toml"), packages,
+                self.root / "doc6", {}, "nightly-pin", strict=True)
+        self.assertEqual(outcome.status, "update-required")
         # A failed resolution names no siblings, so nothing is accepted.
         with mock.patch.object(atlas_semver_pr, "run", side_effect=lambda argv, cwd, env:
                                types.SimpleNamespace(returncode=101, stdout=b"", stderr=b"no")

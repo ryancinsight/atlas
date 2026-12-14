@@ -127,8 +127,9 @@ def workspace_libraries(manifest: Path, env: dict[str, str]) -> frozenset[str]:
     resolution yields no names, so the re-export exemption fails closed.
     """
     try:
-        result = run(["cargo", "metadata", "--locked", "--format-version", "1",
-                      "--manifest-path", str(manifest)], manifest.parent, env)
+        # Every feature, as the rustdoc build may enable any optional dependency.
+        result = run(["cargo", "metadata", "--locked", "--all-features", "--format-version",
+                      "1", "--manifest-path", str(manifest)], manifest.parent, env)
     except PROCESS_FAILURES as error:
         print(f"no re-export targets: cargo metadata did not finish: {error}", flush=True)
         return frozenset()
