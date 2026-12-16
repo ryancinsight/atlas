@@ -55,8 +55,8 @@ jobs:
           test "$(grep -c 'Normals .*inward=0 .*degen=0' ../cfdrs.log)" = 5
           test "$(grep -c 'Vol error .*PASS' ../cfdrs.log)" = 5
           test "$(awk '/Faces +:/ {print $NF}' ../cfdrs.log | tr -d '\r' | xargs)" = '784 508 528 1216 1088'
-          test "$(grep -c 'Euler .*Some(0)' ../cfdrs.log)" = 2
-          test "$(grep -c 'Euler .*Some(2)' ../cfdrs.log)" = 3
+          test "$(grep -c '^ *Euler .*Some(0)' ../cfdrs.log)" = 2
+          test "$(grep -c '^ *Euler .*Some(2)' ../cfdrs.log)" = 3
           mkdir -p tests/g380
           cp -R ../ritk/crates/ritk-filter/src/surface tests/g380/surface
           echo 'pub mod surface;' >tests/g380/main.rs
