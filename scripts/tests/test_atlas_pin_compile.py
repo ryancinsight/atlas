@@ -144,17 +144,20 @@ class PinCompileTestCase(unittest.TestCase):
     def test_registry_lock_rejects_duplicate_provider_and_missing_checksum(self) -> None:
         lock = self.root / "registry-lock.toml"
         entries = [
-            f'[[package]]\nname = "{name}"\nversion = "0.12.0"\n'
+            f'[[package]]\nname = "{name}"\nversion = "0.13.0"\n'
             f'source = "{pin_compile.CRATES_IO}"\nchecksum = "{"0" * 64}"\n'
             for name in pin_compile.REGISTRY_PACKAGES
         ]
         lock.write_text("".join(entries), encoding="utf-8")
         self.assertEqual(
             pin_compile._registry_versions(lock),
-            {"eunomia": "0.12.0", "eunomia-derive": "0.12.0"},
+            {"eunomia": "0.13.0", "eunomia-derive": "0.13.0"},
         )
         lock.write_text(entries[0], encoding="utf-8")
-        self.assertEqual(pin_compile._registry_versions(lock), {"eunomia": "0.12.0"})
+        self.assertEqual(pin_compile._registry_versions(lock), {"eunomia": "0.13.0"})
+        lock.write_text(entries[0] + 'dependencies = ["eunomia-derive"]\n', encoding="utf-8")
+        with self.assertRaisesRegex(pin_compile.MeasurementError, "0 entries for eunomia-derive"):
+            pin_compile._registry_versions(lock)
         lock.write_text(entries[1], encoding="utf-8")
         with self.assertRaisesRegex(pin_compile.MeasurementError, "0 entries for eunomia,"):
             pin_compile._registry_versions(lock)

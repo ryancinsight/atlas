@@ -48,9 +48,8 @@ def validate_workflows(root: Path, relative: str, program: dict, capabilities: d
     for path, row in unique(index["artifacts"], "path", "workflow artifact").items():
         digest(row.get("sha256"), path)
         file = local_path(root, path)
-        need(hashlib.sha256(file.read_bytes()).hexdigest() == row["sha256"], f"{path}: workflow artifact drift")
         paths.append(file)
-        documents[path] = read_json(file)
+        documents[path] = read_json(file, sha256=row["sha256"], hash_error=f"{path}: workflow artifact drift")
 
     digest(index.get("source_handoff_manifest_sha256"), "captured workflow manifest")
     captured_path = "workflows/deliverable-manifest.json"

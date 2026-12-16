@@ -26,9 +26,6 @@ from atlas_stack import ROOT, member_pins
 
 CONSUMER = "aequitas"
 PROVIDER = "eunomia"
-# Eunomia through 0.12.1 shipped its derive macros as the separate
-# `eunomia-derive` package; 0.12.2 folded them into `eunomia`. The provider is
-# always measured; a companion is measured exactly when the lock records it.
 REGISTRY_PACKAGES = (PROVIDER, "eunomia-derive")
 CRATES_IO = "registry+https://github.com/rust-lang/crates.io-index"
 PROBE = "atlas-pin-compile-probe"
@@ -129,7 +126,12 @@ def _registry_versions(lockfile: Path) -> dict[str, str]:
     versions = {}
     for name in REGISTRY_PACKAGES:
         entries = [package for package in packages if package.get("name") == name]
-        if not entries and name != PROVIDER:
+        # Eunomia supports builds without derive. Aequitas can use only the
+        # scalar traits. A referenced or present macro must still be locked.
+        if name == "eunomia-derive" and not entries and not any(
+            str(dep).split(" ", 1)[0] == name
+            for package in packages for dep in package.get("dependencies", [])
+        ):
             continue
         if len(entries) != 1:
             raise MeasurementError(f"Cargo.lock has {len(entries)} entries for {name}, expected one")

@@ -1,7 +1,7 @@
 """Structure of the version-change publish workflow (ADR 0068).
 
 The selection logic is tested by value in test_crates_pending.py; these tests pin the
-workflow properties that logic relies on: default-branch-only triggering, the SemVer gate
+workflow properties that logic relies on: explicit branch selection, the SemVer gate
 ahead of publishing, trusted publishing in the registry environment, and one pinned
 revision for the shared action and gate.
 """
@@ -24,8 +24,7 @@ ROOT = Path(__file__).resolve().parents[2]
 WORKFLOW = ROOT / ".github" / "workflows" / "crates-publish-pending.yml"
 RELEASE_WORKFLOW = ROOT / ".github" / "workflows" / "crates-publish.yml"
 
-PLAN_IF = ("github.event_name == 'schedule' || (github.event_name == 'push'\n"
-           "    && github.ref == format('refs/heads/{0}', github.event.repository.default_branch))")
+PLAN_IF = "github.event_name == 'schedule' || (github.event_name == 'push' && !github.event.deleted\n    && (github.ref == format('refs/heads/{0}', github.event.repository.default_branch)\n        || (inputs.maintenance-branch != '' && startsWith(github.ref, 'refs/heads/release/')\n            && github.ref == format('refs/heads/{0}', inputs.maintenance-branch))))"
 CHECKOUT = {"uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1", "with": {"persist-credentials": False}}
 TOOLCHAIN = {"uses": "dtolnay/rust-toolchain@4cda84d5c5c54efe2404f9d843567869ab1699d4", "with": {"toolchain": "${{ inputs.rust-toolchain }}"}}
 PENDING = "ryancinsight/atlas/.github/actions/crates-pending"
@@ -40,6 +39,9 @@ EXPECTED_STEPS = {
                 "# shellcheck disable=SC2086\n"
                 "sudo apt-get install -y --no-install-recommends $APT_PACKAGES\n"},
         TOOLCHAIN,
+        {"if": "inputs.maintenance-branch != ''",
+         "env": {"BRANCH": "${{ inputs.maintenance-branch }}", "COHORT": "${{ inputs.cohort-json }}"},
+         "run": "<maintenance guard>"},
         {"uses": PENDING, "id": "plan", "with": {"command": "plan", "owner": "${{ inputs.owner }}",
                                                 "cohort-json": "${{ inputs.cohort-json }}"}},
     ],
@@ -67,7 +69,7 @@ EXPECTED_JOBS = {
                         "baseline-source": "${{ inputs.semver-baseline-source }}",
                         "rust-toolchain": "${{ inputs.semver-toolchain || inputs.rust-toolchain }}",
                         "apt-packages": "${{ inputs.apt-packages }}",
-                        "atlas-ref": "24eb7d2394b746e7b0cad4345454c9c73d7ebcae"}},
+                        "atlas-ref": "b86ee89ecc1c6593640f4533311c3ed6d064ade5"}},
     "publish": {"needs": ["plan", "semver"], "if": "needs.plan.outputs.count != '0'",
                 "runs-on": "ubuntu-latest", "timeout-minutes": 30,
                 "concurrency": {"group": "crates-publish-pending-${{ github.repository }}",
@@ -78,6 +80,7 @@ EXPECTED_JOBS = {
 
 
 EXPECTED_INPUTS = {
+    "maintenance-branch": {"required": False, "default": "", "type": "string"},
     "rust-toolchain": {"required": True, "type": "string"},
     "semver-toolchain": {"required": False, "default": "", "type": "string"},
     "semver-baseline-source": {"required": False, "default": "registry", "type": "string"},
@@ -97,6 +100,8 @@ def wiring(entry: dict) -> dict:
     out = {k: v for k, v in entry.items() if k not in ("name", "steps")}
     if str(out.get("uses", "")).startswith("ryancinsight/atlas/"):
         out["uses"] = out["uses"].split("@", 1)[0]
+    if entry.get("name") == "Verify maintenance branch and patch identity" and "run" in out:
+        out["run"] = "<maintenance guard>"  # Executed against fixtures below.
     return out
 
 
@@ -124,12 +129,24 @@ class PendingWorkflowTests(unittest.TestCase):
         for name, expected in EXPECTED_STEPS.items():
             self.assertEqual([wiring(step) for step in self.jobs[name]["steps"]], expected, name)
 
-    def test_only_the_default_branch_or_a_schedule_plans(self) -> None:
-        condition = " ".join(self.jobs["plan"]["if"].split())
-        self.assertEqual(
-            condition,
-            "github.event_name == 'schedule' || (github.event_name == 'push' "
-            "&& github.ref == format('refs/heads/{0}', github.event.repository.default_branch))")
+    def test_maintenance_requires_a_single_matching_patch(self) -> None:
+        guard = self.jobs["plan"]["steps"][3]["run"]
+        branch = "release/eunomia-0.12.x"
+        patch = '{"eunomia":"0.12.3"}'
+        for ref, cohort, valid in [
+            (branch, patch, True), ("main", patch, False), (branch.upper(), patch, False),
+            (branch, "", False), (branch, "{}", False), (branch, "null", False),
+            (branch, '{"eunomia":"0.12.3","other":"0.12.1"}', False),
+            (branch, '{"eunomia":"0.12.3","eunomia":"0.12.3"}', False),
+            (branch, '{"other":"0.12.3"}', False),
+            *[(branch, patch.replace("0.12.3", v), False)
+              for v in ("0.13.1", "0.12.0", "0.12.3-beta", "0.12.03")],
+        ]:
+            with self.subTest(ref=ref, cohort=cohort):
+                result = subprocess.run(["bash", "-ec", guard], capture_output=True,
+                                        env=dict(os.environ, BRANCH=branch, COHORT=cohort,
+                                                 GITHUB_REF="refs/heads/" + ref))
+                self.assertEqual(result.returncode == 0, valid, result.stderr)
 
     def test_semver_gate_precedes_publish_over_the_pending_set(self) -> None:
         self.assertEqual(self.jobs["semver"]["needs"], "plan")

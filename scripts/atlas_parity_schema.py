@@ -6,11 +6,14 @@ claim that the gate independently proves a numerical theorem or remote result.
 
 from __future__ import annotations
 
+from contextlib import contextmanager
+from contextvars import ContextVar
 import hashlib
 import json
 import math
 import re
 from pathlib import Path
+from typing import Iterator
 from urllib.parse import urlparse
 
 
@@ -123,26 +126,59 @@ def file_sha256(path: Path) -> str:
         raise ParityError(f"{path}: {error}") from error
 
 
+# One full parity load parses each of the four reference inventories (22 MB) in
+# seven validators. Inside `shared_documents()` a document is parsed once per
+# load and reused while its bytes stay the same: every read still re-reads and
+# hashes the file, so an edited or reindexed artifact is always parsed afresh.
+_DOCUMENTS: ContextVar[dict[tuple[str, str], object] | None] = ContextVar("parity_documents", default=None)
+
+
+@contextmanager
+def shared_documents() -> Iterator[dict[tuple[str, str], object]]:
+    """Reuse parsed documents across validators for the duration of one load.
+
+    Validators must treat a returned document as read-only, because the next
+    reader of the same bytes receives the same object.
+    """
+    documents: dict[tuple[str, str], object] = {}
+    token = _DOCUMENTS.set(documents)
+    try:
+        yield documents
+    finally:
+        _DOCUMENTS.reset(token)
+
+
 def read_json(path: Path, *, sha256: str | None = None, hash_error: str = "JSON content hash drift") -> object:
     """Read JSON, optionally verifying the same bytes passed to the decoder."""
     def no_duplicates(pairs: list[tuple]) -> dict:
-        result = {}
-        for key, value in pairs:
-            need(key not in result, f"{path}: duplicate JSON key {key}")
-            result[key] = value
+        result = dict(pairs)
+        if len(result) != len(pairs):
+            seen = set()
+            for key, _ in pairs:
+                need(key not in seen, f"{path}: duplicate JSON key {key}")
+                seen.add(key)
         return result
 
     try:
+        raw = path.read_bytes()
+        content_sha256 = hashlib.sha256(raw).hexdigest()
+        if sha256 is not None:
+            need(content_sha256 == sha256, hash_error)
+        documents = _DOCUMENTS.get()
+        key = (str(path), content_sha256)
+        if documents is not None and key in documents:
+            return documents[key]
+        content = raw.decode("utf-8")
+        del raw
         if sha256 is None:
-            content = path.read_text(encoding="utf-8")
-        else:
-            raw = path.read_bytes()
-            need(hashlib.sha256(raw).hexdigest() == sha256, hash_error)
-            content = raw.decode("utf-8")
-            del raw
-        return json.loads(content, object_pairs_hook=no_duplicates)
+            # Match the newline translation that `Path.read_text` applied here.
+            content = content.replace("\r\n", "\n").replace("\r", "\n")
+        document = json.loads(content, object_pairs_hook=no_duplicates)
     except (OSError, UnicodeError, json.JSONDecodeError) as error:
         raise ParityError(f"{path}: {error}") from error
+    if documents is not None:
+        documents[key] = document
+    return document
 
 
 def local_path(root: Path, relative: str) -> Path:

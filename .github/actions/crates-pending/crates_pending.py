@@ -26,6 +26,7 @@ import time
 import urllib.error
 import urllib.request
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Callable
 
 USER_AGENT = "atlas-crates-pending (github.com/ryancinsight/atlas)"
@@ -45,6 +46,13 @@ API_INTERVAL_SECONDS = 1.0
 # counts as lost: a red run is recoverable by re-running it, a green one without the release is not.
 INDEX_POLL_INTERVAL_SECONDS = 10.0
 INDEX_POLL_ATTEMPTS = 30
+
+
+# A release whose changelog section carries a `[major]` entry or a `### Breaking` heading.
+# The `[major]` tag counts only where it classifies a list item, not where prose mentions it.
+BREAKING_ENTRY = re.compile(r"^\s*[-*+]\s+(?:\[[^\]]+\]\s*)*\[major\]|^###\s+Breaking\b",
+                            re.IGNORECASE)
+RELEASE = re.compile(r"^(\d+)\.(\d+)\.(\d+)(?:[-+].*)?$")
 
 
 class RegistryError(RuntimeError):
@@ -140,6 +148,84 @@ class Plan:
     pending: list[str] = field(default_factory=list)
     notices: list[str] = field(default_factory=list)
     warnings: list[str] = field(default_factory=list)
+    blocked: list[str] = field(default_factory=list)
+
+
+def release(version: str) -> tuple[int, int, int] | None:
+    match = RELEASE.match(version)
+    return None if match is None else (int(match[1]), int(match[2]), int(match[3]))
+
+
+def compatibility_line(version: tuple[int, int, int]) -> tuple[int, ...]:
+    """Cargo's caret rule: 1.2.3 is compatible across 1.x, 0.2.3 across 0.2.x, 0.0.3 alone."""
+    major, minor, patch = version
+    if major:
+        return (major,)
+    return (0, minor) if minor else (0, 0, patch)
+
+
+def compatible_bump(version: str, published: list[str]) -> str | None:
+    """The newest published release below `version` in the same Cargo compatibility line."""
+    new = release(version)
+    # Cargo never resolves a caret requirement to a pre-release, so only releases are held.
+    if new is None or "-" in version:
+        return None
+    below = [(old, text) for text in published
+             if (old := release(text)) is not None and old < new and "-" not in text]
+    if not below:
+        return None
+    old, text = max(below)
+    return text if compatibility_line(old) == compatibility_line(new) else None
+
+
+def changelog(manifest_path: str, workspace_root: str) -> Path | None:
+    """The nearest CHANGELOG.md from the package directory up to the workspace root."""
+    directory, root = Path(manifest_path).parent, Path(workspace_root)
+    while True:
+        candidate = directory / "CHANGELOG.md"
+        if candidate.is_file():
+            return candidate
+        if directory == root or directory.parent == directory:
+            return None
+        directory = directory.parent
+
+
+def breaking_entries(text: str, version: str) -> list[str]:
+    """Breaking lines in the Unreleased section and in the section headed by `version`."""
+    found, inside = [], False
+    for line in text.splitlines():
+        if line.startswith("## "):
+            heading = line[3:]
+            # An Unreleased heading that names other versions (a workspace changelog's
+            # "## [0.11.0] - Unreleased", or another crate's "## moirai-http 0.12.6 —
+            # Unreleased") is about those versions, not this one.
+            names_version = re.search(
+                rf"(?<![\w.-])(?:[\w-]*-)?v?{re.escape(version)}(?![\w.])", heading) is not None
+            names_other = re.search(r"(?<![\w.])v?\d+\.\d+\.\d+(?![\w.])", heading) is not None
+            inside = names_version or ("unreleased" in heading.lower() and not names_other)
+            continue
+        if inside and BREAKING_ENTRY.search(line):
+            found.append(line.strip())
+    # Entries before headings, so the message quotes a change rather than "### Breaking".
+    return sorted(found, key=lambda entry: entry.startswith("#"))
+
+
+def breaking_in_compatible_bump(package: dict, published: list[str],
+                                workspace_root: str | None) -> str | None:
+    """Why a version inside its predecessor's compatibility line must not publish, if it must not."""
+    previous = compatible_bump(package["version"], published)
+    if previous is None or workspace_root is None or "manifest_path" not in package:
+        return None
+    path = changelog(package["manifest_path"], workspace_root)
+    if path is None:
+        return None
+    entries = breaking_entries(path.read_text(encoding="utf-8"), package["version"])
+    if not entries:
+        return None
+    return (f"{package['name']} {package['version']} is a compatible bump from {previous}, but "
+            f"{path.name} lists breaking changes for it: {entries[0]}"
+            f"{f' (and {len(entries) - 1} more)' if len(entries) > 1 else ''}. "
+            "Release it as the next incompatible version, or move the entries out of this release")
 
 
 def select(metadata: dict, owner: str, fetch: Fetch = http_get,
@@ -157,6 +243,10 @@ def select(metadata: dict, owner: str, fetch: Fetch = http_get,
                 "before trusted publishing applies")
             continue
         if version in versions:
+            continue
+        reason = breaking_in_compatible_bump(package, versions, metadata.get("workspace_root"))
+        if reason is not None:
+            plan.blocked.append(reason)
             continue
         sleep(API_INTERVAL_SECONDS)
         logins = owners(name, fetch)
@@ -280,11 +370,16 @@ def command_plan(owner: str, fetch: Fetch = http_get, runner: Run = run,
         return {"count": "0"}
     workspace = metadata(runner)
     selected = cohort_packages(workspace["packages"], cohort)
-    plan = select({"packages": selected}, owner, fetch, sleep)
+    plan = select({"packages": selected, "workspace_root": workspace.get("workspace_root")},
+                  owner, fetch, sleep)
     for notice in plan.notices:
         print(f"::notice::{notice}")
     for warning in plan.warnings:
         print(f"::warning::{warning}")
+    if plan.blocked:
+        for reason in plan.blocked:
+            print(f"::error::{reason}")
+        raise SystemExit("a compatible version bump carries breaking changes; nothing was published")
     if not plan.pending:
         return {"count": "0"}
     ready = verify(plan.pending, workspace["packages"], owner, fetch, runner, sleep)

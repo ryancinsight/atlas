@@ -2,6 +2,25 @@
 
 ## Unreleased
 
+- [patch] Read a changelog heading that says Unreleased as this release's only when it names this version or no version at all. Moirai's workspace changelog still headed its shipped 0.11.0 notes `## [0.11.0] - Unreleased`, so their `### Breaking` entry would have held the compatible 0.12.1 cohort; a heading such as `## moirai-http 0.12.6 — Unreleased` now counts only for 0.12.6.
+
+- [patch] Pass the SemVer gates when every reported removal is a re-export of an item that another library of the candidate's Cargo workspace defines, which cargo-semver-checks does not follow; each path must still resolve in the candidate's rustdoc JSON (formats 57 to 61), with rustc's shadowing of glob imports, through public, non-hidden re-exports, to an item of the same kind, and the gate prints each accepted path with its target. A re-export of std or any crate outside the workspace still fails, and the moved item's own API is checked only by its crate's release gate. Moirai's moirai-async 0.12.1, which moved `sync::oneshot` into moirai-utils and re-exported it, failed the release gate this way.
+
+- [patch] Log the slowest fast-suite tests. The fast pytest job now prints every test that took 5 s or more (up to 30), so each run records where its time goes against the 600 s bound. Refs [#950](https://github.com/ryancinsight/atlas/issues/950).
+
+- [patch] Read each hashed parity artifact once. Five validators hashed a file and then read it again to parse it, including the four reference inventories; `read_json(sha256=...)` now checks the hash on the bytes it parses, with the same drift messages. Refs [#950](https://github.com/ryancinsight/atlas/issues/950).
+
+- [patch] Parse each parity document once per load. Seven validators each re-parsed the four reference inventories (22 MB) on every `atlas_parity.load`; a load now reuses a parsed document while its bytes hash the same, and the duplicate-key check builds each object in one pass. A full load drops from about 7.2 s to 5.8 s on a 4-core runner. This is the first step on [#950](https://github.com/ryancinsight/atlas/issues/950).
+
+## 0.1.0 - 2026-12-13
+
+First Atlas release. The version names this commit of Atlas at tag `v0.1.0`:
+its reusable workflows, hooks, schemas, tools and member pins. Each member
+keeps its own version. Later Atlas releases are numbered in landing order, as
+the [v1.0.0 roadmap](docs/coordination/v1-release/roadmap.md) sets out.
+
+- [patch] Hold a version-change publish whose version stays in its predecessor's Cargo compatibility line while the changelog lists `[major]` or `### Breaking` entries for it. Eunomia 0.12.2 shipped two breaking changes this way on 2026-12-09 and broke clean builds of `leto-ops` 0.52.0; the plan step now fails and publishes nothing.
+- [patch] Add the [v1.0.0 readiness audit and patch roadmap](docs/coordination/v1-release/roadmap.md): 123 patch releases from 0.1.0 to 0.9.9, root fixes in Leto and Coeus for gaps RITK would otherwise work around, a scheduled cross-repository redundancy hunt, and ten decisions, seven adopted on 2026-12-13, with the patch each one gates.
 - [patch] Give Atlas pin verification time to report an unavailable result after process cleanup. The compile gate uses one committed snapshot to select and report the Aequitas and Eunomia revisions.
 - [arch] Register the Panacea provider pin and an Atlas reference analysis for pharmacology evidence, analytical PK, and compartment transport. [ADR 0074](docs/adr/0074-panacea-pharmacology-promotion.md)
 
