@@ -59,7 +59,7 @@ jobs:
           test "$(grep -c '^ *Euler .*Some(2)' ../cfdrs.log)" = 3
           mkdir -p tests/g380
           cp -R ../ritk/crates/ritk-filter/src/surface tests/g380/surface
-          echo 'pub mod surface;' >tests/g380/main.rs
+          printf '%s\n' '//! Exercise RITK surface extraction on the checked-out Gaia tree.' 'pub mod surface;' >tests/g380/main.rs
           printf '\n[dev-dependencies.ritk-spatial]\npath = "../ritk/crates/ritk-spatial"\n[[test]]\nname = "ritk380"\npath = "tests/g380/main.rs"\n' >> Cargo.toml
           cargo test --release -p gaia-mesh --test ritk380 | tee ../ritk.log
-          grep -E 'test result: ok. [1-9][0-9]+ passed' ../ritk.log
+          grep -F 'test result: ok. 16 passed' ../ritk.log
