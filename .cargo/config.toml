@@ -150,46 +150,6 @@ strip = "symbols"
 # Regenerate:  python scripts/atlas-stack-overlay.py generate --pinned
 # Check lag:   python scripts/atlas-stack-overlay.py check
 
-[patch."https://github.com/ryancinsight/apollo"]
-apollo-dctdst-core = { path = "repos/apollo/crates/apollo-dctdst-core" }
-apollo-fft = { path = "repos/apollo/crates/apollo-fft" }
-
-[patch."https://github.com/ryancinsight/apollo.git"]
-apollo-dctdst-core = { path = "repos/apollo/crates/apollo-dctdst-core" }
-apollo-fft = { path = "repos/apollo/crates/apollo-fft" }
-
-[patch."https://github.com/ryancinsight/Coeus"]
-coeus-autograd = { path = "repos/coeus/crates/coeus-autograd" }
-coeus-core = { path = "repos/coeus/crates/coeus-core" }
-coeus-ops = { path = "repos/coeus/crates/coeus-ops" }
-coeus-tensor = { path = "repos/coeus/crates/coeus-tensor" }
-
-[patch."https://github.com/ryancinsight/Coeus.git"]
-coeus-autograd = { path = "repos/coeus/crates/coeus-autograd" }
-coeus-core = { path = "repos/coeus/crates/coeus-core" }
-coeus-ops = { path = "repos/coeus/crates/coeus-ops" }
-coeus-tensor = { path = "repos/coeus/crates/coeus-tensor" }
-
-[patch."https://github.com/ryancinsight/consus"]
-consus-compression = { path = "repos/consus/crates/consus-compression" }
-consus-core = { path = "repos/consus/crates/consus-core" }
-consus-raster = { path = "repos/consus/crates/consus-raster" }
-consus-zarr = { path = "repos/consus/crates/consus-zarr" }
-consus-zip = { path = "repos/consus/crates/consus-zip" }
-
-[patch."https://github.com/ryancinsight/consus.git"]
-consus-compression = { path = "repos/consus/crates/consus-compression" }
-consus-core = { path = "repos/consus/crates/consus-core" }
-consus-raster = { path = "repos/consus/crates/consus-raster" }
-consus-zarr = { path = "repos/consus/crates/consus-zarr" }
-consus-zip = { path = "repos/consus/crates/consus-zip" }
-
-[patch."https://github.com/ryancinsight/gaia"]
-gaia-mesh = { path = "repos/gaia" }
-
-[patch."https://github.com/ryancinsight/gaia.git"]
-gaia-mesh = { path = "repos/gaia" }
-
 [patch."https://github.com/ryancinsight/hephaestus"]
 hephaestus-core = { path = "repos/hephaestus/crates/hephaestus-core" }
 hephaestus-wgpu = { path = "repos/hephaestus/crates/hephaestus-wgpu" }
@@ -198,23 +158,11 @@ hephaestus-wgpu = { path = "repos/hephaestus/crates/hephaestus-wgpu" }
 hephaestus-core = { path = "repos/hephaestus/crates/hephaestus-core" }
 hephaestus-wgpu = { path = "repos/hephaestus/crates/hephaestus-wgpu" }
 
-[patch."https://github.com/ryancinsight/hermes"]
-hermes-simd = { path = "repos/hermes/crates/hermes-simd" }
-
-[patch."https://github.com/ryancinsight/hermes.git"]
-hermes-simd = { path = "repos/hermes/crates/hermes-simd" }
-
 [patch."https://github.com/ryancinsight/horae"]
 horae-civil-time = { path = "repos/horae/crates/horae-civil-time" }
 
 [patch."https://github.com/ryancinsight/horae.git"]
 horae-civil-time = { path = "repos/horae/crates/horae-civil-time" }
-
-[patch."https://github.com/ryancinsight/hyperion"]
-hyperion-photon-mc = { path = "repos/hyperion/crates/hyperion-photon-mc" }
-
-[patch."https://github.com/ryancinsight/hyperion.git"]
-hyperion-photon-mc = { path = "repos/hyperion/crates/hyperion-photon-mc" }
 
 [patch."https://github.com/ryancinsight/leto"]
 leto = { path = "repos/leto/crates/leto" }
@@ -227,14 +175,6 @@ melinoe = { path = "repos/melinoe" }
 
 [patch."https://github.com/ryancinsight/melinoe.git"]
 melinoe = { path = "repos/melinoe" }
-
-[patch."https://github.com/ryancinsight/metis"]
-metis-ui-lang = { path = "repos/metis/crates/metis-ui-lang" }
-metis-web = { path = "repos/metis/crates/metis-web" }
-
-[patch."https://github.com/ryancinsight/metis.git"]
-metis-ui-lang = { path = "repos/metis/crates/metis-ui-lang" }
-metis-web = { path = "repos/metis/crates/metis-web" }
 
 [patch."https://github.com/ryancinsight/Mnemosyne"]
 mnemosyne-memory = { path = "repos/mnemosyne/crates/mnemosyne" }
