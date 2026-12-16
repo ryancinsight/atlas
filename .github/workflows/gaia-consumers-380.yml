@@ -1,0 +1,83 @@
+name: Gaia workspace qualification
+on:
+  push:
+    branches: [qualify/gaia-consumers-380]
+permissions:
+  contents: read
+jobs:
+  workspace:
+    if: github.repository == 'ryancinsight/atlas' && github.actor == 'ryancinsight'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [Windows, macOS]
+        repo: [CFDrs, ritk]
+        include:
+          - repo: CFDrs
+            ref: 0351e93f292955b83468a626ee881eba24971ba0
+            gaia: 9f0967b3669a04d43deb401353a100f6a4278104
+            version: "0.8.5"
+          - repo: ritk
+            ref: 90541443546dd6637135ac7ae63b075c598cd6b9
+            gaia: 87ea41faa992773cc2233f5a0f44978e3dfce593
+            version: "0.9.1"
+    runs-on: [self-hosted, "${{ matrix.os }}"]
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: ryancinsight/gaia
+          ref: ${{ matrix.gaia }}
+          path: wc-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.repo }}/gaia
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: ryancinsight/${{ matrix.repo }}
+          ref: ${{ matrix.ref }}
+          path: wc-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.repo }}/consumer
+          persist-credentials: false
+      - name: Validate pinned Gaia and consumer workspace
+        shell: bash
+        working-directory: wc-${{ github.run_id }}-${{ github.run_attempt }}-${{ matrix.repo }}
+        env:
+          CARGO_PROFILE_DEV_DEBUG: "0"
+          CARGO_PROFILE_TEST_DEBUG: "0"
+          CARGO_INCREMENTAL: "0"
+          REPO: ${{ matrix.repo }}
+          VERSION: ${{ matrix.version }}
+        run: |
+          set -euo pipefail
+          export PATH="$HOME/.cargo/bin:/opt/homebrew/bin:$PATH"
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/wc-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$REPO"
+          trap 'rm -rf -- "$CARGO_TARGET_DIR"' EXIT
+          git -C gaia rev-parse HEAD
+          git -C consumer rev-parse HEAD
+          cd gaia
+          rustc -Vv
+          cargo test --locked -p gaia-mesh --lib repair::collapse::tests | tee ../collapse.log
+          grep -F '6 passed' ../collapse.log
+          cargo test --locked -p gaia-mesh --test csg_regressions
+          # Exercise the registry dependency identities used in the published package.
+          sed -E 's/, git = "[^"]*"//g' Cargo.toml > tmp.toml
+          mv tmp.toml Cargo.toml
+          cd ../consumer
+          printf '\n[patch.crates-io.gaia-mesh]\npath = "../gaia"\n' >>Cargo.toml
+          cargo update -p gaia-mesh --precise "$VERSION"
+          cargo tree --locked --workspace -i gaia-mesh --depth 1 | tee ../tree.log
+          grep -F "gaia-mesh v$VERSION (" ../tree.log
+          git diff -- Cargo.lock
+          if [ "$REPO" = ritk ]; then
+            cargo test --locked -p ritk-filter --lib surface:: | tee ../tests.log
+            grep -E 'test result: ok. [1-9][0-9]+ passed' ../tests.log
+          else
+            cargo test --locked -p cfd-schematic-mesh --lib
+            cd ../gaia
+            sed 's/cfd_mesh::/gaia::/g' ../consumer/examples/csg_operations.rs >examples/gaia380.rs
+            printf '\n[[example]]\nname = "gaia380"\npath = "examples/gaia380.rs"\n' >>Cargo.toml
+            cargo run -p gaia-mesh --example gaia380 | tee ../cfdrs.log
+            test "$(grep -c 'Watertight .*true .*boundary=0, non-manifold=0' ../cfdrs.log)" = 5
+            test "$(grep -c 'Vol error .*PASS' ../cfdrs.log)" = 5
+            test "$(awk '/Faces +:/ {print $NF}' ../cfdrs.log | tr -d '\r' | xargs)" = '784 508 528 1216 1088'
+            cd ../consumer
+          fi
+          cargo check --locked --workspace --all-targets
