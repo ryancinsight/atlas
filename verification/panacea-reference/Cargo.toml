@@ -9,7 +9,7 @@ publish = false
 aequitas = { version = "=0.11.0", default-features = false }
 eunomia = { version = "=0.13.2", default-features = false }
 # The horae-time package declares the Rust library target `horae`.
-horae-time = { version = "=0.6.0", default-features = false }
+horae-time = { version = "=0.7.0", default-features = false }
 panacea-core = { path = "../../repos/panacea/crates/panacea-core", default-features = false, features = ["chembl", "compartment-pk"] }
 
 [dev-dependencies]

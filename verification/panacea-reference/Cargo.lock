@@ -48,9 +48,9 @@ dependencies = [
 
 [[package]]
 name = "horae-time"
-version = "0.6.0"
+version = "0.7.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "aa7f11277debf3fc0ed281f163fd1d3401c5db8bb01e77949ce5dcc73fd8bbb1"
+checksum = "7039dbd43fe59c12a8df22ab35e295362e39b5b01e6d870384bdc7c68d1d16a8"
 dependencies = [
  "aequitas",
  "eunomia",
