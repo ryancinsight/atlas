@@ -1,0 +1,45 @@
+name: Gaia patch package dry runs
+on:
+  push:
+    branches: [qualify/gaia-380-package]
+permissions:
+  contents: read
+jobs:
+  package:
+    if: github.repository == 'ryancinsight/atlas' && github.actor == 'ryancinsight'
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - version: '0.8.5'
+            sha: 5dc0dfbfdc089988f6422b6ea3a0ca4aab26e6d4
+          - version: '0.9.1'
+            sha: f6fa61e6e3a7e3dcf1011ccdd0473f340ce50e0e
+    runs-on: [self-hosted, macOS]
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: ryancinsight/gaia
+          ref: ${{ matrix.sha }}
+          path: candidate-${{ github.run_id }}-${{ matrix.version }}
+          persist-credentials: false
+      - name: Package and test the normalized registry source
+        working-directory: candidate-${{ github.run_id }}-${{ matrix.version }}
+        shell: bash
+        env:
+          VERSION: ${{ matrix.version }}
+          CARGO_PROFILE_DEV_DEBUG: '0'
+          CARGO_PROFILE_TEST_DEBUG: '0'
+          CARGO_INCREMENTAL: '0'
+        run: |
+          set -euo pipefail
+          export PATH="$HOME/.cargo/bin:/opt/homebrew/bin:$PATH"
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/g380-pkg-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$VERSION"
+          trap 'rm -rf -- "$CARGO_TARGET_DIR"' EXIT
+          git rev-parse HEAD
+          cargo publish -p gaia-mesh --locked --dry-run
+          cd "$CARGO_TARGET_DIR/package/gaia-mesh-$VERSION"
+          cargo test --locked --lib repair::collapse::tests | tee "$CARGO_TARGET_DIR/tests.log"
+          grep -F '6 passed' "$CARGO_TARGET_DIR/tests.log"
+          cargo test --locked --test csg_regressions
