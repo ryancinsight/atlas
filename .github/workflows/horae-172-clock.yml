@@ -1,0 +1,82 @@
+name: Horae 172 integrated clock qualification
+on:
+  push:
+    branches: [qualify/horae-172-clock]
+permissions:
+  contents: read
+jobs:
+  clock:
+    if: github.repository == 'ryancinsight/atlas' && github.actor == 'ryancinsight'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [Windows, macOS]
+    runs-on: [self-hosted, "${{ matrix.os }}"]
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: ryancinsight/horae
+          ref: fbe2d9511b54727141d62d4c6ec2d15b7acdfef8
+          path: h172-${{ github.run_id }}-${{ github.run_attempt }}
+          persist-credentials: false
+      - name: Verify reviewed merge tree and run release checks
+        shell: bash
+        working-directory: h172-${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          set -eu
+          export PATH="$HOME/.cargo/bin:/opt/homebrew/bin:$PATH"
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/h172-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          trap 'rm -rf -- "$CARGO_TARGET_DIR"' EXIT
+          git rev-parse HEAD 'HEAD^{tree}'
+          test "$(git rev-parse 'HEAD^{tree}')" = a8f00ba0f810a9975192ca7f78f168afecf4227b
+          rustc -Vv
+          cargo check --workspace --locked --no-default-features
+          cargo test --release --workspace --locked --all-features
+          cat >tests/extra_clock_boundary.rs <<'RUST'
+          //! Independent clock boundary and retry composition checks.
+          use aequitas::systems::si::quantities::Time;
+          use horae::{adaptive::{AdaptiveController,StepDecision},time::{Instant,StepSize,TimeError}};
+          
+          #[test]
+          fn tie_even_both_directions_and_subnormals() {
+              for x in [1.0f64, -1.0, 1e6, -1e6] {
+                  let h = (x.next_up()-x)/2.;
+                  let half = StepSize::new(Time::from_base(h)).unwrap();
+                  let a = Instant::new(Time::from_base(x)).unwrap();
+                  assert_eq!(a.advance(half),Err(TimeError::NoProgress));
+                  let b = Instant::new(Time::from_base(x.next_up())).unwrap();
+                  assert_eq!(b.advance(half).unwrap().into_time(),Time::from_base(x.next_up().next_up()));
+              }
+              let step = StepSize::new(Time::from_base(f32::from_bits(1))).unwrap();
+              assert_eq!(Instant::new(Time::from_base(0.)).unwrap().advance(step).unwrap().into_time(),step.into_time());
+          }
+          
+          #[test]
+          fn smaller_retry_can_still_be_unrepresentable() {
+              let t = Instant::new(Time::from_base(1.0f32)).unwrap();
+              let h = StepSize::new(Time::from_base(f32::EPSILON)).unwrap();
+              assert!(t.advance(h).unwrap()>t);
+              let r = AdaptiveController::new(1.,0.,1.,0.25,2.).unwrap().assess::<1>(h,4.,1.).unwrap();
+              assert_eq!(r.decision(),StepDecision::Reject);
+              assert!(r.suggested_step()<h);
+              assert_eq!(t.advance(r.suggested_step()),Err(TimeError::NoProgress));
+          }
+          
+          #[test]
+          fn reduced_precision() {
+              macro_rules! check {
+                  ($ty:ty,$ulp:expr) => {{
+                      let f=<$ty>::from_f32;
+                      let t=Instant::new(Time::from_base(f(1.))).unwrap();
+                      let h=|v|StepSize::new(Time::from_base(f(v))).unwrap();
+                      assert_eq!(t.advance(h($ulp/4.)),Err(TimeError::NoProgress));
+                      assert_eq!(t.advance(h($ulp)).unwrap().into_time(), Time::from_base(f(1.+$ulp)));
+                  }}
+              }
+              check!(eunomia::F16,1./1024.);
+              check!(eunomia::Bf16,1./128.);
+              check!(eunomia::F8,1./8.);
+          }
+          RUST
+          cargo test --release --locked --test extra_clock_boundary
