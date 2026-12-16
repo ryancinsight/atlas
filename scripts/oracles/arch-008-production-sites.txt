@@ -107,8 +107,8 @@ repos/ritk/crates/ritk-filter/src/gibbs_unringing/unring.rs:116:76  # ritk
 repos/ritk/crates/ritk-filter/src/gibbs_unringing/unring.rs:166:87  # ritk
 repos/ritk/crates/ritk-filter/src/mppca/denoise.rs:253:14  # ritk
 repos/ritk/crates/ritk-filter/src/mppca/denoise.rs:267:34  # ritk
-repos/ritk/crates/ritk-image/src/color.rs:206:52  # ritk
-repos/ritk/crates/ritk-image/src/color.rs:213:24  # ritk
+repos/ritk/crates/ritk-image/src/color.rs:307:52  # ritk
+repos/ritk/crates/ritk-image/src/color.rs:314:24  # ritk
 repos/ritk/crates/ritk-io/src/format/dicom/networking/association/mod.rs:29:18  # ritk
 repos/ritk/crates/ritk-io/src/format/dicom/seg/reader.rs:419:13  # ritk
 repos/ritk/crates/ritk-io/src/format/dicom/seg/types.rs:131:21  # ritk
@@ -124,9 +124,9 @@ repos/ritk/crates/ritk-python/src/io/transform.rs:141:33  # ritk
 repos/ritk/crates/ritk-python/src/io/transform.rs:165:33  # ritk
 repos/ritk/crates/ritk-python/src/metrics/image_batch.rs:8:14  # ritk
 repos/ritk/crates/ritk-python/src/registration/atlas.rs:107:27  # ritk
-repos/ritk/crates/ritk-python/src/registration/atlas.rs:191:25  # ritk
-repos/ritk/crates/ritk-python/src/registration/atlas.rs:275:23  # ritk
-repos/ritk/crates/ritk-python/src/registration/atlas.rs:276:23  # ritk
+repos/ritk/crates/ritk-python/src/registration/atlas.rs:186:25  # ritk
+repos/ritk/crates/ritk-python/src/registration/atlas.rs:263:23  # ritk
+repos/ritk/crates/ritk-python/src/registration/atlas.rs:264:23  # ritk
 repos/ritk/crates/ritk-python/src/segmentation/ensemble.rs:59:21  # ritk
 repos/ritk/crates/ritk-python/src/segmentation/ensemble.rs:143:21  # ritk
 repos/ritk/crates/ritk-registration/src/parcellation.rs:239:28  # ritk
