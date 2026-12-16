@@ -1,0 +1,65 @@
+name: Gaia 380 downstream qualification
+on:
+  push:
+    branches: [qualify/gaia-380]
+permissions:
+  contents: read
+jobs:
+  consumers:
+    if: github.repository == 'ryancinsight/atlas' && github.actor == 'ryancinsight'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [Windows, macOS]
+    runs-on: [self-hosted, "${{ matrix.os }}"]
+    timeout-minutes: 50
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: ryancinsight/gaia
+          ref: 9213666f20e662c47b6786c3179106fab15527f3
+          path: g380-${{ github.run_id }}-${{ github.run_attempt }}/gaia
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: ryancinsight/CFDrs
+          ref: 0351e93f292955b83468a626ee881eba24971ba0
+          path: g380-${{ github.run_id }}-${{ github.run_attempt }}/CFDrs
+          persist-credentials: false
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: ryancinsight/ritk
+          ref: bb73057c8bba31b098eeb896a4e39378d1bc89ea
+          path: g380-${{ github.run_id }}-${{ github.run_attempt }}/ritk
+          persist-credentials: false
+      - name: Check candidate and downstream geometry
+        shell: bash
+        working-directory: g380-${{ github.run_id }}-${{ github.run_attempt }}
+        run: |
+          set -euo pipefail
+          export PATH="$HOME/.cargo/bin:/opt/homebrew/bin:$PATH"
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/g380-$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+          trap 'rm -rf -- "$CARGO_TARGET_DIR"' EXIT
+          for repo in gaia CFDrs ritk; do git -C "$repo" rev-parse HEAD; done
+          test "$(git -C gaia rev-parse 'HEAD^{tree}')" = 212588405f69f8eaf2eccd66b2e5d2198d214944
+          cd gaia
+          rustc -Vv
+          cargo test --release --locked -p gaia-mesh --lib repair::collapse::tests | tee ../collapse.log
+          grep -F '5 passed' ../collapse.log
+          cargo test --release --locked -p gaia-mesh --test csg_regressions
+          sed 's/cfd_mesh::/gaia::/g' ../CFDrs/examples/csg_operations.rs >examples/gaia380.rs
+          printf '\n[[example]]\nname = "gaia380"\npath = "examples/gaia380.rs"\n' >> Cargo.toml
+          cargo run -p gaia-mesh --locked --release --example gaia380 | tee ../cfdrs.log
+          test "$(grep -c 'Watertight .*true .*boundary=0, non-manifold=0' ../cfdrs.log)" = 5
+          test "$(grep -c 'Components .*1 .*PASS' ../cfdrs.log)" = 5
+          test "$(grep -c 'Normals .*inward=0 .*degen=0' ../cfdrs.log)" = 5
+          test "$(grep -c 'Vol error .*PASS' ../cfdrs.log)" = 5
+          test "$(awk '/Faces +:/ {print $NF}' ../cfdrs.log | tr -d '\r' | xargs)" = '784 508 528 1216 1088'
+          test "$(grep -c 'Euler .*Some(0)' ../cfdrs.log)" = 2
+          test "$(grep -c 'Euler .*Some(2)' ../cfdrs.log)" = 3
+          mkdir -p tests/g380
+          cp -R ../ritk/crates/ritk-filter/src/surface tests/g380/surface
+          echo 'pub mod surface;' >tests/g380/main.rs
+          printf '\n[dev-dependencies.ritk-spatial]\npath = "../ritk/crates/ritk-spatial"\n[[test]]\nname = "ritk380"\npath = "tests/g380/main.rs"\n' >> Cargo.toml
+          cargo test --release -p gaia-mesh --test ritk380 | tee ../ritk.log
+          grep -E 'test result: ok. [1-9][0-9]+ passed' ../ritk.log
