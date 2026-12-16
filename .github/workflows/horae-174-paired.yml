@@ -1,0 +1,36 @@
+name: Horae 174 self-hosted release comparison
+on:
+  push:
+    branches: [qualify/horae-174-paired]
+permissions:
+  contents: read
+jobs:
+  paired:
+    if: github.repository == 'ryancinsight/atlas' && github.actor == 'ryancinsight'
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [Windows, macOS]
+    runs-on: [self-hosted, "${{ matrix.os }}"]
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
+        with:
+          repository: ryancinsight/horae
+          ref: 31355d64a513b785f9768716d0c801ea31000927
+          path: h174-${{ github.run_id }}-${{ github.run_attempt }}
+          fetch-depth: 4
+          persist-credentials: false
+      - name: Windows paired measurements
+        if: runner.os == 'Windows'
+        working-directory: h174-${{ github.run_id }}-${{ github.run_attempt }}
+        shell: powershell
+        run: |
+          if (Get-Command py -ErrorAction SilentlyContinue) { py -3 qualify.py } else { python qualify.py }
+      - name: Mac paired measurements
+        if: runner.os == 'macOS'
+        working-directory: h174-${{ github.run_id }}-${{ github.run_attempt }}
+        shell: bash
+        run: |
+          export PATH="$HOME/.cargo/bin:/opt/homebrew/bin:$PATH"
+          python3 qualify.py
