@@ -65,6 +65,8 @@ pub(super) fn section_flag(sections: &Sections<'_>, section: &str, key: &str) ->
 
 fn is_dependency_table(section: &str) -> bool {
     section.ends_with(".dependencies")
+        || section.ends_with(".dev-dependencies")
+        || section.ends_with(".build-dependencies")
         || matches!(
             section,
             "dependencies" | "dev-dependencies" | "build-dependencies"
