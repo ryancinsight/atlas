@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [patch] Cut two of the slowest fast-suite tests. The source check that every `mkdtemp` fixture removes its tree walked every class once for every function and re-walked each scope on every round of its fixed point; it now walks each once, finding the same fixtures, and drops from about 43 s to under 5 s. The secret-scan streaming test builds an 8.8 MB patch instead of 24 MB, still over twice its 4 MB memory bound, so a scan that holds the patch whole still fails. Refs [#950](https://github.com/ryancinsight/atlas/issues/950).
+
 - [patch] Read a changelog heading that says Unreleased as this release's only when it names this version or no version at all. Moirai's workspace changelog still headed its shipped 0.11.0 notes `## [0.11.0] - Unreleased`, so their `### Breaking` entry would have held the compatible 0.12.1 cohort; a heading such as `## moirai-http 0.12.6 — Unreleased` now counts only for 0.12.6.
 
 - [patch] Pass the SemVer gates when every reported removal is a re-export of an item that another library of the candidate's Cargo workspace defines, which cargo-semver-checks does not follow; each path must still resolve in the candidate's rustdoc JSON (formats 57 to 61), with rustc's shadowing of glob imports, through public, non-hidden re-exports, to an item of the same kind, and the gate prints each accepted path with its target. A re-export of std or any crate outside the workspace still fails, and the moved item's own API is checked only by its crate's release gate. Moirai's moirai-async 0.12.1, which moved `sync::oneshot` into moirai-utils and re-exported it, failed the release gate this way.

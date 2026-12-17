@@ -517,7 +517,12 @@ class PushedRangeTestCase(unittest.TestCase):
 
     def test_the_patch_is_streamed_not_held(self) -> None:
         line = "x" * 79 + "\n"
-        (self.root / "large.txt").write_text(line * 300_000, encoding="utf-8")
+        limit = 4 * 1024 * 1024
+        # 110,000 lines make an 8.8 MB patch, over twice the bound, so holding the
+        # patch whole still fails, in about a third of the scan time of 24 MB.
+        lines = 110_000
+        self.assertGreaterEqual(len(line) * lines, 2 * limit)
+        (self.root / "large.txt").write_text(line * lines, encoding="utf-8")
         _git(self.root, "add", "-A")
         _git(self.root, "commit", "-q", "-m", "large file")
         rev = _git(self.root, "rev-parse", "HEAD")
@@ -528,9 +533,9 @@ class PushedRangeTestCase(unittest.TestCase):
         finally:
             tracemalloc.stop()
         self.assertEqual(found, [])
-        # The patch is 24 MB; holding it as bytes, text, or a list of lines
-        # costs at least that much, streaming costs one line.
-        self.assertLess(peak, 4 * 1024 * 1024)
+        # Holding the patch as bytes, text, or a list of lines costs at least
+        # its 8.8 MB; streaming costs one line.
+        self.assertLess(peak, limit)
 
     def test_fingerprint_reads_standard_input(self) -> None:
         proc = subprocess.run([sys.executable, str(SCRIPT), "fingerprint"], input="abc\n",
