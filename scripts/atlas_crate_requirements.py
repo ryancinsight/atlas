@@ -11,6 +11,10 @@ A requirement is compared as a semver requirement, never as text: `0.9`, `^0.9`,
 `^0.9.0` bind the same versions. Each comparator is expanded to the lower and upper
 bounds it states (the semver crate's rules for `^`, `~`, `=`, `<`, `<=`, `>`, `>=`, and
 wildcards) and the set is reduced to its tightest lower and upper bound.
+
+The same requirements, read from a sparse-index entry, also tell whether a release moved a
+normal dependency to another Cargo compatibility line (`line_moves`): two copies of that
+dependency's types then meet in any graph that resolves both releases.
 """
 
 from __future__ import annotations
@@ -116,6 +120,70 @@ def _comparator_bounds(text: str) -> tuple[Bound | None, Bound | None]:
     else:
         upper = below(0, 0, patch + 1)
     return (low, True), upper
+
+
+def compatibility_line(version: tuple[int, int, int]) -> tuple[int, ...]:
+    """Cargo's caret rule: 1.2.3 is compatible across 1.x, 0.2.3 across 0.2.x, 0.0.3 alone."""
+    major, minor, patch = version
+    if major:
+        return (major,)
+    return (0, minor) if minor else (0, 0, patch)
+
+
+def line_end(line: tuple[int, ...]) -> tuple[int, int, int]:
+    """The first release past every version of a compatibility line: the next line's start."""
+    if len(line) == 1:
+        return (line[0] + 1, 0, 0)
+    if len(line) == 2:
+        return (0, line[1] + 1, 0)
+    return (0, 0, line[2] + 1)
+
+
+def _line_start(release: tuple[int, int, int]) -> bool:
+    """Whether `release` is the first release of its compatibility line (1.0.0, 0.4.0, 0.0.3)."""
+    major, minor, patch = release
+    if major:
+        return minor == patch == 0
+    return patch == 0 or minor == 0
+
+
+def _line_before(start: tuple[int, int, int]) -> tuple[int, ...] | None:
+    """The line whose `line_end` is the line start `start`.
+
+    None for `1.0.0`, `0.1.0`, and `0.0.0`: the versions below them are every `0.x`, every
+    `0.0.x`, or none, never one line.
+    """
+    major, minor, patch = start
+    if major:
+        return (major - 1,) if major > 1 else None
+    if minor:
+        return (0, minor - 1) if minor > 1 else None
+    return (0, 0, patch - 1) if patch else None
+
+
+def highest_line(text: str) -> tuple[int, ...]:
+    """The Cargo compatibility line of the highest version `text` admits: the line cargo resolves.
+
+    Read from the requirement's tightest upper bound: an inclusive bound (`<=0.4.0`) is in
+    its own line, an exclusive one at a line's first release (`<0.5`, `<2`, the bound `^0.4`
+    expands to) in the line before it, any other exclusive one (`<0.4.3`) in its own. A
+    requirement with no upper bound (`>=1`, `*`), or whose exclusive bound is `1.0.0`,
+    `0.1.0` or `0.0.0` (`<1`, `<0.1`, `^0.0`), admits no highest line and raises.
+    """
+    _, upper = canonical_requirement(text)
+    if upper is None:
+        raise RequirementError(f"{text!r} has no upper bound, so it admits no highest "
+                               "Cargo compatibility line")
+    version, inclusive = upper
+    release = version[:3]
+    # A pre-release bound (`<0.5.0-alpha`) admits pre-releases of its own release.
+    if inclusive or version[3] == 0 or not _line_start(release):
+        return compatibility_line(release)
+    line = _line_before(release)
+    if line is None:
+        raise RequirementError(f"{text!r} admits versions across more than one Cargo "
+                               "compatibility line below its upper bound, so it has no highest one")
+    return line
 
 
 def canonical_requirement(text: str) -> tuple:
@@ -257,6 +325,97 @@ def metadata_requirements(dependencies: Sequence[Mapping]) -> dict[tuple, Requir
         )
         found[requirement.key] = requirement
     return found
+
+
+def index_requirements(dependencies: Sequence[Mapping]) -> dict[tuple, Requirement]:
+    """Normal and build requirements from a sparse-index entry's `deps`.
+
+    The index names a dependency by its declared name and gives the registry name in
+    `package` only when the two differ; `cargo metadata` does the reverse with `rename`.
+    """
+    found: dict[tuple, Requirement] = {}
+    for dependency in dependencies:
+        kind = dependency.get("kind") or NORMAL
+        if kind not in RESOLVED_KINDS:
+            continue
+        requirement = Requirement(
+            kind=kind,
+            target=_target_key(dependency.get("target")),
+            declared=dependency["name"],
+            package=dependency.get("package") or dependency["name"],
+            req=dependency["req"],
+            optional=bool(dependency.get("optional", False)),
+            default_features=bool(dependency.get("default_features", True)),
+            features=_features(dependency.get("features") or ()),
+        )
+        found[requirement.key] = requirement
+    return found
+
+
+@dataclass(frozen=True)
+class LineMove:
+    """A dependency whose requirements left one compatibility line for another."""
+
+    package: str
+    published: tuple[str, ...]
+    source: tuple[str, ...]
+
+
+def _spelled(requirement: Requirement) -> str:
+    return requirement.req + (f" ({requirement.target})" if requirement.target else "")
+
+
+def line_moves(published: Mapping[tuple, Requirement], source: Mapping[tuple, Requirement],
+               kinds: Sequence[str] = (NORMAL,)) -> tuple[LineMove, ...]:
+    """Dependencies of `kinds` that `source` resolves on a line `published` did not, and back.
+
+    Dependencies match by registry name, across renames and target tables, because the
+    types a dependent exposes belong to the package, not to the name it is declared under.
+    A dependency only one side declares is an addition or removal, not a move; one whose
+    requirements bind the same versions on both sides is unchanged, whatever they bind.
+    Otherwise each requirement is read as the line cargo resolves it to, its `highest_line`.
+    A changed requirement with no highest line raises `RequirementError` naming the
+    dependency, so a requirement that cannot be compared never passes.
+    """
+    def grouped(requirements: Mapping[tuple, Requirement]) -> dict[str, list[Requirement]]:
+        found: dict[str, list[Requirement]] = {}
+        for requirement in requirements.values():
+            if requirement.kind in kinds:
+                found.setdefault(requirement.package, []).append(requirement)
+        return found
+
+    def canonical(package: str, requirements: list[Requirement]) -> dict[str, tuple]:
+        try:
+            return {r.req: canonical_requirement(r.req) for r in requirements}
+        except RequirementError as error:
+            raise RequirementError(f"dependency {package}: {error}") from error
+
+    def lines(package: str, spelled: dict[str, tuple], kept: set[tuple]) -> set:
+        found = set()
+        for text, bounds in spelled.items():
+            try:
+                found.add(highest_line(text))
+            except RequirementError as error:
+                # An unbounded requirement both sides keep stands for itself and cancels out.
+                if bounds not in kept:
+                    raise RequirementError(f"dependency {package}: {error}") from error
+                found.add(bounds)
+        return found
+
+    old, new = grouped(published), grouped(source)
+    moves = []
+    for package in sorted(old.keys() & new.keys()):
+        before, after = canonical(package, old[package]), canonical(package, new[package])
+        kept = set(before.values()) & set(after.values())
+        if set(before.values()) == set(after.values()):
+            continue
+        # The source side first, so an error names the requirement that changed.
+        after_lines, before_lines = lines(package, after, kept), lines(package, before, kept)
+        if before_lines - after_lines and after_lines - before_lines:
+            moves.append(LineMove(package,
+                                  tuple(sorted(_spelled(r) for r in old[package])),
+                                  tuple(sorted(_spelled(r) for r in new[package]))))
+    return tuple(moves)
 
 
 @dataclass(frozen=True)

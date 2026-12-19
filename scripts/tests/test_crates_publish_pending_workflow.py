@@ -69,7 +69,7 @@ EXPECTED_JOBS = {
                         "baseline-source": "${{ inputs.semver-baseline-source }}",
                         "rust-toolchain": "${{ inputs.semver-toolchain || inputs.rust-toolchain }}",
                         "apt-packages": "${{ inputs.apt-packages }}",
-                        "atlas-ref": "b86ee89ecc1c6593640f4533311c3ed6d064ade5"}},
+                        "atlas-ref": "5201738c4ff342aef602f489581be0600a96e765"}},
     "publish": {"needs": ["plan", "semver"], "if": "needs.plan.outputs.count != '0'",
                 "runs-on": "ubuntu-latest", "timeout-minutes": 30,
                 "concurrency": {"group": "crates-publish-pending-${{ github.repository }}",
@@ -207,6 +207,7 @@ class PendingWorkflowTests(unittest.TestCase):
             self.skipTest(f"pinned revision {pin} is not in this checkout (an export or shallow clone)")
         for path in (".github/actions/crates-pending/action.yml",
                      ".github/actions/crates-pending/crates_pending.py",
+                     "scripts/atlas_crate_requirements.py",
                      ".github/workflows/semver-gate.yml",
                      "scripts/atlas_semver_registry.py"):
             pinned = subprocess.run(["git", "-C", str(ROOT), "show", f"{pin}:{path}"],
