@@ -129,7 +129,7 @@ jobs:
 
       - name: Select and verify the pending set
         id: plan
-        uses: ryancinsight/atlas/.github/actions/crates-pending@b86ee89ecc1c6593640f4533311c3ed6d064ade5
+        uses: ryancinsight/atlas/.github/actions/crates-pending@ef1ccc5ae4a34d641291209a830966cd4d5e7e1d
         with:
           command: plan
           owner: ${{ inputs.owner }}
@@ -138,7 +138,7 @@ jobs:
   semver:
     needs: plan
     if: needs.plan.outputs.count != '0'
-    uses: ryancinsight/atlas/.github/workflows/semver-gate.yml@b86ee89ecc1c6593640f4533311c3ed6d064ade5
+    uses: ryancinsight/atlas/.github/workflows/semver-gate.yml@ef1ccc5ae4a34d641291209a830966cd4d5e7e1d
     permissions:
       contents: read
     with:
@@ -147,7 +147,7 @@ jobs:
       baseline-source: ${{ inputs.semver-baseline-source }}
       rust-toolchain: ${{ inputs.semver-toolchain || inputs.rust-toolchain }}
       apt-packages: ${{ inputs.apt-packages }}
-      atlas-ref: b86ee89ecc1c6593640f4533311c3ed6d064ade5
+      atlas-ref: ef1ccc5ae4a34d641291209a830966cd4d5e7e1d
 
   publish:
     needs: [plan, semver]
@@ -180,7 +180,7 @@ jobs:
 
       - name: Publish what is still pending
         id: publish
-        uses: ryancinsight/atlas/.github/actions/crates-pending@b86ee89ecc1c6593640f4533311c3ed6d064ade5
+        uses: ryancinsight/atlas/.github/actions/crates-pending@ef1ccc5ae4a34d641291209a830966cd4d5e7e1d
         env:
           CARGO_REGISTRY_TOKEN: ${{ steps.auth.outputs.token }}
         with:
@@ -195,7 +195,7 @@ jobs:
       # this step creates the missing releases.
       - name: Tag a release for each published version
         if: ${{ !cancelled() && steps.auth.outcome == 'success' }}
-        uses: ryancinsight/atlas/.github/actions/crates-pending@b86ee89ecc1c6593640f4533311c3ed6d064ade5
+        uses: ryancinsight/atlas/.github/actions/crates-pending@ef1ccc5ae4a34d641291209a830966cd4d5e7e1d
         with:
           command: tag
           packages: ${{ needs.plan.outputs.packages }}

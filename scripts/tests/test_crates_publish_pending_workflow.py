@@ -69,7 +69,7 @@ EXPECTED_JOBS = {
                         "baseline-source": "${{ inputs.semver-baseline-source }}",
                         "rust-toolchain": "${{ inputs.semver-toolchain || inputs.rust-toolchain }}",
                         "apt-packages": "${{ inputs.apt-packages }}",
-                        "atlas-ref": "b86ee89ecc1c6593640f4533311c3ed6d064ade5"}},
+                        "atlas-ref": "ef1ccc5ae4a34d641291209a830966cd4d5e7e1d"}},
     "publish": {"needs": ["plan", "semver"], "if": "needs.plan.outputs.count != '0'",
                 "runs-on": "ubuntu-latest", "timeout-minutes": 30,
                 "concurrency": {"group": "crates-publish-pending-${{ github.repository }}",
