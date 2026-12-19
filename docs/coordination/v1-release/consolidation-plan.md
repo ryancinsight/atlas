@@ -178,14 +178,15 @@ Today the providers sit on two Leto lines, two Moirai lines and an older Aequita
 - RITK-vtk 0.6.0 needs Gaia 0.8.4.
 - Every provider is on Aequitas 0.11. Aequitas 0.12.0 was published on Dec 17, and only Asclepius and Proteus use it.
 
-This wave moves everyone to Moirai 0.13, Aequitas 0.12, Eunomia 0.13.6 and one Leto line, in this order. Releases on the same row publish in parallel.
+This wave moves everyone to one Moirai line (the wave-0 Moirai cohort, 0.14 for most Moirai crates), Aequitas 0.12, Eunomia 0.13.6 and one Leto line, in this order. Members pin that cohort, not the 0.13.0 releases it replaces. Releases on the same row publish in parallel.
 
 | Step | Releases | What changes |
 | --- | --- | --- |
-| 0.0 | Moirai 0.13 cohort, then the Moirai crates that move to Aequitas 0.12 | The 0.13 cohort belongs to the v1.0.0 planning thread: Moirai #839 merged on Dec 19 and Moirai-core, -scheduler, -transport, -executor, -async and -pal 0.13.0 are published, while Moirai-runtime and Moirai-QUIC 0.13.0 are not (crates.io shows Moirai-runtime 0.12.1). This plan then adds one Moirai minor cohort: Moirai-async onto Aequitas 0.12, `moirai-utils` and `moirai-iter` SIMD traits replaced by Hermes, and every Moirai crate whose normal or optional dependency changes line takes its next minor, as Atlas's version guard (#984) requires. Moirai-runtime and Moirai-QUIC can publish their 0.13.0 directly on that cohort if it is ready first |
+| −1 | `hermes-cpu` 0.1.0 (new crate), Aequitas-runtime 0.5.0 | `hermes-cpu` waits on nothing (gaps 11 and 12 below). Aequitas-runtime 0.4.0 requires Aequitas 0.11, and Consus needs it on 0.12 |
+| 0.0 | Moirai 0.13 cohort, then the wave-0 Moirai cohort | The 0.13 cohort belongs to the v1.0.0 planning thread: Moirai #839 merged on Dec 19 and Moirai-core, -scheduler, -transport, -executor, -async and -pal 0.13.0 are published, while Moirai-runtime and Moirai-QUIC 0.13.0 are not (crates.io shows Moirai-runtime 0.12.1). This plan then adds one Moirai minor cohort: Moirai-async onto Aequitas 0.12, `moirai-utils` and `moirai-iter` SIMD traits replaced by Hermes and `moirai-utils`' `has_avx2_support` and `has_neon_support` replaced by `hermes-cpu`. `moirai-utils` (on crates.io at 0.12.1) becomes 0.13.0, and core, async, sync, iter, executor and the rest that depend on it become 0.14.0; and every Moirai crate whose normal or optional dependency changes line takes its next minor, as Atlas's version guard (#984) requires. Moirai-runtime and Moirai-QUIC can publish their 0.13.0 directly on that cohort if it is ready first |
 | 0.1 | Leto 0.55.0, Leto-ops 0.56.0 | Aequitas 0.12, the Moirai cohort from 0.0. Leto-ops `Spacing3` is rebuilt on Aequitas `GridSpacing` here, because its fields are public and the change is breaking |
-| 0.2 | Gaia-cartesian 0.5.0, Iris-viz 0.3.0, Horae-time 0.9.0, Consus-raster 0.7.0 | Aequitas 0.12 (these four depend on Aequitas and Eunomia only). Gaia-cartesian's `AxisSpacing` is rebuilt on Aequitas `GridSpacing` here, because that changes its representation |
-| 0.3 | Hephaestus-core 0.39.0, -host 0.36.0 and backends 0.37.0; Gaia-mesh 0.12.0 | Leto 0.55, Aequitas 0.12, the Moirai cohort. Gaia-mesh also takes Gaia-cartesian 0.5 and Iris 0.3 |
+| 0.2 | Gaia-cartesian 0.5.0, Iris-viz 0.3.0, Horae-time 0.9.0, Consus-raster 0.7.0 | Aequitas 0.12 (these four depend on Aequitas and Eunomia, and Consus-raster also on Apollo-dctdst-core, which depends on Eunomia only). Gaia-cartesian's `AxisSpacing` is rebuilt on Aequitas `GridSpacing` here, because that changes its representation |
+| 0.3 | Hephaestus-core 0.39.0, -host 0.36.0 and backends 0.37.0; Gaia-mesh 0.12.0; the rest of Consus (the `consus` facade, `consus-fits`, `-hdf5`, `-hdmf`, `-netcdf`, `-nwb` and any other crate whose normal or optional dependency moves), each at its next minor | Leto 0.55, Aequitas 0.12, the Moirai cohort. Gaia-mesh also takes Gaia-cartesian 0.5 and Iris 0.3; Consus takes Aequitas-runtime 0.5 |
 | 0.4 | Athena-core 0.7.0, Athena-leto 0.8.0 and Athena-hephaestus; Apollo-fft 0.34.0 and its family | The same cohort plus Hephaestus 0.39 |
 | 0.5 | Coeus 0.17.0 | The same cohort plus Hephaestus 0.39 and Apollo 0.34 |
 | 0.6 | Métis 0.6.0; RITK-vtk 0.7.0 and the RITK providers; Electra, Hyperion, Helios, Harmonia next minors | The cohort and Gaia 0.12. Métis goes first in this row, because RITK and Electra's `metis-probe` depend on it and on `moirai-pal` |
@@ -199,7 +200,7 @@ These are the gaps from the ownership map, numbered 1 to 40. Gap 39 turned out n
 | Release | Gaps it fills | Waits for | Roadmap patch |
 | --- | --- | --- | --- |
 | Leto 0.55.1 | 1 public `lerp` and `Point::lerp`; 2 generic `determinant`; 3 RITK's robust `symmetric_eigen`, generic over `FloatElement` | Wave 0 step 0.1 | 0.2.14 |
-| `hermes-cpu` 0.1.0 (new crate), Hermes-simd 0.12.1 re-exporting it, Eunomia 0.13.7 calling it | 11 AVX2, SSE4.1, F16C, AVX-512 and NEON detectors and an ISA level below Eunomia; 12 a prefetch hint | none | 0.2.13 |
+| `hermes-cpu` 0.1.0 (new crate, published in wave 0 step −1), then Hermes-simd 0.12.1 re-exporting it and Eunomia 0.13.7 calling it | 11 AVX2, SSE4.1, F16C, AVX-512 and NEON detectors and an ISA level below Eunomia; 12 a prefetch hint | none | 0.2.12 for the crate, 0.2.13 for the callers |
 | Leto-ops 0.56.1 | 4 complex-capable trilinear; 5 cubic B-spline basis and sampling | Wave 0 step 0.1 | 0.3.16 |
 | Leto-ops 0.56.2 | 7 Gauss–Lobatto; 8 `erf` to libm accuracy (leto #528) | Leto-ops 0.56.1 | 0.3.17 |
 | Leto 0.55.2 | 9 `clamp_index` | Leto 0.55.1 | 0.3.18 |
@@ -271,7 +272,7 @@ The cohort becomes 0.2.12, so the three v0.2 hunt patches move up one: CPU detec
 
 | Patch | What this plan puts in it |
 | --- | --- |
-| 0.2.13 | CPU detection through the new `hermes-cpu` leaf crate; Eunomia and Apollo detection onto it. Kwavers and CFDrs are exempt, moving in 0.5.12 and 0.3.21; Moirai's SIMD traits moved in 0.2.12 |
+| 0.2.13 | CPU detection through the new `hermes-cpu` leaf crate; Eunomia and Apollo detection onto it. Kwavers and CFDrs are exempt, moving in 0.5.12 and 0.3.21; Moirai's detector and SIMD traits moved in 0.2.12 |
 | 0.2.14 | Leto small geometry, including the robust symmetric eigen from RITK; RITK and Helios switch, Kwavers in 0.5.12 |
 | 0.2.15 | Activations, after decision 11 |
 | 0.3.9 | CFDrs 0.4.0: grids, `Array2D` onto Leto and the staggered coordinate math onto `Grid<Centered>` |
@@ -288,7 +289,7 @@ New patches, which take the total from 123 to 131:
 | Patch | Scope | Extra review | Exit check | Runs |
 | --- | --- | --- | --- | --- |
 | 0.1.18 | ADR 0077 accepted; ownership map rows from this plan added to the ratchet's map | Judge checks each row against the owner's code | Map committed | Ryan: D11 |
-| 0.2.12 | Wave 0 provider cohort, including Moirai on Aequitas 0.12 with Hermes SIMD traits, and Métis 0.6.0 | Lock duplicates checked per member | No two lines of Aequitas, Eunomia, Leto, Moirai, Gaia or Iris in a provider's, Métis's or a step-0.6 member's lock | After the Moirai 0.13 cohort |
+| 0.2.12 | Wave 0 provider cohort: `hermes-cpu`, the wave-0 Moirai cohort on Aequitas 0.12 with Hermes SIMD traits and detection, all of Consus, and Métis 0.6.0 | Lock duplicates checked per member | No two lines of Aequitas, Eunomia, Leto, Moirai, Gaia or Iris in a provider's, Métis's or a step-0.6 member's lock | After the Moirai 0.13 cohort |
 | 0.3.19 | Gaia and Leto owner gaps: `cell_range`, `IndexBox`, cylindrical grid, implicit domains, 2-D polylines, face geometry, VTK mesh I/O, tridiagonal solve, parallel COO assembly; RITK marching cubes and `ritk-vtk` mesh code move | Parity against each consumer's copy | Releases out; no marching cubes or mesh normals left in RITK | After 0.2.12 |
 | 0.3.20 | Horae IMEX, Runge–Kutta–Chebyshev, exponential and Crank–Nicolson integrators | Order-of-accuracy tests | Horae-time release out | Parallel |
 | 0.3.21 | CFDrs 0.5.0: meshes, time stacks, sparse, Krylov, CPU detection and SIMD onto their owners | Replays from 0.3.10 still green | CFDrs 0.5.0 out; no CFDrs mesh, controller, Krylov or detector copy left | After 0.3.19, 0.3.20 |
