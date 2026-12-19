@@ -1,6 +1,6 @@
 use std::str::FromStr;
 
-use aequitas::systems::si::quantities::{AmountOfSubstance, Frequency, Time, Volume};
+use aequitas::systems::si::quantities::{AmountOfSubstance, FirstOrderRateConstant, Time, Volume};
 use eunomia::{RealField, UnitScalar};
 use panacea_core::{
     Measure,
@@ -75,7 +75,7 @@ fn tracer<T: RealField>() {
         let model = OneCompartment::new(
             AmountOfSubstance::from_base(initial),
             Volume::from_base(T::from_integer(3)),
-            Frequency::from_base(T::from_integer(2).ln()),
+            FirstOrderRateConstant::from_base(T::from_integer(2).ln()),
         )
         .unwrap();
         (model, initial)

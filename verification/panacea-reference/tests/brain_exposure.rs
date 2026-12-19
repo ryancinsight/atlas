@@ -1,5 +1,5 @@
 use aequitas::systems::si::quantities::{
-    Dimensionless, Frequency, MolarConcentration, Time, Volume, VolumetricFlowRate,
+    Dimensionless, FirstOrderRateConstant, MolarConcentration, Time, Volume, VolumetricFlowRate,
 };
 use eunomia::RealField;
 use horae::{
@@ -8,7 +8,7 @@ use horae::{
 };
 use panacea_core::pk::{
     brain_exposure::{BrainBarrier, BrainExposure, CompetitiveEfflux, MolarAmountRate, STATE_LEN},
-    oral_exposure::OralExposure,
+    oral_exposure::{OralExposure, OralRates},
 };
 use tracing::info_span;
 
@@ -20,8 +20,10 @@ fn competitive_step<T: RealField>() {
         let (zero, one) = (T::ZERO, T::ONE);
         let half = one / T::from_integer(2);
         let oral = OralExposure::new(
-            Frequency::from_base(zero),
-            Frequency::from_base(zero),
+            OralRates {
+                absorption: FirstOrderRateConstant::from_base(zero),
+                elimination: FirstOrderRateConstant::from_base(zero),
+            },
             Volume::from_base(T::from_integer(3)),
             Dimensionless::from_base(half),
         )

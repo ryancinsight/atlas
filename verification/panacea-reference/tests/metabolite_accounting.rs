@@ -1,5 +1,5 @@
 use aequitas::systems::si::quantities::{
-    Dimensionless, Frequency, MolarConcentration, Time, Volume, VolumetricFlowRate,
+    Dimensionless, FirstOrderRateConstant, MolarConcentration, Time, Volume, VolumetricFlowRate,
 };
 use eunomia::RealField;
 use horae::{
@@ -9,7 +9,7 @@ use horae::{
 use panacea_core::pk::{
     brain_exposure::{BrainBarrier, BrainExposure},
     metabolite_accounting::{MetaboliteAccounting, STATE_LEN},
-    oral_exposure::OralExposure,
+    oral_exposure::{OralExposure, OralRates},
 };
 use tracing::info_span;
 
@@ -21,8 +21,10 @@ fn joint_ledger<T: RealField>() {
         let (zero, one, two, four) = (T::ZERO, T::ONE, T::from_integer(2), T::from_integer(4));
         let half = one / two;
         let oral = OralExposure::new(
-            Frequency::from_base(zero),
-            Frequency::from_base(half),
+            OralRates {
+                absorption: FirstOrderRateConstant::from_base(zero),
+                elimination: FirstOrderRateConstant::from_base(half),
+            },
             Volume::from_base(two),
             Dimensionless::from_base(one),
         )
@@ -37,7 +39,7 @@ fn joint_ledger<T: RealField>() {
         let system = MetaboliteAccounting::new(
             parent,
             Dimensionless::from_base(one / four),
-            Frequency::from_base(one),
+            FirstOrderRateConstant::from_base(one),
             Volume::from_base(four),
             Dimensionless::from_base(half),
         )
