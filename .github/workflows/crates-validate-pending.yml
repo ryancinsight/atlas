@@ -46,7 +46,7 @@ jobs:
 
       - name: Select and verify the pending set
         id: plan
-        uses: ryancinsight/atlas/.github/actions/crates-pending@ef1ccc5ae4a34d641291209a830966cd4d5e7e1d
+        uses: ryancinsight/atlas/.github/actions/crates-pending@5201738c4ff342aef602f489581be0600a96e765
         # A committed rust-toolchain file overrides the rustup default.
         env:
           RUSTUP_TOOLCHAIN: ${{ inputs.rust-toolchain }}
@@ -71,7 +71,7 @@ jobs:
   semver:
     needs: plan
     if: needs.plan.outputs.count != '0'
-    uses: ryancinsight/atlas/.github/workflows/semver-gate.yml@ef1ccc5ae4a34d641291209a830966cd4d5e7e1d
+    uses: ryancinsight/atlas/.github/workflows/semver-gate.yml@5201738c4ff342aef602f489581be0600a96e765
     permissions:
       contents: read
     with:
@@ -79,4 +79,4 @@ jobs:
       package: ${{ needs.plan.outputs.packages }}
       baseline-source: locked-registry
       rust-toolchain: ${{ inputs.rust-toolchain }}
-      atlas-ref: ef1ccc5ae4a34d641291209a830966cd4d5e7e1d
+      atlas-ref: 5201738c4ff342aef602f489581be0600a96e765
