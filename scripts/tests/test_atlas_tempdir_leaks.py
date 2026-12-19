@@ -286,21 +286,22 @@ def _created_trees(scope: ast.AST) -> set[str]:
             return [ast.unparse(node.target)]
         return []
 
+    # The scope's assignments are collected once; the fixed point below
+    # revisits them each round instead of walking the whole scope again.
+    assignments = [
+        node
+        for node in ast.walk(scope)
+        if isinstance(node, (ast.Assign, ast.AnnAssign)) and node.value is not None
+    ]
     created: set[str] = set()
-    for node in ast.walk(scope):
-        if not isinstance(node, (ast.Assign, ast.AnnAssign)):
-            continue
-        if node.value is None or not creates_tree(node.value):
+    for node in assignments:
+        if not creates_tree(node.value):
             continue
         created.update(targets_of(node))
     known = set(created)
     while True:
         derived: set[str] = set()
-        for node in ast.walk(scope):
-            if not isinstance(node, (ast.Assign, ast.AnnAssign)):
-                continue
-            if node.value is None:
-                continue
+        for node in assignments:
             if not _bases(node.value) & known:
                 continue
             derived.update(targets_of(node))
@@ -354,10 +355,11 @@ def _scopes(tree: ast.Module) -> list[ast.AST]:
         ast.Module(body=list(tree.body), type_ignores=tree.type_ignores)
     ]
     scopes.extend(classes)
+    # One walk of each class, not one per function: the membership test
+    # below would otherwise walk every class once for every function.
+    inside_a_class = {id(node) for klass in classes for node in ast.walk(klass)}
     scopes.extend(
-        function
-        for function in functions
-        if not any(function in ast.walk(klass) for klass in classes)
+        function for function in functions if id(function) not in inside_a_class
     )
     return scopes
 
