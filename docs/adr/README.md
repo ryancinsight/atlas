@@ -84,3 +84,4 @@
 | [0074](0074-panacea-pharmacology-promotion.md) | Register Panacea for pharmacology evidence and analytical PK | Accepted |
 | [0075](0075-cartesian-grid-geometry-ownership.md) | Cartesian grid geometry ownership | Accepted |
 | [0076](0076-accelerator-fft-ownership.md) | Apollo owns accelerator FFTs | Accepted |
+| [0077](0077-rendering-and-presentation-ownership.md) | Rendering and presentation ownership | Proposed |
