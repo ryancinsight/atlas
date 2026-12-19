@@ -207,6 +207,7 @@ class PendingWorkflowTests(unittest.TestCase):
             self.skipTest(f"pinned revision {pin} is not in this checkout (an export or shallow clone)")
         for path in (".github/actions/crates-pending/action.yml",
                      ".github/actions/crates-pending/crates_pending.py",
+                     "scripts/atlas_crate_requirements.py",
                      ".github/workflows/semver-gate.yml",
                      "scripts/atlas_semver_registry.py"):
             pinned = subprocess.run(["git", "-C", str(ROOT), "show", f"{pin}:{path}"],

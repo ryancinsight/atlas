@@ -11,6 +11,10 @@ A requirement is compared as a semver requirement, never as text: `0.9`, `^0.9`,
 `^0.9.0` bind the same versions. Each comparator is expanded to the lower and upper
 bounds it states (the semver crate's rules for `^`, `~`, `=`, `<`, `<=`, `>`, `>=`, and
 wildcards) and the set is reduced to its tightest lower and upper bound.
+
+The same requirements, read from a sparse-index entry, also tell whether a release moved a
+normal dependency to another Cargo compatibility line (`line_moves`): two copies of that
+dependency's types then meet in any graph that resolves both releases.
 """
 
 from __future__ import annotations
@@ -116,6 +120,41 @@ def _comparator_bounds(text: str) -> tuple[Bound | None, Bound | None]:
     else:
         upper = below(0, 0, patch + 1)
     return (low, True), upper
+
+
+def compatibility_line(version: tuple[int, int, int]) -> tuple[int, ...]:
+    """Cargo's caret rule: 1.2.3 is compatible across 1.x, 0.2.3 across 0.2.x, 0.0.3 alone."""
+    major, minor, patch = version
+    if major:
+        return (major,)
+    return (0, minor) if minor else (0, 0, patch)
+
+
+def _line_end(line: tuple[int, ...]) -> Version:
+    """The first release above every version of a compatibility line."""
+    if len(line) == 1:
+        return _version(line[0] + 1, 0, 0, None)
+    if len(line) == 2:
+        return _version(0, line[1] + 1, 0, None)
+    return _version(0, 0, line[2] + 1, None)
+
+
+def requirement_line(text: str) -> tuple[int, ...]:
+    """The one Cargo compatibility line holding every version `text` admits.
+
+    A caret, tilde, exact, or bare requirement binds one line. A requirement with no
+    lower or upper bound, or whose range crosses a line boundary (`>=0.3, <0.5`, `^0.0`),
+    binds none and raises: such a requirement cannot be compared line to line.
+    """
+    lower, upper = canonical_requirement(text)
+    if lower is None or upper is None:
+        raise RequirementError(f"{text!r} does not bind one Cargo compatibility line")
+    line = compatibility_line(lower[0][:3])
+    end = _line_end(line)
+    version, inclusive = upper
+    if version > end or (version == end and inclusive):
+        raise RequirementError(f"{text!r} does not bind one Cargo compatibility line")
+    return line
 
 
 def canonical_requirement(text: str) -> tuple:
@@ -257,6 +296,78 @@ def metadata_requirements(dependencies: Sequence[Mapping]) -> dict[tuple, Requir
         )
         found[requirement.key] = requirement
     return found
+
+
+def index_requirements(dependencies: Sequence[Mapping]) -> dict[tuple, Requirement]:
+    """Normal and build requirements from a sparse-index entry's `deps`.
+
+    The index names a dependency by its declared name and gives the registry name in
+    `package` only when the two differ; `cargo metadata` does the reverse with `rename`.
+    """
+    found: dict[tuple, Requirement] = {}
+    for dependency in dependencies:
+        kind = dependency.get("kind") or NORMAL
+        if kind not in RESOLVED_KINDS:
+            continue
+        requirement = Requirement(
+            kind=kind,
+            target=_target_key(dependency.get("target")),
+            declared=dependency["name"],
+            package=dependency.get("package") or dependency["name"],
+            req=dependency["req"],
+            optional=bool(dependency.get("optional", False)),
+            default_features=bool(dependency.get("default_features", True)),
+            features=_features(dependency.get("features") or ()),
+        )
+        found[requirement.key] = requirement
+    return found
+
+
+@dataclass(frozen=True)
+class LineMove:
+    """A dependency whose requirements left one compatibility line for another."""
+
+    package: str
+    published: tuple[str, ...]
+    source: tuple[str, ...]
+
+
+def _spelled(requirement: Requirement) -> str:
+    return requirement.req + (f" ({requirement.target})" if requirement.target else "")
+
+
+def line_moves(published: Mapping[tuple, Requirement], source: Mapping[tuple, Requirement],
+               kinds: Sequence[str] = (NORMAL,)) -> tuple[LineMove, ...]:
+    """Dependencies of `kinds` that `source` binds to a line `published` did not, and back.
+
+    Dependencies match by registry name, across renames and target tables, because the
+    types a dependent exposes belong to the package, not to the name it is declared under.
+    A dependency only one side declares is an addition or removal, not a move. A
+    requirement on a dependency both sides declare that binds no single line raises
+    `RequirementError` naming it, so an unreadable requirement never passes.
+    """
+    def grouped(requirements: Mapping[tuple, Requirement]) -> dict[str, list[Requirement]]:
+        found: dict[str, list[Requirement]] = {}
+        for requirement in requirements.values():
+            if requirement.kind in kinds:
+                found.setdefault(requirement.package, []).append(requirement)
+        return found
+
+    def lines(package: str, requirements: list[Requirement]) -> set[tuple[int, ...]]:
+        try:
+            return {requirement_line(requirement.req) for requirement in requirements}
+        except RequirementError as error:
+            raise RequirementError(f"dependency {package}: {error}") from error
+
+    old, new = grouped(published), grouped(source)
+    moves = []
+    for package in sorted(old.keys() & new.keys()):
+        before, after = lines(package, old[package]), lines(package, new[package])
+        if before - after and after - before:
+            moves.append(LineMove(package,
+                                  tuple(sorted(_spelled(r) for r in old[package])),
+                                  tuple(sorted(_spelled(r) for r in new[package]))))
+    return tuple(moves)
 
 
 @dataclass(frozen=True)

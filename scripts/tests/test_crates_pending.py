@@ -31,7 +31,7 @@ OWNER = "ryancinsight"
 class Registry:
     """Answers index and owners URLs from fixtures; records every URL asked."""
 
-    def __init__(self, index: dict[str, list[str]], owners: dict[str, list[str]] | None = None,
+    def __init__(self, index: dict[str, list[str | dict]], owners: dict[str, list[str]] | None = None,
                  status: dict[str, int] | None = None) -> None:
         self.index, self.owners, self.status, self.asked = index, owners or {}, status or {}, []
 
@@ -43,7 +43,10 @@ class Registry:
             path = url.removeprefix("https://index.crates.io/")
             for name, versions in self.index.items():
                 if cp.index_path(name) == path:
-                    return 200, "".join(json.dumps({"name": name, "vers": v}) + "\n" for v in versions)
+                    # A version string is a release with no dependencies; a dict is a whole record.
+                    return 200, "".join(json.dumps(v if isinstance(v, dict) else
+                                                   {"name": name, "vers": v, "deps": []}) + "\n"
+                                        for v in versions)
             return 404, ""
         name = url.removeprefix("https://crates.io/api/v1/crates/").removesuffix("/owners")
         return 200, json.dumps({"users": [{"login": l} for l in self.owners.get(name, [OWNER])]})
@@ -939,6 +942,165 @@ class BreakingChangeInCompatibleBumpTests(unittest.TestCase):
         with contextlib.redirect_stdout(out), self.assertRaises(SystemExit):
             cp.command_plan(OWNER, registry, with_root, no_sleep)
         self.assertIn("::error::eunomia 0.12.2 is a compatible bump", out.getvalue())
+
+
+def source_dep(name: str, req: str, kind: str | None = None, *, rename: str | None = None,
+               target: str | None = None, optional: bool = False) -> dict:
+    """A dependency as `cargo metadata` reports it."""
+    return {"name": name, "req": req, "kind": kind, "rename": rename, "target": target,
+            "optional": optional, "uses_default_features": True, "features": []}
+
+
+def index_dep(name: str, req: str, kind: str = "normal", *, package: str | None = None,
+              target: str | None = None, optional: bool = False) -> dict:
+    """A dependency as a sparse-index record lists it: declared name, registry name if renamed."""
+    found = {"name": name, "req": req, "kind": kind, "target": target, "optional": optional,
+             "default_features": True, "features": []}
+    if package is not None:
+        found["package"] = package
+    return found
+
+
+def record(name: str, vers: str, deps: list[dict], yanked: bool = False) -> dict:
+    return {"name": name, "vers": vers, "deps": deps, "yanked": yanked}
+
+
+BACKEND, CORE = "mnemosyne-backend", "mnemosyne-memory-core"
+
+
+class DependencyLineTests(unittest.TestCase):
+    """A compatible bump must keep every normal dependency on its predecessor's line."""
+
+    def plan(self, version: str, deps: list[dict], published: list) -> "cp.Plan":
+        registry = Registry({BACKEND: published}, {BACKEND: [OWNER]})
+        package = {"name": BACKEND, "version": version, "publish": None, "dependencies": deps}
+        return cp.select({"packages": [package]}, OWNER, registry, no_sleep)
+
+    def assert_passes(self, version: str, deps: list[dict], published: list) -> None:
+        plan = self.plan(version, deps, published)
+        self.assertEqual((plan.pending, plan.blocked), ([BACKEND], []))
+
+    def test_the_mnemosyne_backend_0_6_1_release_is_held(self) -> None:
+        # 0.6.1 moved mnemosyne-memory-core from ^0.3.0 to ^0.4.0 as a patch, so every graph
+        # holding mnemosyne-arena 0.8 (core 0.3) saw two MemoryBackend traits (E0277).
+        published = ["0.5.0", record(BACKEND, "0.6.0", [index_dep(CORE, "^0.3.0"),
+                                                         index_dep("serde", "^1.0.200")])]
+        registry = Registry({BACKEND: published})
+        package = {"name": BACKEND, "version": "0.6.1", "publish": None,
+                   "dependencies": [source_dep(CORE, "^0.4.0"), source_dep("serde", "^1.0.210")]}
+        plan = cp.select({"packages": [package]}, OWNER, registry, no_sleep)
+        self.assertEqual(plan.pending, [])
+        self.assertEqual(len(plan.blocked), 1)
+        message = plan.blocked[0]
+        for part in ("mnemosyne-backend@0.6.1", f"dependency {CORE} from ^0.3.0",
+                     "compatible predecessor mnemosyne-backend@0.6.0", "to ^0.4.0",
+                     "Cargo-incompatible line", "breaking version bump (mnemosyne-backend@0.7.0)"):
+            self.assertIn(part, message)
+        # A held version spends no owners lookup.
+        self.assertFalse([url for url in registry.asked if "/owners" in url])
+
+    def test_plan_fails_and_publishes_nothing_on_a_line_move(self) -> None:
+        cargo = Cargo([{"name": BACKEND, "version": "0.6.1", "publish": None,
+                        "dependencies": [source_dep(CORE, "^0.4.0")]}])
+        registry = Registry({BACKEND: [record(BACKEND, "0.6.0", [index_dep(CORE, "^0.3.0")])]})
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out), self.assertRaises(SystemExit):
+            cp.command_plan(OWNER, registry, cargo, no_sleep)
+        self.assertIn("::error::mnemosyne-backend@0.6.1 moves its normal dependency", out.getvalue())
+        self.assertFalse([call for call in cargo.calls if call[:2] == ["cargo", "package"]])
+
+    def test_a_narrowing_within_the_line_passes(self) -> None:
+        for old, new in (("^0.3.0", "^0.3.1"), ("0.3", "^0.3.4"), ("^0.3.2", "~0.3.2"),
+                         ("^0.3", "=0.3.7")):
+            with self.subTest(old=old, new=new):
+                self.assert_passes("0.6.1", [source_dep(CORE, new)],
+                                   [record(BACKEND, "0.6.0", [index_dep(CORE, old)])])
+
+    def test_a_new_line_or_a_first_publish_is_not_compared(self) -> None:
+        old = [record(BACKEND, "0.6.0", [index_dep(CORE, "^0.3.0")])]
+        self.assert_passes("0.7.0", [source_dep(CORE, "^0.4.0")], old)
+        self.assert_passes("0.0.4", [source_dep(CORE, "^0.4.0")],
+                           [record(BACKEND, "0.0.3", [index_dep(CORE, "^0.3.0")])])
+        first = self.plan("0.1.0", [source_dep(CORE, "^0.4.0")], [])
+        self.assertEqual(first.blocked, [])
+
+    def test_a_rename_on_either_side_matches_by_registry_name(self) -> None:
+        renamed_source = [source_dep(CORE, "^0.4.0", rename="core")]
+        plan = self.plan("0.6.1", renamed_source,
+                         [record(BACKEND, "0.6.0", [index_dep(CORE, "^0.3.0")])])
+        self.assertEqual(len(plan.blocked), 1)
+        self.assertIn(f"dependency {CORE} from ^0.3.0", plan.blocked[0])
+        renamed_index = [record(BACKEND, "0.6.0", [index_dep("core", "^0.3.0", package=CORE)])]
+        self.assertEqual(len(self.plan("0.6.1", [source_dep(CORE, "^0.4.0")], renamed_index).blocked), 1)
+        # A different package declared under the old name is a removal and an addition.
+        self.assert_passes("0.6.1", [source_dep("core", "^0.4.0")], renamed_index)
+
+    def test_dev_and_build_dependencies_are_ignored(self) -> None:
+        for kind in ("dev", "build"):
+            with self.subTest(kind=kind):
+                self.assert_passes("0.6.1", [source_dep(CORE, "^0.4.0", kind)],
+                                   [record(BACKEND, "0.6.0", [index_dep(CORE, "^0.3.0", kind)])])
+
+    def test_optional_and_target_specific_dependencies_count(self) -> None:
+        unix = "cfg(unix)"
+        plan = self.plan("0.6.1", [source_dep(CORE, "^0.4.0", target=unix, optional=True)],
+                         [record(BACKEND, "0.6.0", [index_dep(CORE, "^0.3.0", target=unix,
+                                                              optional=True)])])
+        self.assertEqual(len(plan.blocked), 1)
+        self.assertIn("^0.3.0 (cfg(unix))", plan.blocked[0])
+        # Moving to another target table does not hide a move.
+        moved = self.plan("0.6.1", [source_dep(CORE, "^0.4.0", target=unix)],
+                          [record(BACKEND, "0.6.0", [index_dep(CORE, "^0.3.0")])])
+        self.assertEqual(len(moved.blocked), 1)
+
+    def test_a_major_line_change_at_or_above_1_0_is_held(self) -> None:
+        old = [record(BACKEND, "1.4.0", [index_dep("http", "^1.0")])]
+        plan = self.plan("1.4.1", [source_dep("http", "^2.0")], old)
+        self.assertEqual(len(plan.blocked), 1)
+        self.assertIn("(mnemosyne-backend@2.0.0)", plan.blocked[0])
+        self.assert_passes("1.5.0", [source_dep("http", "^1.3")], old)
+        self.assert_passes("2.0.0", [source_dep("http", "^2.0")], old)
+
+    def test_adding_or_removing_a_dependency_is_not_a_move(self) -> None:
+        old = [record(BACKEND, "0.6.0", [index_dep(CORE, "^0.3.0")])]
+        self.assert_passes("0.6.1", [], old)
+        self.assert_passes("0.6.1", [source_dep(CORE, "^0.3.0"), source_dep("leto", "^0.52")], old)
+        # Keeping the old line beside a new one adds a line; it moves nothing away.
+        self.assert_passes("0.6.1", [source_dep(CORE, "^0.3.0"),
+                                     source_dep(CORE, "^0.4.0", rename="core4")], old)
+
+    def test_an_unreadable_or_line_crossing_requirement_fails_closed(self) -> None:
+        for req in (">=0.3, <0.5", "*", ">=0.3", "^0.0", "not a version"):
+            with self.subTest(req=req):
+                plan = self.plan("0.6.1", [source_dep(CORE, req)],
+                                 [record(BACKEND, "0.6.0", [index_dep(CORE, "^0.3.0")])])
+                self.assertEqual(plan.pending, [])
+                self.assertEqual(len(plan.blocked), 1)
+                self.assertIn("cannot compare its normal dependencies", plan.blocked[0])
+                self.assertIn(f"dependency {CORE}", plan.blocked[0])
+
+    def test_a_yanked_release_is_no_predecessor(self) -> None:
+        # Yanking the bad patch lets the next patch restore the line it broke.
+        published = [record(BACKEND, "0.6.0", [index_dep(CORE, "^0.3.0")]),
+                     record(BACKEND, "0.6.1", [index_dep(CORE, "^0.4.0")], yanked=True)]
+        self.assert_passes("0.6.2", [source_dep(CORE, "^0.3.2")], published)
+        published[1]["yanked"] = False
+        self.assertEqual(len(self.plan("0.6.2", [source_dep(CORE, "^0.3.2")], published).blocked), 1)
+
+    def test_a_predecessor_record_without_deps_is_a_registry_error(self) -> None:
+        with self.assertRaises(cp.RegistryError):
+            self.plan("0.6.1", [], [{"name": BACKEND, "vers": "0.6.0"}])
+
+    def test_requirement_lines_follow_cargo_caret_rules(self) -> None:
+        line = cp.requirements.requirement_line
+        cases = {"^0.3.0": (0, 3), "0.3": (0, 3), "~0.3.1": (0, 3), "=0.3.1": (0, 3),
+                 ">=0.3.1, <0.4": (0, 3), "1.2": (1,), "^1": (1,), "0.0.3": (0, 0, 3),
+                 "^0.3.0-alpha.1": (0, 3)}
+        for req, expected in cases.items():
+            self.assertEqual(line(req), expected, req)
+        for req in (">=0.3, <0.5", "*", ">=1", "<0.4", "^0.0", "0", "<=0.4.0, >=0.3.0"):
+            with self.subTest(req=req), self.assertRaises(cp.requirements.RequirementError):
+                line(req)
 
 if __name__ == "__main__":
     unittest.main()
