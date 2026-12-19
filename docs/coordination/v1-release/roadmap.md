@@ -141,10 +141,10 @@ FFT is the counter-example: Kwavers, RITK and Coeus already call Apollo instead 
 | --- | --- | --- | --- | --- |
 | 0.1.15 | Add cross-repo classes to the conformance ratchet: same-named primitives outside their owner, identical bodies, duplicate public types; record the ownership map and baselines | Judge subagent confirms each class on a sample of hits | Baseline committed; new duplicates fail CI | Ryan: D10 |
 | 0.1.16 | Weekly scheduled hunt across all 30 members; a modularity report (crate sizes, dependency cycles, public surface) alongside it | none | First weekly report and tracking issues exist | After 0.1.15 |
-| 0.2.13 | CPU feature detection and SIMD traits live only in Hermes; Eunomia, Moirai, CFDrs, Kwavers call it | Each copy deleted, not wrapped | No `has_avx2`-style detector outside Hermes | After 0.2.12 |
-| 0.2.14 | Small geometry in Leto: `cross3`, `normalize3`, `lerp`, `determinant`, 3×3 eigen, vector and point types (#545, #527); Helios, Kwavers, RITK switch | One generic implementation per primitive, no per-type clones | Consumer copies at zero | After 0.2.12 |
+| 0.2.13 | CPU feature detection lives only in Hermes, through a `hermes-cpu` leaf crate below Eunomia; Eunomia and Apollo call it (Moirai's SIMD traits move in 0.2.12; CFDrs in 0.3.21 and Kwavers in 0.5.12) | Each copy deleted, not wrapped | No `has_avx2`-style detector outside Hermes, CFDrs and Kwavers | After 0.2.12 |
+| 0.2.14 | Small geometry in Leto: `cross3`, `normalize3`, `lerp`, `determinant`, 3×3 eigen, vector and point types (#545, #527); Helios and RITK switch, Kwavers in 0.5.12 | One generic implementation per primitive, no per-type clones | Consumer copies at zero outside Kwavers | After 0.2.12 |
 | 0.2.15 | One owner for activation ops and `stable_sigmoid` | Gradient parity across the old copies | Activation op types defined once | Ryan: D10, D11 |
-| 0.3.16 | Trilinear and B-spline sampling in Leto; RITK, Kwavers, Helios switch (#546) | Boundary and axis-order parity with each old copy | Consumer samplers at zero | Parallel |
+| 0.3.16 | Trilinear and B-spline sampling in Leto; RITK and Helios switch, Kwavers in 0.5.12 (#546) | Boundary and axis-order parity with each old copy | Consumer samplers at zero outside Kwavers | Parallel |
 | 0.3.17 | One `erf` and one Gauss–Legendre implementation (#528) | Accuracy against libm and reference tables | One definition each | Ryan: D10 |
 | 0.3.18 | Identical helper bodies: `require_contiguous`, `clamp`, `assert_rejects` | none | Identical-body class at zero for helpers | Parallel |
 | 0.4.12 | Tensor op types and storage: Coeus, Hephaestus, Leto overlap on `AddOp`, `BinaryOp`, `Storage`, `Layout` | Follows the ADR 0073 decision | One definition per op type, or a written reason | After 0.4.0 |
@@ -163,13 +163,13 @@ The [consolidation plan](consolidation-plan.md) (2026-12-19) gives every shared 
 | Patch | Scope | Extra review | Exit check | Runs |
 | --- | --- | --- | --- | --- |
 | 0.1.18 | ADR 0077 accepted; ownership map rows from this plan added to the ratchet's map | Judge checks each row against the owner's code | Map committed | Ryan: D11 |
-| 0.2.12 | Wave 0 provider cohort | Lock duplicates checked per member | No two lines of Aequitas, Eunomia, Leto, Moirai, Gaia or Iris in any lock | After the Moirai 0.13 cohort |
+| 0.2.12 | Wave 0 provider cohort, including Moirai on Aequitas 0.12 with Hermes SIMD traits, and Métis 0.6.0 | Lock duplicates checked per member | No two lines of Aequitas, Eunomia, Leto, Moirai, Gaia or Iris in a provider's, Métis's or a step-0.6 member's lock | After the Moirai 0.13 cohort |
 | 0.3.19 | Gaia and Leto owner gaps: `cell_range`, `IndexBox`, cylindrical grid, implicit domains, 2-D polylines, face geometry, VTK mesh I/O, tridiagonal solve, parallel COO assembly; RITK marching cubes and `ritk-vtk` mesh code move | Parity against each consumer's copy | Releases out; no marching cubes or mesh normals left in RITK | After 0.2.12 |
 | 0.3.20 | Horae IMEX, Runge–Kutta–Chebyshev, exponential and Crank–Nicolson integrators | Order-of-accuracy tests | Horae-time release out | Parallel |
-| 0.3.21 | CFDrs 0.4.0: meshes, grids, time stacks, sparse, Krylov and SIMD onto their owners | Replays from 0.3.10 still green | CFDrs 0.4.0 out; no CFDrs mesh, controller or Krylov copy left | After 0.3.19, 0.3.20 |
+| 0.3.21 | CFDrs 0.5.0: meshes, time stacks, sparse, Krylov, CPU detection and SIMD onto their owners | Replays from 0.3.10 still green | CFDrs 0.5.0 out; no CFDrs mesh, controller, Krylov or detector copy left | After 0.3.19, 0.3.20 |
 | 0.4.14 | Hephaestus render and present seam and browser WebGPU; all of RITK's viewer rendering and Métis's GPU canvas move | `canvas_recovery` WebDriver gate; device-loss replay | No raw wgpu render code outside Hephaestus | After 0.4.9 |
-| 0.4.15 | Iris SVG and raster backends, Consus PNG and CSV; CFDrs 0.5.0, Kwavers plotters, RITK colormaps and PNG, Métis and Moirai PNG move | Pixel and SVG golden files | No plotters and no PNG decoder outside Consus | Parallel |
-| 0.4.16 | Moirai 0.14 cohort without the presentation code, and Métis 0.7.0 | SemVer and version-guard check per crate | `moirai-pal` has no window, webview or DOM code | After 0.4.9, 0.4.14, 0.4.15 |
+| 0.4.15 | Iris SVG and raster backends, Consus PNG and CSV; CFDrs 0.6.0, Kwavers plotters, RITK colormaps and PNG, Métis and Moirai PNG move | Pixel and SVG golden files | No plotters and no PNG decoder outside Consus | Parallel |
+| 0.4.16 | The next Moirai cohort, without the presentation code, with Métis 0.8.0 and every member on `moirai-runtime` taking its minor in the same pin train | SemVer and version-guard check per crate | `moirai-pal` has no window, webview or DOM code; one Moirai line in every lock | After 0.4.9, 0.4.14, 0.4.15 |
 
 ### v0.1.x · Baseline, release mechanics and the v1 definition
 

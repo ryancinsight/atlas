@@ -45,9 +45,12 @@ code because Hephaestus has no render API.
 ## Rollout
 
 The order and versions are in the consolidation plan's waves 1 and 3. In
-short: Moirai-executor adds the hook as a patch; Métis 0.6.0 takes the code
-while still on `moirai-pal` 0.13; Hephaestus adds the render and present seam;
-Moirai 0.14 deletes the moved code; Métis 0.7.0 follows, a minor because it moves `moirai-pal` to a new compatibility line. Nothing is yanked.
+short: Moirai-executor and Moirai-pal add the hook and listener exports as
+patches; Métis 0.7.0 takes the code; Hephaestus adds the render and present
+seam; the next Moirai minor cohort deletes the moved code from `moirai-pal`,
+and Métis and every member on `moirai-runtime` take their minors in the same
+pin train, since the executor's dependency on `moirai-pal` makes the
+deletion a stack-wide line move. Nothing is yanked.
 
 ## Qualification
 
