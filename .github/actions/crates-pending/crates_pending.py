@@ -230,10 +230,12 @@ def breaking_entries(text: str, version: str) -> list[str]:
     return sorted(found, key=lambda entry: entry.startswith("#"))
 
 
-def breaking_in_compatible_bump(package: dict, published: list[str],
+def breaking_in_compatible_bump(package: dict, previous: str | None,
                                 workspace_root: str | None) -> str | None:
-    """Why a version inside its predecessor's compatibility line must not publish, if it must not."""
-    previous = compatible_bump(package["version"], published)
+    """Why a version inside its predecessor's compatibility line must not publish, if it must not.
+
+    `previous` is the version's compatible predecessor (`compatible_predecessor`), or None.
+    """
     if previous is None or workspace_root is None or "manifest_path" not in package:
         return None
     path = changelog(package["manifest_path"], workspace_root)
@@ -248,25 +250,30 @@ def breaking_in_compatible_bump(package: dict, published: list[str],
             "Release it as the next incompatible version, or move the entries out of this release")
 
 
+def compatible_predecessor(version: str, entries: list[dict]) -> str | None:
+    """The newest unyanked release below `version` in its compatibility line, from index records.
+
+    A yanked release is no predecessor: nothing resolves it anew, so yanking a bad patch lets
+    the next one restore the line it broke, and drops the breaking entries it carried.
+    """
+    return compatible_bump(version, [entry["vers"] for entry in entries
+                                     if not entry.get("yanked", False)])
+
+
 def next_incompatible(version: str) -> str:
     """The first version outside `version`'s compatibility line."""
-    major, minor, patch = release(version)
-    if major:
-        return f"{major + 1}.0.0"
-    return f"0.{minor + 1}.0" if minor else f"0.0.{patch + 1}"
+    return ".".join(map(str, requirements.line_end(compatibility_line(release(version)))))
 
 
-def dependency_line_moves(package: dict, entries: list[dict]) -> list[str]:
+def dependency_line_moves(package: dict, previous: str | None, entries: list[dict]) -> list[str]:
     """Why a version moving a normal dependency to an incompatible line must not publish.
 
-    The predecessor is the newest unyanked release below the version in its compatibility
-    line, read from the same index entries the plan already fetched; a yanked release is
-    skipped, so yanking a bad patch lets the next one restore the line it broke. Dev and
-    build dependencies are ignored: neither reaches a dependent's types.
+    `previous` is the version's compatible predecessor (`compatible_predecessor`), whose
+    record in `entries`, the index records the plan already fetched, lists its dependencies.
+    Each dependency is compared on the line cargo resolves it to. Dev and build dependencies
+    are ignored: neither reaches a dependent's types.
     """
     name, version = package["name"], package["version"]
-    previous = compatible_bump(version, [entry["vers"] for entry in entries
-                                         if not entry.get("yanked", False)])
     if previous is None:
         return []
     entry = next(entry for entry in entries if entry["vers"] == previous)
@@ -280,8 +287,8 @@ def dependency_line_moves(package: dict, entries: list[dict]) -> list[str]:
             published, requirements.metadata_requirements(package.get("dependencies", [])))
     except requirements.RequirementError as error:
         return [f"{name}@{version}: cannot compare its normal dependencies with its compatible "
-                f"predecessor {name}@{previous}: {error}. Write a caret requirement on one "
-                "compatibility line"]
+                f"predecessor {name}@{previous}: {error}. Bound the requirement above, with a "
+                "caret requirement or a `<` at the start of a compatibility line"]
     return [f"{name}@{version} moves its normal dependency {move.package} from "
             f"{' and '.join(move.published)} in its compatible predecessor {name}@{previous} "
             f"to {' and '.join(move.source)}, a Cargo-incompatible line. A graph that resolves "
@@ -308,8 +315,10 @@ def select(metadata: dict, owner: str, fetch: Fetch = http_get,
         versions = [entry["vers"] for entry in entries]
         if version in versions:
             continue
-        reason = breaking_in_compatible_bump(package, versions, metadata.get("workspace_root"))
-        reasons = ([] if reason is None else [reason]) + dependency_line_moves(package, entries)
+        previous = compatible_predecessor(version, entries)
+        reason = breaking_in_compatible_bump(package, previous, metadata.get("workspace_root"))
+        reasons = (([] if reason is None else [reason])
+                   + dependency_line_moves(package, previous, entries))
         if reasons:
             plan.blocked.extend(reasons)
             continue

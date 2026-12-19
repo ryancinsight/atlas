@@ -918,6 +918,18 @@ class BreakingChangeInCompatibleBumpTests(unittest.TestCase):
         plan = cp.select({"packages": [package], "workspace_root": root}, OWNER, registry, no_sleep)
         self.assertEqual((plan.pending, plan.blocked), (["eunomia"], []))
 
+    def test_a_yanked_release_is_no_predecessor_for_breaking_entries_either(self) -> None:
+        # Both checks share one predecessor: the newest unyanked release in the line.
+        root, manifest = self.workspace(self.UNRELEASED_MAJOR)
+        package = dict(pkg("eunomia", "0.12.2"), manifest_path=manifest)
+        yanked = {"name": "eunomia", "vers": "0.12.1", "deps": [], "yanked": True}
+        registry = Registry({"eunomia": ["0.12.0", yanked]}, {"eunomia": [OWNER]})
+        plan = cp.select({"packages": [package], "workspace_root": root}, OWNER, registry, no_sleep)
+        self.assertIn("eunomia 0.12.2 is a compatible bump from 0.12.0,", plan.blocked[0])
+        registry = Registry({"eunomia": [yanked]}, {"eunomia": [OWNER]})
+        plan = cp.select({"packages": [package], "workspace_root": root}, OWNER, registry, no_sleep)
+        self.assertEqual((plan.pending, plan.blocked), (["eunomia"], []))
+
     def test_a_workspace_without_a_changelog_is_not_held(self) -> None:
         root, manifest = self.workspace(None, member=True)
         package = dict(pkg("eunomia", "0.12.2"), manifest_path=manifest)
@@ -1069,8 +1081,8 @@ class DependencyLineTests(unittest.TestCase):
         self.assert_passes("0.6.1", [source_dep(CORE, "^0.3.0"),
                                      source_dep(CORE, "^0.4.0", rename="core4")], old)
 
-    def test_an_unreadable_or_line_crossing_requirement_fails_closed(self) -> None:
-        for req in (">=0.3, <0.5", "*", ">=0.3", "^0.0", "not a version"):
+    def test_a_changed_requirement_with_no_highest_line_fails_closed(self) -> None:
+        for req in ("*", ">=0.3", "^0.0", "<0.1", "not a version"):
             with self.subTest(req=req):
                 plan = self.plan("0.6.1", [source_dep(CORE, req)],
                                  [record(BACKEND, "0.6.0", [index_dep(CORE, "^0.3.0")])])
@@ -1091,16 +1103,58 @@ class DependencyLineTests(unittest.TestCase):
         with self.assertRaises(cp.RegistryError):
             self.plan("0.6.1", [], [{"name": BACKEND, "vers": "0.6.0"}])
 
-    def test_requirement_lines_follow_cargo_caret_rules(self) -> None:
-        line = cp.requirements.requirement_line
+    def test_an_unchanged_requirement_passes_whatever_it_binds(self) -> None:
+        # Nothing moved, so nothing is compared: a range, an unbounded or a wildcard
+        # requirement kept from the predecessor never holds a later patch.
+        for req in (">=0.3, <0.5", ">=1", "*"):
+            with self.subTest(req=req):
+                self.assert_passes("0.6.1", [source_dep(CORE, req)],
+                                   [record(BACKEND, "0.6.0", [index_dep(CORE, req)])])
+        # Respelled, it binds the same versions and is still unchanged.
+        self.assert_passes("0.6.1", [source_dep(CORE, ">= 1.0.0")],
+                           [record(BACKEND, "0.6.0", [index_dep(CORE, ">=1")])])
+
+    def test_requirements_compare_on_the_line_cargo_resolves(self) -> None:
+        # ">=0.3, <0.5" resolves to 0.4, as "^0.4" does.
+        self.assert_passes("0.6.1", [source_dep(CORE, "^0.4")],
+                           [record(BACKEND, "0.6.0", [index_dep(CORE, ">=0.3, <0.5")])])
+        # "^0.3" resolves to 0.3; widening to "<0.5" moves it to 0.4.
+        plan = self.plan("0.6.1", [source_dep(CORE, ">=0.3, <0.5")],
+                         [record(BACKEND, "0.6.0", [index_dep(CORE, "^0.3")])])
+        self.assertEqual(len(plan.blocked), 1)
+        self.assertIn(f"dependency {CORE} from ^0.3 in its compatible predecessor", plan.blocked[0])
+        self.assertIn("to >=0.3, <0.5, a Cargo-incompatible line", plan.blocked[0])
+
+    def test_a_changed_unbounded_requirement_fails_closed(self) -> None:
+        plan = self.plan("0.6.1", [source_dep(CORE, ">=1.2")],
+                         [record(BACKEND, "0.6.0", [index_dep(CORE, ">=1")])])
+        self.assertEqual(plan.pending, [])
+        self.assertEqual(len(plan.blocked), 1)
+        for part in ("mnemosyne-backend@0.6.1: cannot compare its normal dependencies",
+                     "compatible predecessor mnemosyne-backend@0.6.0",
+                     f"dependency {CORE}: '>=1.2' has no upper bound",
+                     "Bound the requirement above"):
+            self.assertIn(part, plan.blocked[0])
+
+    def test_highest_lines_follow_the_upper_bound(self) -> None:
+        line = cp.requirements.highest_line
         cases = {"^0.3.0": (0, 3), "0.3": (0, 3), "~0.3.1": (0, 3), "=0.3.1": (0, 3),
                  ">=0.3.1, <0.4": (0, 3), "1.2": (1,), "^1": (1,), "0.0.3": (0, 0, 3),
-                 "^0.3.0-alpha.1": (0, 3)}
+                 "^0.3.0-alpha.1": (0, 3), ">=0.3, <0.5": (0, 4), "<0.4": (0, 3),
+                 "<=0.4.0, >=0.3.0": (0, 4), "<=0.4": (0, 4), "<0.4.3": (0, 4), "<2": (1,),
+                 "<=1": (1,), ">=1, <3.0.0": (2,), "<0.0.3": (0, 0, 2), "<0.5.0-alpha": (0, 5)}
         for req, expected in cases.items():
             self.assertEqual(line(req), expected, req)
-        for req in (">=0.3, <0.5", "*", ">=1", "<0.4", "^0.0", "0", "<=0.4.0, >=0.3.0"):
+        for req in ("*", ">=1", ">0.3", "^0.0", "0", "<1", "<0.1", "<0.0.0"):
             with self.subTest(req=req), self.assertRaises(cp.requirements.RequirementError):
                 line(req)
+
+    def test_one_helper_names_the_first_release_past_a_line(self) -> None:
+        self.assertEqual(cp.requirements.line_end((0, 3)), (0, 4, 0))
+        self.assertEqual(cp.requirements.line_end((1,)), (2, 0, 0))
+        self.assertEqual(cp.requirements.line_end((0, 0, 3)), (0, 0, 4))
+        self.assertEqual([cp.next_incompatible(v) for v in ("0.6.1", "1.4.1", "0.0.3")],
+                         ["0.7.0", "2.0.0", "0.0.4"])
 
 if __name__ == "__main__":
     unittest.main()
