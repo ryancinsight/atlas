@@ -3,7 +3,7 @@
 - Status: Proposed
 - Date: 2026-12-19
 - Related: [ADR 0063](0063-raster-codec-ownership.md), [ADR 0075](0075-cartesian-grid-geometry-ownership.md), [consolidation plan](../coordination/v1-release/consolidation-plan.md), [Moirai #848](https://github.com/ryancinsight/Moirai/issues/848), [Hephaestus #640](https://github.com/ryancinsight/hephaestus/issues/640)
-- Supersedes, on acceptance: Moirai ADRs 0049, 0052, 0055, 0056, 0061, 0063, 0068 and 0073 in their ownership sections
+- Supersedes, on acceptance: the ownership sections of Moirai ADRs 0049, 0052, 0055, 0056, 0061, 0063, 0066, 0068, 0073, 0076 and 0078, and the DOM part of Moirai ADR 0007
 
 ## Decision
 
@@ -39,7 +39,7 @@ avoid a second async runtime. Métis meets the first two and the hook meets
 the third. None needs the owner to be Moirai. Today the split costs every
 `moirai-runtime` user on Windows a non-optional accesskit and Win32 UI build,
 leaves Métis and RITK polling at 250 ms and 16 ms, and has let RITK copy
-Métis's macOS window (529 lines) and write 3,591 lines of raw wgpu render
+Métis's macOS window (529 lines) and write 3,148 lines of raw wgpu render
 code because Hephaestus has no render API.
 
 ## Rollout
@@ -47,7 +47,7 @@ code because Hephaestus has no render API.
 The order and versions are in the consolidation plan's waves 1 and 3. In
 short: Moirai-executor adds the hook as a patch; Métis 0.6.0 takes the code
 while still on `moirai-pal` 0.13; Hephaestus adds the render and present seam;
-Moirai 0.14 deletes the moved code; Métis 0.6.1 follows. Nothing is yanked.
+Moirai 0.14 deletes the moved code; Métis 0.7.0 follows, a minor because it moves `moirai-pal` to a new compatibility line. Nothing is yanked.
 
 ## Qualification
 

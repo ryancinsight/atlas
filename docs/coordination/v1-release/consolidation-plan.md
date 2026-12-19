@@ -6,7 +6,7 @@ Status: planning baseline, written 2026-12-19 from every member's default branch
 
 - **Kwavers and CFDrs move onto Gaia** for grids, bounds, meshes, marching cubes and normals, and onto the other owners for everything else they copy: Leto for small geometry and sampling, Horae for time stepping, Athena for Krylov and preconditioners, Hermes for SIMD and CPU detection, Iris for colors and plots, Hephaestus for GPU, Métis for UI. Kwavers issue #1928 and CFDrs issue #829 track them.
 - **Every shared component has one owner**, listed in [The ownership map](#the-ownership-map) with the copies that move onto it.
-- **Owners fill their gaps first.** Thirty-one things the consumers need are missing in the owner today. They land as additive patches before any consumer moves, so no consumer keeps a local copy as a workaround.
+- **Owners fill their gaps first.** Thirty-nine things the consumers need are missing in the owner today, numbered in [wave 1](#wave-1-owners-fill-their-gaps). They land before any consumer that needs them moves, so no consumer keeps a local copy as a workaround.
 - **One provider cohort.** Every member moves to one Aequitas, Eunomia and Leto line before the consumer moves, so no lockfile carries two copies of a shared type.
 - **Releases go bottom-up**, with no yanks, in the order in [Release order](#release-order).
 - **Windows and webviews go to Métis**, as Moirai issue #848 proposes. Moirai's design notes don't change that answer, but they change how the reactor hook works: Moirai's wakers signal the UI thread, rather than the UI thread driving Moirai's reactor. See [Moirai and Métis](#moirai-and-métis).
@@ -43,11 +43,11 @@ impl LocalExecutor {
 pub struct RunOutcome { pub ran: usize, pub more_ready: bool }
 ```
 
-`signal()` fires only when the ready set goes from empty to non-empty, so one native message covers a batch. `moirai-pal/src/local_task.rs` moves here, so wasm and native share one `LocalTaskHandle`. Métis implements `WakeSignal` per platform: a message-only HWND posting `WM_APP + 0x38` on Win32 (its window procedure calls `run_ready`, so tasks keep running inside menu, sizing and dialog modal loops); a version-0 `CFRunLoopSource` in `kCFRunLoopCommonModes` on AppKit and UIKit; `EventLoopProxy::send_event` under winit. `wait_events` keeps its 30 second bound and returns early on a signal.
+`signal()` fires only when the ready set goes from empty to non-empty, so one native message covers a batch. `LocalTaskHandle` stays in `moirai-pal` (`src/local_task.rs`, today wasm and test only), is built on native targets too, and `moirai-executor::local` re-exports it, so wasm and native share one handle. It can't move into `moirai-executor`, because `moirai-executor` depends on `moirai-pal` and pal's wasm code uses the handle. Métis implements `WakeSignal` per platform: a message-only HWND posting `WM_APP + 0x38` on Win32 (its window procedure calls `run_ready`, so tasks keep running inside menu, sizing and dialog modal loops); a version-0 `CFRunLoopSource` in `kCFRunLoopCommonModes` on AppKit and UIKit; `EventLoopProxy::send_event` under winit. `wait_events` keeps its 30 second bound and returns early on a signal.
 
 The hook also removes slow polling: Métis ticks every 250 ms today (`metis-app/src/frontend/native.rs:26`, `webview.rs:23`) and RITK's viewer every 16 ms (`native_session.rs:83`).
 
-**Corrections to Moirai #848.** The `moirai` and `moirai-runtime` facade crates don't depend on `moirai-pal` directly; `moirai-executor` and `moirai-async` do. The window code has no reactor coupling today (`wait_events` waits on no handles, `window/native.rs:358`). `moirai-webview` was never published, so nothing needs yanking. The issue's table misses `windows/startup.rs` and the root `window_event.rs` and `window_accessibility.rs`. On Windows, `accesskit` and `accesskit_windows` are non-optional `moirai-pal` dependencies, so every crate on `moirai-runtime` compiles them today; the move removes that build cost from the whole stack.
+**Corrections to Moirai #848.** The `moirai-runtime` facade (in the `moirai/` directory) doesn't depend on `moirai-pal` directly; `moirai-executor` and `moirai-async` do. The window code has no reactor coupling today (`wait_events` waits on no handles, `window/native.rs:358`). `moirai-webview` was never published, so nothing needs yanking. The issue's table misses `windows/startup.rs` and the root `window_event.rs` and `window_accessibility.rs`. On Windows, `accesskit` and `accesskit_windows` are non-optional `moirai-pal` dependencies, so every crate on `moirai-runtime` compiles them today; the move removes that build cost from the whole stack.
 
 ## The ownership map
 
@@ -81,7 +81,7 @@ This extends roadmap decision 10. An owner gap is something the owner lacks toda
 | 2-D arrays | `leto::Array2` | CFDrs `Array2D<T>` (276, 267 refs) | none |
 | Dense helpers | leto-ops `matmul`, `dot` | CFDrs `mat_vec` ×2, `mat_mul`, `dot` ×2, `norm` | none |
 | Tridiagonal solve | Leto | CFDrs `thomas_algorithm` | Missing |
-| Sparse assembly | `leto_ops::CooMatrix::to_csr`, `spmv` | CFDrs `SparseMatrixBuilder` (386, 64 uses; keep only the parallel assembly if Leto lacks it), `sparse/patterns.rs` (0 external uses), `matvec_csr` | Parallel COO assembly if CFDrs' is faster |
+| Sparse assembly | `leto_ops::CooMatrix::to_csr`, `spmv` | CFDrs `SparseMatrixBuilder` (386, 64 uses), `sparse/patterns.rs` (0 external uses), `matvec_csr` | Parallel COO assembly, taken from CFDrs' Moirai assembly |
 | Finite differences | `leto_ops::FiniteDifference`, `FiniteDifference3D`, `Laplacian2D` | CFDrs `fd_extensions.rs` (510). Kwavers `kwavers-grid/operators` (1,640) is a candidate only: ADR 0075 leaves stencil policy with Kwavers | none |
 | Quadrature and special functions | leto-ops `quadrature`, `special` | Apollo-sht and RITK-diffusion Gauss–Legendre; CFDrs `gauss_lobatto_points` and `lgl.rs` (169); `erf` in Leto, Eunomia | Gauss–Lobatto rule; `erf` accuracy (leto #528) |
 | Index clamping | Leto | `clamp_index` ×6 in RITK, 1 in Coeus | Missing |
@@ -101,12 +101,12 @@ This extends roadmap decision 10. An owner gap is something the owner lacks toda
 
 | Component | Owner | Copies | Owner gap |
 | --- | --- | --- | --- |
-| CPU feature detection | Hermes, in a new leaf crate `hermes-cpu` with no Eunomia dependency | Eunomia `convert/bulk.rs` and `packed/unpack/arch.rs`; Moirai `moirai-utils/simd/arch`; Apollo 28 inline `is_x86_feature_detected!` calls; CFDrs `compute/traits.rs` | Hermes has no public detector, and Hermes depends on Eunomia, so detection must sit below Eunomia. A leaf crate keeps Hermes the owner without a cycle |
+| CPU feature detection | Hermes, in a new leaf crate `hermes-cpu` with no Eunomia dependency, which `hermes_simd::cpu` re-exports | Eunomia `convert/bulk.rs` and `packed/unpack/arch.rs`; Moirai `moirai-utils/simd/arch`; Apollo 36 inline `is_x86_feature_detected!` calls; CFDrs `compute/traits.rs` | `hermes_simd::cpu` has FMA3, AVX-VNNI and AVX-512 detectors but none for AVX2, SSE4.1, F16C or NEON, and it sits above Eunomia (Hermes depends on Eunomia), so Eunomia can't call it. A leaf crate below Eunomia keeps Hermes the owner without a cycle |
 | Prefetch hint | `hermes-cpu` | Kwavers raw `_mm_prefetch` | Missing |
 | SIMD traits | `hermes_simd::dispatch` generics | CFDrs `SimdOps`, `VectorizedOps`, `CfdSimdOps` (883, 18 type-suffixed methods); Moirai `SimdScalar` ×2 | none |
 | CPU count | Themis or Moirai topology | CFDrs `num_cpus::get()` | none |
-| GPU compute | Hephaestus `WgpuBuffer<T>`, `PoolBuffer`, stencil kernels, `Wgsl*StorageKernel` | Kwavers `kwavers-gpu` (22,084 LOC, 536 raw `wgpu::` uses in 47 files); CFDrs `cfd-core/compute/gpu` (3,962 plus 1,220 WGSL; elementwise ops duplicate Hephaestus) | Buffer streaming and compression manager. Beamforming kernels stay in Kwavers, built on Hephaestus |
-| GPU render pipelines and presenting | Hephaestus, the render and present seam of hephaestus #640 | RITK `ritk-snap/render/gpu_volume` and `gpu_mesh` (3,591 LOC; the only raw-wgpu render code outside Hephaestus); Moirai `gpu_canvas.rs` and `gpu_device_loss.rs` | Missing: Hephaestus has no render-pipeline or surface API. Volume and mesh shaders stay in RITK |
+| GPU compute | Hephaestus `WgpuBuffer<T>`, `PoolBuffer`, stencil kernels, `Wgsl*StorageKernel` | Kwavers `kwavers-gpu` (22,084 LOC, 536 raw `wgpu::` uses in 47 files); CFDrs `cfd-core/compute/gpu` (3,827 LOC plus 488 WGSL, and 355 WGSL in `cfd-math/src/shaders`; its elementwise ops duplicate Hephaestus) | Buffer streaming and compression manager. Beamforming kernels stay in Kwavers, built on Hephaestus |
+| GPU render pipelines and presenting | Hephaestus, the render and present seam of hephaestus #640 | RITK `ritk-snap/render/gpu_volume` and `gpu_mesh` (3,148 non-test LOC; the only raw-wgpu render code outside Hephaestus); Moirai `gpu_canvas.rs` and `gpu_device_loss.rs` | Missing: Hephaestus has no render-pipeline or surface API, and no browser WebGPU device acquisition or loss recovery. Volume and mesh shaders stay in RITK |
 | Dispatch-limit chunking | Hephaestus `DispatchGrid`, `validate_workgroup_limit` | `ritk-wgpu-compat` (106 LOC, no code uses it, 4 manifests declare it) | none: delete it |
 | Launch planning | Hephaestus `BlockWidth` plus Moirai `LaunchShape` | They complement each other (atlas ADR 0002) | A `LaunchShape` to `BlockWidth` conversion |
 
@@ -121,7 +121,9 @@ This extends roadmap decision 10. An owner gap is something the owner lacks toda
 | PNG and other raster codecs | Consus `consus-raster` (atlas ADR 0063) | `metis-ui-lang/asset` (1,006, with its own inflate checks); Moirai WebView2 capture; RITK `ritk-png` and `image` in 15 crates; Helios `image` | PNG decode and encode. TIFF and JPEG-LS/J2K stay in RITK until Consus takes them, a later decision |
 | CSV | Consus | CFDrs `cfd-io/csv` (517) | A CSV crate |
 | zstd | `consus-compression` | CFDrs checkpoint manager calls zstd directly | none |
-| base64 | `moirai-crypto` | `moirai-pal` capture, `moirai-http` upgrade, `metis-cli` offline, `metis-web` offline data | One const-bounded decoder |
+| base64 | `moirai-crypto` | `moirai-pal` capture, `moirai-http` upgrade, `metis-cli` offline, `metis-web` offline data | none: `moirai-crypto` exports `base64_decode` and `base64_decode_array<N>` |
+| Browser event listeners | Moirai | Métis would otherwise copy the closure-lifetime code when it takes the DOM | Moirai's RAII listener guard and `javascript_error` aren't exported |
+| UI-thread wake hook | `moirai-executor::local` | none yet; Métis polls instead | Missing: `WakeSignal`, `LocalExecutor` |
 | UI widgets | Métis | Kwavers `egui 0.25` control panel (175; its state and parameter code is UI-neutral and stays) | none |
 | Desktop windows | `metis-platform` `desktop` feature | RITK `ritk-snap/native_session/macos` (529, 12 functions byte-identical to Métis; its comment that the PAL ships only Windows is out of date); RITK's direct `winit` and `softbuffer`; Electra's own `minifb` window | none |
 | Frame limits | Métis | `moirai-pal/src/frame.rs` duplicates `metis-platform/native/desktop/config.rs` | none |
@@ -145,69 +147,74 @@ Each row collapses copies into one generic implementation. Benchmarks must show 
 | Leto | trilinear is real-only | One sampler over a lerp-able element, covering `Complex<T>` | Wave 1 Leto patch |
 | Kwavers | `_complex` twins: sensor covariance ×4, `reflection_coefficient_complex`, `spherical_bessel_*_complex` ×3, KZK `apply_complex` ×3, `fft_*_complex` wrappers | Generic over Eunomia's field trait | Roadmap 0.6.10 |
 | Kwavers | f64-only `Grid`, `TetrahedralMesh`, samplers | Gaia `Grid<T, 3>`, `IndexedMesh<T>`, Leto samplers | Wave 2 |
-| CFDrs | `SimdOps` and `VectorizedOps` per-type methods (18) | Hermes `T::elementwise_add` and friends | Roadmap 0.2.12 |
+| CFDrs | `SimdOps` and `VectorizedOps` per-type methods (18) | Hermes `T::elementwise_add` and friends | Roadmap 0.2.13 |
 | CFDrs | cfd-3d `*_f64` shims ×9 | Generic over `T: RealField` | Roadmap 0.6.10 |
 | CFDrs | cfd-1d `real_from_f64`, `try_real_from_f64` and conversion helpers | Eunomia conversions | Roadmap 0.6.10 |
-| CFDrs | three time-integration stacks (6,032 LOC) | One Horae controller and tableau set | New 0.3.21 |
+| CFDrs | three time-integration stacks (6,032 LOC) | One Horae controller and tableau set | 0.3.21 |
 | RITK | 9 trilinear and 4 B-spline copies | Leto generic samplers | Roadmap 0.3.16 |
 | RITK | three morphology layers (16k LOC) | One Coeus N-D implementation | Roadmap 0.3.14 |
-| Apollo | `require_contiguous_1d`, `_2d`, `_3d` | Leto's `D: Dimension` version | Roadmap 0.3.18 |
+| Apollo | `require_contiguous_1d`, `_2d`, `_3d` on `PyReadonlyArrayN` | One function over numpy's `PyReadonlyArray<T, D>`, as Leto-python does | Roadmap 0.3.18 |
 | Iris | `to_premultiplied_f64`, `from_premultiplied_f64`, `interpolate_premultiplied_f64` (added Dec 19 in iris #151 and #153) | Generic over `FloatElement` | Wave 1 Iris patch |
 | Gaia | `exact_f64`, `solid_angle_f64` | Generic or justified as exact-predicate kernels | Roadmap 0.6.10 |
 | Hermes, Eunomia | 23 and 34 type-suffixed functions | Roadmap 0.4.13 as planned | Roadmap 0.4.13 |
-| Spacing | five spacing types (Coeus, Leto-ops, Iris, RITK, Gaia) | Aequitas `GridSpacing` as the quantity, Gaia `AxisSpacing<T>` as the geometry | Wave 1 Gaia patch |
-| base64 | five decoders | One const-bounded decoder in `moirai-crypto` | Wave 3 Moirai |
+| Spacing | five spacing types (Coeus, Leto-ops, Iris, RITK, Gaia) | Aequitas `GridSpacing` as the quantity, Gaia `AxisSpacing<T>` as the geometry | Wave 0 steps 0.1 and 0.2 |
+| base64 | five decoders | `moirai-crypto`'s `base64_decode_array<N>` | Wave 3 step 3.2 |
 
-Type-suffixed clone counts on Dec 19, byte readers excluded: RITK 36, Consus 34, Eunomia 34, Hermes 23, Apollo 15, Gaia 4, Helios 4, Iris 3, Leto 2, Tyche 2, Moirai 1, Horae 1, plus CFDrs 43 and Kwavers 2 non-test (its debt is the `_complex` twins above).
+Type-suffixed clone counts on Dec 19, byte readers excluded: RITK 36, Consus 34, Eunomia 34, Hermes 23, Apollo 15, Gaia 4, Helios 4, Iris 3, Leto 2, Tyche 2, Moirai 1, Horae 1, plus CFDrs 43 and Kwavers 2 with numeric suffixes and 18 non-test `_complex` twins. Roadmap rows 0.4.13 and 0.6.10 keep their Dec 13 baselines (Hermes 26, RITK 44, CFDrs 41, Apollo 14); each patch sets its target from the count on the day it opens.
 
 ## Release order
 
-Versions are the next release of each crate from what crates.io shows on 2026-12-19. In 0.x, a minor bump is breaking and a patch is additive. Nothing is yanked: a provider publishes, then its consumers move forward.
+Versions are the next release of each crate from what crates.io shows on 2026-12-19. In 0.x, a minor bump is breaking and a patch is additive; Atlas's version guard (#984) also holds a patch that moves a normal dependency to another compatibility line, so every such move below is a minor. Nothing is yanked: a provider publishes, then its consumers move forward.
 
 ### Wave 0: one provider cohort
 
-Today the providers sit on two Leto lines and one stale Aequitas line, so any consumer that takes Gaia 0.11 also gets a second Leto:
+Today the providers sit on two Leto lines, two Moirai lines and an older Aequitas line, so any consumer that takes Gaia 0.11 also gets a second Leto:
 
 - Gaia 0.11 and Leto-ops 0.55 need Leto 0.54.
 - Athena-leto 0.7.1, Hephaestus-wgpu 0.36.0, Apollo-fft 0.33.0 and Coeus-optim 0.16.1 need Leto 0.53. Athena, Hephaestus, Apollo and Coeus main are still on 0.53.
+- Leto-ops 0.55.0 and Apollo-fft 0.33.0 need Moirai-runtime 0.12, and Hephaestus-wgpu 0.36.0 needs Moirai-executor 0.12.
 - RITK-vtk 0.6.0 needs Gaia 0.8.4.
-- Every provider is on Aequitas 0.11, while Aequitas 0.12.0 was published on Dec 17 and only Asclepius uses it.
+- Every provider is on Aequitas 0.11. Aequitas 0.12.0 was published on Dec 17, and only Asclepius and Proteus use it.
 
-This wave moves everyone to Aequitas 0.12, Eunomia 0.13.6 and one Leto line, in this order. Steps on the same row publish in parallel.
+This wave moves everyone to Moirai 0.13, Aequitas 0.12, Eunomia 0.13.6 and one Leto line, in this order. Releases on the same row publish in parallel.
 
 | Step | Releases | What changes |
 | --- | --- | --- |
-| 0.1 | Leto 0.55.0, Leto-ops 0.56.0 | Aequitas 0.12 |
-| 0.2 | Gaia-cartesian 0.5.0, Iris-viz 0.3.0, Horae-time 0.9.0, Consus-raster 0.7.0 | Aequitas 0.12 (these four depend on Aequitas and Eunomia only) |
-| 0.3 | Athena-core 0.7.0 and Athena-leto 0.8.0; Hephaestus-core 0.39.0, -host 0.36.0 and backends 0.37.0; Apollo-fft 0.34.0 and its family; Coeus 0.17.0 | Leto 0.55 and Aequitas 0.12 |
-| 0.4 | Moirai 0.13 cohort | Owned by the v1.0.0 planning thread: Moirai #839 memory work, then Moirai-runtime and Moirai-QUIC 0.13.0. Not part of this plan; this plan waits for it |
-| 0.5 | Gaia-mesh 0.12.0 | Leto 0.55, Gaia-cartesian 0.5, Iris 0.3, Moirai-runtime 0.13 |
-| 0.6 | RITK-vtk 0.7.0 and the RITK providers; Electra, Hyperion, Helios, Harmonia next minors | Gaia 0.12 and the rest of the cohort |
+| 0.0 | Moirai 0.13 cohort | Owned by the v1.0.0 planning thread, not this plan. Moirai #839 merged on Dec 19 and Moirai-executor and Moirai-pal 0.13.0 are published; Moirai-runtime and Moirai-QUIC 0.13.0 are still to publish (crates.io shows Moirai-runtime 0.12.1) |
+| 0.1 | Leto 0.55.0, Leto-ops 0.56.0 | Aequitas 0.12, Moirai 0.13. Leto-ops `Spacing3` is rebuilt on Aequitas `GridSpacing` here, because its fields are public and the change is breaking |
+| 0.2 | Gaia-cartesian 0.5.0, Iris-viz 0.3.0, Horae-time 0.9.0, Consus-raster 0.7.0 | Aequitas 0.12 (these four depend on Aequitas and Eunomia only). Gaia-cartesian's `AxisSpacing` is rebuilt on Aequitas `GridSpacing` here, for the same reason |
+| 0.3 | Athena-core 0.7.0 and Athena-leto 0.8.0; Hephaestus-core 0.39.0, -host 0.36.0 and backends 0.37.0; Apollo-fft 0.34.0 and its family; Coeus 0.17.0 | Leto 0.55, Aequitas 0.12, Moirai 0.13 |
+| 0.4 | Gaia-mesh 0.12.0 | Leto 0.55, Gaia-cartesian 0.5, Iris 0.3, Moirai-runtime 0.13 |
+| 0.5 | RITK-vtk 0.7.0 and the RITK providers; Electra, Hyperion, Helios, Harmonia next minors | Gaia 0.12 and the rest of the cohort |
 
-Exit check: no lockfile in the stack holds two versions of Aequitas, Eunomia, Leto, Gaia or Iris. This is roadmap 0.4.11's exit pulled forward for the shared type-bearing crates.
+Exit check: no lockfile in the stack holds two versions of Aequitas, Eunomia, Leto, Moirai, Gaia or Iris. This is roadmap 0.4.11's exit pulled forward for the shared type-bearing crates.
 
 ### Wave 1: owners fill their gaps
 
-All additive, so each is a patch on its wave-0 line, publishable in parallel once wave 0 is out.
+These are the 39 gaps from the ownership map, numbered. Two are breaking and ship in wave 0 (gaps 13 and 40); the rest are additive patches on the wave-0 lines.
 
-| Release | Adds | Unblocks |
-| --- | --- | --- |
-| Leto 0.55.1 | Public `lerp` and `Point::lerp`; generic `determinant` and RITK's robust `symmetric_eigen`; complex-capable trilinear; cubic B-spline basis and sampling; tridiagonal solve; Gauss–Lobatto; `erf` to libm accuracy (leto #528); `clamp_index`. Leto-ops `Spacing3` built on Aequitas `GridSpacing` | Kwavers, CFDrs, RITK, Helios samplers and geometry; roadmap 0.2.13, 0.3.16, 0.3.17 |
-| Hermes: new `hermes-cpu` 0.1.0, then Hermes-simd 0.12.1 | Public detectors (AVX2, SSE4.1, F16C, AVX-512 family, NEON), an ISA level and a prefetch hint, with no Eunomia dependency | Roadmap 0.2.12 |
-| Gaia-cartesian 0.5.1 | `AxisSpacing` on Aequitas `GridSpacing`; `cell_range(&Aabb)`; `IndexBox`; cylindrical and axisymmetric grid | Kwavers grids and bounds |
-| Gaia-mesh 0.12.1 | Implicit-domain trait; public 2-D polyline with exact segment intersection; 2-D finite-volume face geometry; VTK reader and writer covering `ritk-vtk`'s mesh cell types | Kwavers domains, CFDrs FVM and schematics, VTK single owner |
-| Horae next patch | IMEX, Runge–Kutta–Chebyshev, exponential integrators, Crank–Nicolson on `AdaptiveController<T>` | CFDrs and Kwavers time stacks |
-| Coeus 0.17.1 | Morphology, distance maps and level sets on `gaia-cartesian` spacing (coeus #757, #758); `GridSpacing3` removed in favour of `AxisSpacing` in 0.18.0 if it is public API | RITK and Kwavers morphology; roadmap 0.3.14, 0.3.15 |
-| Consus-raster 0.7.1, new Consus CSV crate 0.1.0 | PNG decode and encode; CSV | Métis, Moirai capture, RITK PNG, Iris raster, CFDrs CSV |
-| Iris-viz 0.3.1 | SVG and raster backends for plot views and 2-D primitives; volume-projection view; premultiplied conversions generic over float | CFDrs schematics and figures, Kwavers MIP and plotters |
-| Hephaestus-core 0.39.1 and -wgpu 0.37.1 | Render pipeline and present seam (#640), browser WebGPU device acquisition and loss recovery; `LaunchShape` conversion; buffer streaming manager | RITK GPU viewer, Métis GPU canvas, Kwavers GPU memory |
-| Moirai-executor 0.13.1 | `WakeSignal`, `LocalExecutor`, shared `LocalTaskHandle`; exported wasm listener guard and `javascript_error` | Métis move |
+| Release | Gaps it fills | Waits for | Roadmap patch |
+| --- | --- | --- | --- |
+| Leto 0.55.1 | 1 public `lerp` and `Point::lerp`; 2 generic `determinant`; 3 RITK's robust `symmetric_eigen`, generic over `FloatElement` | Wave 0 step 0.1 | 0.2.14 |
+| `hermes-cpu` 0.1.0 (new crate), Hermes-simd 0.12.1 re-exporting it, Eunomia 0.13.7 calling it | 11 AVX2, SSE4.1, F16C, AVX-512 and NEON detectors and an ISA level below Eunomia; 12 a prefetch hint | none | 0.2.13 |
+| Leto-ops 0.56.1 | 4 complex-capable trilinear; 5 cubic B-spline basis and sampling | Wave 0 step 0.1 | 0.3.16 |
+| Leto-ops 0.56.2 | 7 Gauss–Lobatto; 8 `erf` to libm accuracy (leto #528) | Leto-ops 0.56.1 | 0.3.17 |
+| Leto 0.55.2 | 9 `clamp_index` | Leto 0.55.1 | 0.3.18 |
+| Coeus 0.17.1 | 25 morphology; 26 distance maps; 27 level sets, on `gaia-cartesian` spacing (coeus #757, #758) | Wave 0 steps 0.2 and 0.3 | 0.3.14, 0.3.15 |
+| Gaia-cartesian 0.5.1, Gaia-mesh 0.12.1, Leto-ops 0.56.3 | 14 `cell_range(&Aabb)`; 15 `IndexBox`; 16 cylindrical and axisymmetric grid; 17 implicit-domain trait; 18 2-D polyline with exact segment intersection; 19 2-D finite-volume face geometry; 20 VTK reader and writer covering `ritk-vtk`'s mesh cell types; 6 tridiagonal solve; 10 parallel COO assembly | Wave 0 steps 0.1, 0.2, 0.4 | 0.3.19 |
+| Horae-time 0.9.1 | 21 IMEX; 22 Runge–Kutta–Chebyshev; 23 exponential integrators; 24 Crank–Nicolson | Wave 0 step 0.2 | 0.3.20 |
+| Moirai-executor 0.13.1, Moirai-pal 0.13.1 | 37 `WakeSignal` and `LocalExecutor`, with `LocalTaskHandle` built on native and re-exported; 38 exported listener guard and `javascript_error` | Wave 0 step 0.0 | 0.4.9 |
+| Hephaestus-core 0.39.1, -wgpu 0.37.1 | 33 render pipeline and present seam (#640); 34 browser WebGPU device acquisition and loss recovery; 35 `LaunchShape` to `BlockWidth`; 36 buffer streaming manager | Wave 0 step 0.3 | 0.4.14 |
+| Consus-raster 0.7.1, Consus CSV 0.1.0 (new crate) | 28 PNG decode and encode; 29 CSV | Wave 0 step 0.2 | 0.4.15 |
+| Iris-viz 0.3.1 | 30 SVG backend; 31 raster backend; 32 volume-projection view; plus premultiplied conversions made generic over float | Consus-raster 0.7.1 | 0.4.15 |
+
+Gaps 13 (Gaia `AxisSpacing` on Aequitas `GridSpacing`) and 40 (Leto-ops `Spacing3` on it) ship in wave 0 steps 0.2 and 0.1. Gap 39 turned out not to be one: `moirai-crypto` already exports `base64_decode` and the const-sized `base64_decode_array<N>`, so the other four decoders just call it.
 
 ### Wave 2: consumers move
 
 Each consumer moves bottom-up through its own crates. Each crate's release is its next breaking version.
 
-**Kwavers** (issue #1928), crate levels from the bottom: core, math, grid and signal, then field, medium and mesh, then boundary, imaging, phantom, receiver, source, transducer, physics, driver, solver, analysis, gpu, diagnostics, simulation, therapy, and the facade.
+**Kwavers** (issue #1928), crate levels from the bottom: core, math, grid and signal, then field, medium and mesh, then boundary, imaging, phantom, receiver, source, transducer, physics, driver, solver, analysis, gpu, diagnostics, simulation, therapy, and the facade. All of it lands with roadmap 0.5.12, as Kwavers' 0.5 work.
 
 1. Core, math and grid onto the wave-0 cohort. `Grid` gets accessors first, then is backed by `gaia_cartesian::Grid<f64, 3>`; the 3,726 field reads move to accessors in the same release. Bounds onto `Aabb` plus `cell_range`. Small-geometry helpers onto Leto.
 2. Mesh onto `IndexedMesh` and `Aabb`; BEM geometry onto Gaia normals and Leto vectors.
@@ -216,22 +223,28 @@ Each consumer moves bottom-up through its own crates. Each crate's release is it
 5. GPU: `kwavers-gpu` buffers, memory pools and stencil kernels onto Hephaestus; beamforming and thermal-acoustic shaders stay.
 6. Tests and examples: `plotters`, `image` and `png` onto Iris and Consus.
 
-**CFDrs** (issue #829), from the bottom: cfd-core and cfd-io, then cfd-math and cfd-schematics, then cfd-schematic-mesh and cfd-1d, then cfd-2d, cfd-3d, cfd-validation, cfd-optim and cfd-python. All at 0.4.0 in one workspace release.
+**CFDrs** (issue #829), from the bottom: cfd-core and cfd-io, then cfd-math and cfd-schematics, then cfd-schematic-mesh and cfd-1d, then cfd-2d, cfd-3d, cfd-validation, cfd-optim and cfd-python. Two workspace releases:
 
-1. cfd-core: delete `geometry/mesh` and use `ElementLayout`; delete the 0-impl `Geometry` trait; conversion helpers onto Eunomia; CPU detection onto `hermes-cpu`; time stack onto Horae.
-2. cfd-io: zstd onto `consus-compression`, CSV onto Consus, VTK onto Gaia.
-3. cfd-math: SIMD onto Hermes generics; sparse builder and `matvec_csr` onto Leto; matrix-free GMRES onto Athena; time stepping onto Horae; finite differences onto Leto-ops.
-4. cfd-schematics: `Color` onto `Rgba8`; plotters and the hand-written SVG onto Iris backends; `Point2D` onto Leto; polylines onto Gaia.
-5. cfd-2d: `StructuredGrid2D`, `Grid2D` spacing and staggered coordinate math onto `gaia_cartesian::Grid<T, 2, P>`; `Array2D` onto `leto::Array2`; `Face<T>` onto Gaia face geometry; bilinear onto Leto; Jacobi and Gauss–Seidel kernels onto Athena; Thomas onto Leto.
-6. cfd-3d: `BifurcationMesh` onto Gaia; dense helpers and Lobatto onto Leto; `_f64` shims made generic.
-7. cfd-optim: figures onto Iris SVG.
-8. xtask: retire the audit or move it to the shared crate (roadmap 0.4.10).
+- **CFDrs 0.4.0** (roadmap 0.3.21):
+  1. cfd-core: delete `geometry/mesh` and use `ElementLayout`; delete the 0-impl `Geometry` trait; conversion helpers onto Eunomia; CPU detection onto `hermes-cpu`; time stack onto Horae.
+  2. cfd-io: zstd onto `consus-compression`, VTK onto Gaia.
+  3. cfd-math: SIMD onto Hermes generics; sparse builder and `matvec_csr` onto Leto; matrix-free GMRES onto Athena; time stepping onto Horae; finite differences onto Leto-ops.
+  4. cfd-2d: `StructuredGrid2D`, `Grid2D` spacing and staggered coordinate math onto `gaia_cartesian::Grid<T, 2, P>`; `Array2D` onto `leto::Array2`; `Face<T>` onto Gaia face geometry; bilinear onto Leto; Jacobi and Gauss–Seidel kernels onto Athena; Thomas onto Leto.
+  5. cfd-3d: `BifurcationMesh` onto Gaia; dense helpers and Lobatto onto Leto; `_f64` shims made generic.
+- **CFDrs 0.5.0** (roadmap 0.4.15):
+  1. cfd-schematics: `Color` onto `Rgba8`; plotters and the hand-written SVG onto Iris backends; `Point2D` onto Leto; polylines onto Gaia.
+  2. cfd-optim: figures onto Iris SVG.
+  3. cfd-io: CSV onto Consus.
+- The xtask audit retires or moves to the shared crate with roadmap 0.4.10.
 
-**RITK** (issue #1678): `ritk-snap` turns on `metis-platform/desktop` and deletes the copied macOS host, then moves its CPU mesh renderer onto Gaia's `Frame` (after RITK #1659 lands) and its GPU passes onto the Hephaestus render seam; `ritk-filter` marching cubes onto Gaia; `ritk-vtk` normals, smoothing and mesh I/O onto Gaia; colormaps onto Iris; PNG onto Consus; morphology, distance maps and level sets onto Coeus; samplers and the symmetric eigen solver onto Leto; delete `ritk-wgpu-compat`.
+**RITK** (issue #1678):
 
-**Electra**: `metis-probe` `FacetMesh`, `Bounds3` and `Point3` onto Gaia and Leto, its renderer onto Gaia's `Frame`, its `minifb` window onto `metis-platform`.
+- With the owner patches: samplers and the symmetric eigen solver onto Leto (0.2.14, 0.3.16); morphology, distance maps and level sets onto Coeus (0.3.14, 0.3.15); `ritk-filter` marching cubes and `ritk-vtk` normals, smoothing and mesh I/O onto Gaia (0.3.19); colormaps onto Iris and PNG onto Consus (0.4.15).
+- In 0.4.14, all of `ritk-snap`'s rendering: it turns on `metis-platform/desktop` and deletes the copied macOS host, moves its CPU mesh renderer onto Gaia's `Frame` (RITK #1659 merged on Dec 19), and moves its GPU passes onto the Hephaestus render seam. `ritk-wgpu-compat` is deleted.
 
-**Smaller moves**: Helios trilinear onto Leto; Apollo detection onto `hermes-cpu`, Gauss–Legendre in Apollo-sht onto Leto; Moirai SIMD traits onto Hermes; Eunomia detection onto `hermes-cpu`.
+**Electra**: `metis-probe` `FacetMesh`, `Bounds3` and `Point3` onto Gaia and Leto, its renderer onto Gaia's `Frame`, its `minifb` window onto `metis-platform`, with roadmap 0.5.12.
+
+**Smaller moves**: Helios trilinear onto Leto (0.3.16); Apollo detection onto `hermes-cpu` and Moirai SIMD traits onto Hermes (0.2.13); Gauss–Legendre in Apollo-sht onto Leto (0.3.17).
 
 ### Wave 3: windows and webviews to Métis
 
@@ -239,29 +252,30 @@ Runs alongside wave 2, since it touches different members.
 
 | Step | Release | Change |
 | --- | --- | --- |
-| 3.0 | — | Prerequisites land: Moirai #789 (reactor waker registration, overlaps the hook) and #833; Métis #693 (heavy overlap with `metis-platform`) and #667; Métis moves onto Moirai 0.13 |
-| 3.1 | Moirai-executor 0.13.1 | The hook, from wave 1 |
-| 3.2 | Métis 0.6.0 | Win32 window, tray, menus, hotkeys, dialog, clipboard, startup, `window_event`, `window_accessibility` and accesskit into `metis-platform`; WebView2 host and `webview_limits` with it; `moirai-webview` into `metis-host`; `wasm/dom`, canvas and validation into `metis_web::dom`; `wasm/webview` into `metis-webview-page`; duplicate frame limits removed; 250 ms and 16 ms ticks replaced by the hook. Still on `moirai-pal` 0.13 |
-| 3.3 | Hephaestus next patch, then Métis 0.6.x patch | Browser WebGPU from wave 1; Métis's GPU canvas switches to it; `canvas_recovery` gate re-run |
-| 3.4 | Moirai 0.14.0 cohort | Moved code deleted from `moirai-pal`; accesskit, webview2-com, png, serde_json and the Win32 UI features dropped; `moirai-webview` removed from the workspace. `moirai-async`, `moirai-quic` and `moirai-runtime` bump too, because they re-export `moirai_pal` types; one `base64` decoder in `moirai-crypto` |
-| 3.5 | Métis 0.6.1 | Onto `moirai-pal` 0.14 |
-| 3.6 | RITK `ritk-snap` next minor | As in wave 2 |
+| 3.0 | — | Prerequisites land: Moirai #789 (reactor waker registration, overlaps the hook) and #833; Métis #693 (heavy overlap with `metis-platform`) and #667 |
+| 3.1 | Moirai-executor 0.13.1, Moirai-pal 0.13.1 | The hook and listener exports, from wave 1 |
+| 3.2 | Métis 0.6.0 | Onto Moirai 0.13. Win32 window, tray, menus, hotkeys, dialog, clipboard, startup, `window_event`, `window_accessibility` and accesskit into `metis-platform`; WebView2 host and `webview_limits` with it; `moirai-webview` into `metis-host`; `wasm/dom`, canvas and validation into `metis_web::dom`; `wasm/webview` into `metis-webview-page`; duplicate frame limits removed; 250 ms and 16 ms ticks replaced by the hook; base64 onto `moirai-crypto` |
+| 3.3 | Hephaestus 0.39.1 from wave 1, then a Métis 0.6 patch | Métis's GPU canvas switches to Hephaestus browser WebGPU; `canvas_recovery` gate re-run |
+| 3.4 | Moirai 0.14.0 cohort | After 3.3 and Consus PNG. Moved code deleted from `moirai-pal`; accesskit, webview2-com, png, serde_json and the Win32 UI features dropped; `moirai-webview` removed from the workspace. `moirai-executor` (depends on pal), `moirai-async` and `moirai-quic` (re-export pal types) bump, and `moirai-runtime` with them because it depends on all three |
+| 3.5 | Métis 0.7.0 | Onto Moirai 0.14. A minor, because it moves `moirai-pal` to a new compatibility line |
+| 3.6 | RITK `ritk-snap` | As in wave 2, roadmap 0.4.14 |
 
 ## Roadmap changes
 
-Existing roadmap patches that this plan fills in, unchanged in number:
+The cohort becomes 0.2.12, so the three v0.2 hunt patches move up one: CPU detection is now 0.2.13, small geometry 0.2.14 and activations 0.2.15. Existing roadmap patches that this plan fills in:
 
 | Patch | What this plan puts in it |
 | --- | --- |
-| 0.2.12 | CPU detection through the new `hermes-cpu` leaf crate; CFDrs `SimdOps` onto Hermes |
-| 0.2.13 | Leto small geometry, including the robust symmetric eigen from RITK |
+| 0.2.13 | CPU detection through the new `hermes-cpu` leaf crate; CFDrs `SimdOps`, Apollo detection and Moirai SIMD traits onto Hermes |
+| 0.2.14 | Leto small geometry, including the robust symmetric eigen from RITK |
+| 0.2.15 | Activations, after decision 11 |
 | 0.3.9 | CFDrs grids: also its `Array2D` onto Leto and its staggered coordinate math onto `Grid<Centered>` |
-| 0.3.14, 0.3.15 | Coeus morphology and distance maps on `gaia-cartesian` spacing, and Kwavers' flood fills |
+| 0.3.14, 0.3.15 | Coeus morphology and distance maps on `gaia-cartesian` spacing; RITK's and Kwavers' copies move |
 | 0.3.16, 0.3.17 | Leto samplers including complex trilinear and B-splines; `erf`, Gauss–Lobatto |
 | 0.3.18 | `clamp_index` added to the helper list |
-| 0.4.9 | Becomes wave 3 steps 3.0 to 3.2: Métis takes the Moirai presentation code with the hook |
+| 0.4.9 | Wave 3 steps 3.0 to 3.2: Métis takes the Moirai presentation code with the hook |
 | 0.4.10 | Shared xtask; CFDrs' audit retires |
-| 0.5.12 | Kwavers grids (wave 2 step 1), Electra and Hyperion |
+| 0.5.12 | All of Kwavers' moves, plus Electra and Hyperion |
 | 0.6.10 | Kwavers `_complex` twins and CFDrs `_f64` shims added |
 
 New patches, which take the total from 123 to 131:
@@ -269,19 +283,17 @@ New patches, which take the total from 123 to 131:
 | Patch | Scope | Extra review | Exit check | Runs |
 | --- | --- | --- | --- | --- |
 | 0.1.18 | ADR 0077 accepted; ownership map rows from this plan added to the ratchet's map | Judge checks each row against the owner's code | Map committed | Ryan: D11 |
-| 0.2.15 | Wave 0 provider cohort | Lock duplicates checked per member | No two lines of Aequitas, Eunomia, Leto, Gaia or Iris in any lock | After the Moirai 0.13 cohort |
-| 0.3.19 | Gaia owner gaps: spacing on Aequitas, `cell_range`, `IndexBox`, cylindrical grid, implicit domains, 2-D polylines, face geometry, VTK mesh I/O | Parity against each consumer's copy | Gaia releases out | After 0.2.15 |
-| 0.3.20 | Horae IMEX, RKC, exponential, Crank–Nicolson | Order-of-accuracy tests | Horae release out | Parallel |
-| 0.3.21 | CFDrs meshes, time stacks, sparse, Krylov and SIMD onto owners (wave 2 CFDrs steps 1 to 3, 5, 6) | Replays from 0.3.10 still green | CFDrs 0.4.0 out; no CFDrs mesh, controller or Krylov copy left | After 0.3.19, 0.3.20 |
-| 0.4.14 | Hephaestus render and present seam, browser WebGPU; RITK GPU viewer and Métis GPU canvas move | `canvas_recovery` WebDriver gate; device-loss replay | No raw wgpu render code outside Hephaestus | After 0.4.9 |
-| 0.4.15 | Iris SVG and raster backends, Consus PNG and CSV; CFDrs plots, Kwavers plotters, Métis and Moirai PNG move | Pixel and SVG golden files | No plotters and no PNG decoder outside Consus | Parallel |
-| 0.4.16 | Moirai 0.14 cohort and Métis 0.6.1 (wave 3 steps 3.4, 3.5) | SemVer check per crate | `moirai-pal` has no window, webview or DOM code | After 0.4.9 |
-
-Kwavers meshes, marching cubes, solvers, analysis and GPU (wave 2 steps 2 to 6) land with 0.5.12 as Kwavers' 0.5 work, and RITK's rendering moves with 0.5.8 and 0.5.9; neither adds a patch.
+| 0.2.12 | Wave 0 provider cohort | Lock duplicates checked per member | No two lines of Aequitas, Eunomia, Leto, Moirai, Gaia or Iris in any lock | After the Moirai 0.13 cohort |
+| 0.3.19 | Gaia and Leto owner gaps: `cell_range`, `IndexBox`, cylindrical grid, implicit domains, 2-D polylines, face geometry, VTK mesh I/O, tridiagonal solve, parallel COO assembly; RITK marching cubes and `ritk-vtk` mesh code move | Parity against each consumer's copy | Releases out; no marching cubes or mesh normals left in RITK | After 0.2.12 |
+| 0.3.20 | Horae IMEX, Runge–Kutta–Chebyshev, exponential and Crank–Nicolson integrators | Order-of-accuracy tests | Horae-time release out | Parallel |
+| 0.3.21 | CFDrs 0.4.0: meshes, grids, time stacks, sparse, Krylov and SIMD onto their owners | Replays from 0.3.10 still green | CFDrs 0.4.0 out; no CFDrs mesh, controller or Krylov copy left | After 0.3.19, 0.3.20 |
+| 0.4.14 | Hephaestus render and present seam and browser WebGPU; all of RITK's viewer rendering and Métis's GPU canvas move | `canvas_recovery` WebDriver gate; device-loss replay | No raw wgpu render code outside Hephaestus | After 0.4.9 |
+| 0.4.15 | Iris SVG and raster backends, Consus PNG and CSV; CFDrs 0.5.0, Kwavers plotters, RITK colormaps and PNG, Métis and Moirai PNG move | Pixel and SVG golden files | No plotters and no PNG decoder outside Consus | Parallel |
+| 0.4.16 | Moirai 0.14 cohort without the presentation code, and Métis 0.7.0 | SemVer and version-guard check per crate | `moirai-pal` has no window, webview or DOM code | After 0.4.9, 0.4.14, 0.4.15 |
 
 ## Decisions this plan needs
 
-**D11. Activations.** Decision 10 gave activations to Hephaestus, but Hephaestus depends on Leto, so Leto's CPU activations can't call it. Suggested: define the activation op types and their scalar math once in Leto, and have Hephaestus provide the device kernels for those same types. That removes the Coeus, Hephaestus and Leto copies without a cycle. Needed by 0.1.18.
+**D11. Activations.** Decision 10 gave activations to Hephaestus, but Hephaestus depends on Leto, so Leto's CPU activations can't call it. Suggested: define the activation op types and their scalar math once in Leto, and have Hephaestus provide the device kernels for those same types. That removes the Coeus, Hephaestus and Leto copies without a cycle. Needed by 0.1.18, and it changes 0.2.15.
 
 The other choices in this plan follow the existing map and decisions: CPU detection stays with Hermes through a leaf crate; mesh VTK I/O goes to Gaia because Gaia owns mesh I/O; base64 goes to `moirai-crypto` because it is the lowest member that needs it; blood rheology stays in CFDrs.
 

@@ -141,9 +141,9 @@ FFT is the counter-example: Kwavers, RITK and Coeus already call Apollo instead 
 | --- | --- | --- | --- | --- |
 | 0.1.15 | Add cross-repo classes to the conformance ratchet: same-named primitives outside their owner, identical bodies, duplicate public types; record the ownership map and baselines | Judge subagent confirms each class on a sample of hits | Baseline committed; new duplicates fail CI | Ryan: D10 |
 | 0.1.16 | Weekly scheduled hunt across all 30 members; a modularity report (crate sizes, dependency cycles, public surface) alongside it | none | First weekly report and tracking issues exist | After 0.1.15 |
-| 0.2.12 | CPU feature detection and SIMD traits live only in Hermes; Eunomia, Moirai, CFDrs, Kwavers call it | Each copy deleted, not wrapped | No `has_avx2`-style detector outside Hermes | Parallel |
-| 0.2.13 | Small geometry in Leto: `cross3`, `normalize3`, `lerp`, `determinant`, 3×3 eigen, vector and point types (#545, #527); Helios, Kwavers, RITK switch | One generic implementation per primitive, no per-type clones | Consumer copies at zero | Parallel |
-| 0.2.14 | One owner for activation ops and `stable_sigmoid` | Gradient parity across the old copies | Activation op types defined once | Ryan: D10 |
+| 0.2.13 | CPU feature detection and SIMD traits live only in Hermes; Eunomia, Moirai, CFDrs, Kwavers call it | Each copy deleted, not wrapped | No `has_avx2`-style detector outside Hermes | After 0.2.12 |
+| 0.2.14 | Small geometry in Leto: `cross3`, `normalize3`, `lerp`, `determinant`, 3×3 eigen, vector and point types (#545, #527); Helios, Kwavers, RITK switch | One generic implementation per primitive, no per-type clones | Consumer copies at zero | After 0.2.12 |
+| 0.2.15 | One owner for activation ops and `stable_sigmoid` | Gradient parity across the old copies | Activation op types defined once | Ryan: D10, D11 |
 | 0.3.16 | Trilinear and B-spline sampling in Leto; RITK, Kwavers, Helios switch (#546) | Boundary and axis-order parity with each old copy | Consumer samplers at zero | Parallel |
 | 0.3.17 | One `erf` and one Gauss–Legendre implementation (#528) | Accuracy against libm and reference tables | One definition each | Ryan: D10 |
 | 0.3.18 | Identical helper bodies: `require_contiguous`, `clamp`, `assert_rejects` | none | Identical-body class at zero for helpers | Parallel |
@@ -154,22 +154,22 @@ FFT is the counter-example: Kwavers, RITK and Coeus already call Apollo instead 
 | 0.7.11 | Modularity: split oversized crates, break dependency cycles, trim public surface the report flags | SemVer check per package | Modularity report has no open finding | Parallel |
 | 0.8.10 | Final hunt: every cross-repo and type-suffixed class at zero or waived | Independent judge review of each waiver | Ratchet baseline at its floor | Last in v0.8 |
 
-These 14 patches add to the minors' own numbering: v0.1 ends at 0.1.17 (0.1.17 is the pin-drift scope change, moved behind #968), v0.2 at 0.2.14, v0.3 at 0.3.18, and so on. The consolidation patches below then extend v0.1 to 0.1.18, v0.2 to 0.2.15, v0.3 to 0.3.21 and v0.4 to 0.4.16, for 131 patches in all.
+These 14 patches add to the minors' own numbering. With the consolidation patches below, v0.1 ends at 0.1.18 (0.1.17 is the pin-drift scope change, moved behind #968), v0.2 at 0.2.15, v0.3 at 0.3.21, v0.4 at 0.4.16, and so on, for 131 patches in all.
 
 ### Shared-component consolidation
 
-The [consolidation plan](consolidation-plan.md) (2026-12-19) gives every shared component one owner, lists each copy that moves onto it, and orders the releases. It fills in hunt patches 0.2.12, 0.2.13, 0.3.14 to 0.3.18, 0.4.10 and 0.6.10, the grid patches 0.3.9 and 0.5.12, and turns 0.4.9 into Métis taking Moirai's window and webview code ([ADR 0077](../../adr/0077-rendering-and-presentation-ownership.md)). It adds these patches:
+The [consolidation plan](consolidation-plan.md) (2026-12-19) gives every shared component one owner, lists each copy that moves onto it, and orders the releases. It fills in hunt patches 0.2.13 to 0.2.15, 0.3.16 to 0.3.18, 0.4.10, 0.5.12 and 0.6.10, the Coeus gap patches 0.3.14 and 0.3.15, the grid patch 0.3.9, and turns 0.4.9 into Métis taking Moirai's window and webview code ([ADR 0077](../../adr/0077-rendering-and-presentation-ownership.md)). It adds these patches, and the cohort takes 0.2.12, moving the three v0.2 hunt patches up one:
 
 | Patch | Scope | Extra review | Exit check | Runs |
 | --- | --- | --- | --- | --- |
-| 0.1.18 | ADR 0077 accepted; the plan's ownership rows added to the ratchet's map | Judge checks each row against the owner's code | Map committed | Ryan: D11 |
-| 0.2.15 | One provider cohort: Aequitas 0.12, Eunomia 0.13.6 and one Leto line everywhere | Lock duplicates checked per member | No two lines of Aequitas, Eunomia, Leto, Gaia or Iris in any lock | After the Moirai 0.13 cohort |
-| 0.3.19 | Gaia owner gaps: spacing on Aequitas, `cell_range`, `IndexBox`, cylindrical grid, implicit domains, 2-D polylines, face geometry, VTK mesh I/O | Parity against each consumer's copy | Gaia releases out | After 0.2.15 |
-| 0.3.20 | Horae IMEX, Runge–Kutta–Chebyshev, exponential and Crank–Nicolson integrators | Order-of-accuracy tests | Horae release out | Parallel |
-| 0.3.21 | CFDrs meshes, time stacks, sparse, Krylov and SIMD onto their owners | Replays from 0.3.10 still green | No CFDrs mesh, controller or Krylov copy left | After 0.3.19, 0.3.20 |
-| 0.4.14 | Hephaestus render and present seam and browser WebGPU; RITK's GPU viewer and Métis's GPU canvas move | `canvas_recovery` WebDriver gate; device-loss replay | No raw wgpu render code outside Hephaestus | After 0.4.9 |
-| 0.4.15 | Iris SVG and raster backends, Consus PNG and CSV; CFDrs plots, Kwavers plotters, Métis and Moirai PNG move | Pixel and SVG golden files | No plotters and no PNG decoder outside Consus | Parallel |
-| 0.4.16 | Moirai 0.14 cohort without the presentation code, and Métis 0.6.1 | SemVer check per crate | `moirai-pal` has no window, webview or DOM code | After 0.4.9 |
+| 0.1.18 | ADR 0077 accepted; ownership map rows from this plan added to the ratchet's map | Judge checks each row against the owner's code | Map committed | Ryan: D11 |
+| 0.2.12 | Wave 0 provider cohort | Lock duplicates checked per member | No two lines of Aequitas, Eunomia, Leto, Moirai, Gaia or Iris in any lock | After the Moirai 0.13 cohort |
+| 0.3.19 | Gaia and Leto owner gaps: `cell_range`, `IndexBox`, cylindrical grid, implicit domains, 2-D polylines, face geometry, VTK mesh I/O, tridiagonal solve, parallel COO assembly; RITK marching cubes and `ritk-vtk` mesh code move | Parity against each consumer's copy | Releases out; no marching cubes or mesh normals left in RITK | After 0.2.12 |
+| 0.3.20 | Horae IMEX, Runge–Kutta–Chebyshev, exponential and Crank–Nicolson integrators | Order-of-accuracy tests | Horae-time release out | Parallel |
+| 0.3.21 | CFDrs 0.4.0: meshes, grids, time stacks, sparse, Krylov and SIMD onto their owners | Replays from 0.3.10 still green | CFDrs 0.4.0 out; no CFDrs mesh, controller or Krylov copy left | After 0.3.19, 0.3.20 |
+| 0.4.14 | Hephaestus render and present seam and browser WebGPU; all of RITK's viewer rendering and Métis's GPU canvas move | `canvas_recovery` WebDriver gate; device-loss replay | No raw wgpu render code outside Hephaestus | After 0.4.9 |
+| 0.4.15 | Iris SVG and raster backends, Consus PNG and CSV; CFDrs 0.5.0, Kwavers plotters, RITK colormaps and PNG, Métis and Moirai PNG move | Pixel and SVG golden files | No plotters and no PNG decoder outside Consus | Parallel |
+| 0.4.16 | Moirai 0.14 cohort without the presentation code, and Métis 0.7.0 | SemVer and version-guard check per crate | `moirai-pal` has no window, webview or DOM code | After 0.4.9, 0.4.14, 0.4.15 |
 
 ### v0.1.x · Baseline, release mechanics and the v1 definition
 
@@ -256,7 +256,7 @@ Tracked as leto #553 (0.3.12) and coeus #756, #757 and #758 (0.3.13 to 0.3.15), 
 | 0.4.6 | Asclepius laws and Coeus adapter (F21, row 0.4.5) | Gradient oracle | Adapter gradients match | After 0.4.4 |
 | 0.4.7 | Helios, RITK, Kwavers replays on their Consus lines (row 0.4.6) | none | Replays green | After 0.4.3 |
 | 0.4.8 | Tyche stream and state replay (F22, row 0.4.7) | Independent distribution checks | Checkpoint restore matches | Parallel |
-| 0.4.9 | Moirai WebView into Metis host events and IPC (F05/F17, row 0.4.8); Métis takes Moirai's window, webview and DOM code with the UI-thread hook (ADR 0077) | Windows and Apple installed runs | Remount and focus receipts | After 0.4.1 |
+| 0.4.9 | Moirai WebView into Métis host events and IPC (F05/F17, row 0.4.8); Métis takes Moirai's window, webview and DOM code with the UI-thread hook (ADR 0077) | Windows and Apple installed runs | Remount and focus receipts | After 0.4.1 |
 | 0.4.10 | #953: one shared xtask crate for CFDrs, Kwavers, Helios | No copied xtask left | Three members call the shared crate | Parallel |
 | 0.4.11 | Lock and feature deltas; remove duplicate type-bearing provider identities (row 0.4.9) | none | Lock duplicates class at zero for providers | Last sprint row |
 
@@ -365,6 +365,6 @@ On 2026-12-13 Ryan adopted the suggested answer for decisions 1 to 5, 9 and 10. 
 
 **10. Ownership map for shared primitives.** Each shared primitive needs one owning member, so the ratchet knows which copies are duplicates. Grids to Gaia, SIMD and CPU detection to Hermes, linear algebra, geometry and sampling to Leto, and FFT to Apollo are clear from what each member already is. The open calls are activations (Hephaestus or Leto), special functions and quadrature (Leto or Eunomia), and time-step controllers (Horae, which CFDrs and Kwavers also define). Adopted: Hephaestus, Leto and Horae. This is needed by 0.1.15.
 
-**11. Activations.** Decision 10 gave activations to Hephaestus, but Hephaestus depends on Leto, so Leto's CPU activations can't delegate to it. Suggested: define the activation op types and scalar math once in Leto, and have Hephaestus provide device kernels for those types. Needed by 0.1.18, and it changes 0.2.14.
+**11. Activations.** Decision 10 gave activations to Hephaestus, but Hephaestus depends on Leto, so Leto's CPU activations can't delegate to it. Suggested: define the activation op types and scalar math once in Leto, and have Hephaestus provide device kernels for those types. Needed by 0.1.18, and it changes 0.2.15.
 
 With decisions 2 and 3 adopted, v0.8 shrinks to hardware, performance and recovery, and the critical path becomes the viewer chain and the Harmonia edge rather than parity.
