@@ -1,9 +1,9 @@
 # ADR 0077: Rendering and presentation ownership
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-19
 - Related: [ADR 0063](0063-raster-codec-ownership.md), [ADR 0075](0075-cartesian-grid-geometry-ownership.md), [consolidation plan](../coordination/v1-release/consolidation-plan.md), [Moirai #848](https://github.com/ryancinsight/Moirai/issues/848), [Hephaestus #640](https://github.com/ryancinsight/hephaestus/issues/640)
-- Supersedes, on acceptance: the ownership sections of Moirai ADRs 0049, 0052, 0055, 0056, 0061, 0063, 0066, 0068, 0073, 0076 and 0078, and the DOM part of Moirai ADR 0007
+- Supersedes: the ownership sections of Moirai ADRs 0049, 0052, 0055, 0056, 0061, 0063, 0066, 0068, 0073, 0076 and 0078, and the DOM part of Moirai ADR 0007
 
 ## Decision
 

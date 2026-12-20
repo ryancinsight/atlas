@@ -1,6 +1,6 @@
 # Shared-component consolidation plan
 
-Status: planning baseline, written 2026-12-19 from every member's default branch that day. It sits under [roadmap.md](roadmap.md): each step below names the roadmap patch it lands in, and the new patches it adds are listed in [Roadmap changes](#roadmap-changes). Rendering and presentation ownership is recorded in [ADR 0077](../../adr/0077-rendering-and-presentation-ownership.md).
+Status: planning baseline, written 2026-12-19 from every member's default branch that day. It sits under [roadmap.md](roadmap.md): each step below names the roadmap patch it lands in, and the new patches it adds are listed in [Roadmap changes](#roadmap-changes). Rendering and presentation ownership is recorded in [ADR 0077](../../adr/0077-rendering-and-presentation-ownership.md), accepted on 2026-12-20.
 
 ## What this plan settles
 
@@ -288,7 +288,7 @@ New patches, which take the total from 123 to 131:
 
 | Patch | Scope | Extra review | Exit check | Runs |
 | --- | --- | --- | --- | --- |
-| 0.1.18 | ADR 0077 accepted; ownership map rows from this plan added to the ratchet's map | Judge checks each row against the owner's code | Map committed | Ryan: D11 |
+| 0.1.18 | ADR 0077 accepted; ownership map rows from this plan added to the ratchet's map | Judge checks each row against the owner's code | Map committed | Parallel |
 | 0.2.12 | Wave 0 provider cohort: `hermes-cpu`, the wave-0 Moirai cohort on Aequitas 0.12 with Hermes SIMD traits and detection, all of Consus, and Métis 0.6.0 | Lock duplicates checked per member | No two lines of Aequitas, Eunomia, Leto, Moirai, Gaia or Iris in a provider's, Métis's or a step-0.6 member's lock | After the Moirai 0.13 cohort |
 | 0.3.19 | Gaia and Leto owner gaps: `cell_range`, `IndexBox`, cylindrical grid, implicit domains, 2-D polylines, face geometry, VTK mesh I/O, tridiagonal solve, parallel COO assembly; RITK marching cubes and `ritk-vtk` mesh code move | Parity against each consumer's copy | Releases out; no marching cubes or mesh normals left in RITK | After 0.2.12 |
 | 0.3.20 | Horae IMEX, Runge–Kutta–Chebyshev, exponential and Crank–Nicolson integrators | Order-of-accuracy tests | Horae-time release out | Parallel |
@@ -297,9 +297,9 @@ New patches, which take the total from 123 to 131:
 | 0.4.15 | Iris SVG and raster backends, Consus PNG and CSV; CFDrs 0.6.0, Kwavers plotters, RITK colormaps and PNG, Métis and Moirai PNG move | Pixel and SVG golden files | No plotters and no PNG decoder outside Consus | Parallel |
 | 0.4.16 | The next Moirai cohort, without the presentation code, with Métis 0.8.0 and every member on `moirai-runtime` taking its minor in the same pin train | SemVer and version-guard check per crate | `moirai-pal` has no window, webview or DOM code; one Moirai line in every lock | After 0.4.9, 0.4.14, 0.4.15 |
 
-## Decisions this plan needs
+## Decisions this plan adopted
 
-**D11. Activations.** Decision 10 gave activations to Hephaestus, but Hephaestus depends on Leto, so Leto's CPU activations can't call it. Suggested: define the activation op types and their scalar math once in Leto, and have Hephaestus provide the device kernels for those same types. That removes the Coeus, Hephaestus and Leto copies without a cycle. Needed by 0.1.18, and it changes 0.2.15.
+**D11. Activations.** Decision 10 gave activations to Hephaestus, but Hephaestus depends on Leto, so Leto's CPU activations can't call it. Adopted on 2026-12-20: the activation op types and their scalar math are defined once in Leto, and Hephaestus provides the device kernels for those same types. That removes the Coeus, Hephaestus and Leto copies without a cycle. It changes 0.2.15. ADR 0077 was accepted the same day.
 
 The other choices in this plan follow the existing map and decisions: CPU detection stays with Hermes through a leaf crate; mesh VTK I/O goes to Gaia because Gaia owns mesh I/O; base64 goes to `moirai-crypto` because it is the lowest member that needs it; blood rheology stays in CFDrs.
 
