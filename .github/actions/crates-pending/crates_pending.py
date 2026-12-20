@@ -3,7 +3,8 @@
 
 Commands, run from the member's workspace root:
 
-    plan                    select the pending set, check it resolves and verifies; write
+    plan                    select the pending set, hold compatible bumps that break their
+                            compatibility line, check it resolves and verifies; write
                             `packages` and `count` to $GITHUB_OUTPUT
     publish PACKAGES        re-check the set against the index, then `cargo publish` what is
                             still pending in one dependency-ordered invocation
@@ -17,6 +18,7 @@ error: an outage must never read as "nothing to publish" or "never published".
 from __future__ import annotations
 
 import argparse
+import importlib.util
 import json
 import os
 import re
@@ -28,6 +30,26 @@ import urllib.request
 from dataclasses import dataclass, field
 from pathlib import Path
 from typing import Callable
+
+
+def _shared(name: str):
+    """A first-party module from Atlas's scripts/, which ships in every action download."""
+    loaded = sys.modules.get(name)
+    if loaded is not None:
+        return loaded
+    path = Path(__file__).resolve().parents[3] / "scripts" / f"{name}.py"
+    spec = importlib.util.spec_from_file_location(name, path)
+    if spec is None or spec.loader is None:
+        raise ImportError(f"cannot load {path}")
+    module = importlib.util.module_from_spec(spec)
+    sys.modules[name] = module
+    spec.loader.exec_module(module)
+    return module
+
+
+# One requirement parser for the bump guard, the published-drift scan, and this planner.
+requirements = _shared("atlas_crate_requirements")
+compatibility_line = requirements.compatibility_line
 
 USER_AGENT = "atlas-crates-pending (github.com/ryancinsight/atlas)"
 WAIT_MARKER = "failed to select a version for the requirement"
@@ -83,14 +105,20 @@ def http_get(url: str) -> tuple[int, str]:
 Fetch = Callable[[str], "tuple[int, str]"]
 
 
-def published_versions(name: str, fetch: Fetch = http_get) -> list[str] | None:
-    """Versions on the index, or None when the name has never been published."""
+def index_entries(name: str, fetch: Fetch = http_get) -> list[dict] | None:
+    """Every sparse-index record of `name`, or None when it has never been published."""
     status, body = fetch(f"https://index.crates.io/{index_path(name)}")
     if status == 404:
         return None
     if status != 200:
         raise RegistryError(f"crates.io index returned HTTP {status} for {name}")
-    return [json.loads(line)["vers"] for line in body.splitlines() if line.strip()]
+    return [json.loads(line) for line in body.splitlines() if line.strip()]
+
+
+def published_versions(name: str, fetch: Fetch = http_get) -> list[str] | None:
+    """Versions on the index, or None when the name has never been published."""
+    entries = index_entries(name, fetch)
+    return None if entries is None else [entry["vers"] for entry in entries]
 
 
 def owners(name: str, fetch: Fetch = http_get) -> list[str]:
@@ -156,14 +184,6 @@ def release(version: str) -> tuple[int, int, int] | None:
     return None if match is None else (int(match[1]), int(match[2]), int(match[3]))
 
 
-def compatibility_line(version: tuple[int, int, int]) -> tuple[int, ...]:
-    """Cargo's caret rule: 1.2.3 is compatible across 1.x, 0.2.3 across 0.2.x, 0.0.3 alone."""
-    major, minor, patch = version
-    if major:
-        return (major,)
-    return (0, minor) if minor else (0, 0, patch)
-
-
 def compatible_bump(version: str, published: list[str]) -> str | None:
     """The newest published release below `version` in the same Cargo compatibility line."""
     new = release(version)
@@ -210,10 +230,12 @@ def breaking_entries(text: str, version: str) -> list[str]:
     return sorted(found, key=lambda entry: entry.startswith("#"))
 
 
-def breaking_in_compatible_bump(package: dict, published: list[str],
+def breaking_in_compatible_bump(package: dict, previous: str | None,
                                 workspace_root: str | None) -> str | None:
-    """Why a version inside its predecessor's compatibility line must not publish, if it must not."""
-    previous = compatible_bump(package["version"], published)
+    """Why a version inside its predecessor's compatibility line must not publish, if it must not.
+
+    `previous` is the version's compatible predecessor (`compatible_predecessor`), or None.
+    """
     if previous is None or workspace_root is None or "manifest_path" not in package:
         return None
     path = changelog(package["manifest_path"], workspace_root)
@@ -228,6 +250,54 @@ def breaking_in_compatible_bump(package: dict, published: list[str],
             "Release it as the next incompatible version, or move the entries out of this release")
 
 
+def compatible_predecessor(version: str, entries: list[dict]) -> str | None:
+    """The newest unyanked release below `version` in its compatibility line, from index records.
+
+    A yanked release is no predecessor: nothing resolves it anew, so yanking a bad patch lets
+    the next one restore the line it broke, and drops the breaking entries it carried.
+    """
+    return compatible_bump(version, [entry["vers"] for entry in entries
+                                     if not entry.get("yanked", False)])
+
+
+def next_incompatible(version: str) -> str:
+    """The first version outside `version`'s compatibility line."""
+    return ".".join(map(str, requirements.line_end(compatibility_line(release(version)))))
+
+
+def dependency_line_moves(package: dict, previous: str | None, entries: list[dict]) -> list[str]:
+    """Why a version moving a normal dependency to an incompatible line must not publish.
+
+    `previous` is the version's compatible predecessor (`compatible_predecessor`), whose
+    record in `entries`, the index records the plan already fetched, lists its dependencies.
+    Each dependency is compared on the line cargo resolves it to. Dev and build dependencies
+    are ignored: neither reaches a dependent's types.
+    """
+    name, version = package["name"], package["version"]
+    if previous is None:
+        return []
+    entry = next(entry for entry in entries if entry["vers"] == previous)
+    if "deps" not in entry:
+        raise RegistryError(f"crates.io index entry {name} {previous} lists no deps")
+    try:
+        published = requirements.index_requirements(entry["deps"])
+        if not any(r.kind == requirements.NORMAL for r in published.values()):
+            return []
+        moves = requirements.line_moves(
+            published, requirements.metadata_requirements(package.get("dependencies", [])))
+    except requirements.RequirementError as error:
+        return [f"{name}@{version}: cannot compare its normal dependencies with its compatible "
+                f"predecessor {name}@{previous}: {error}. Bound the requirement above, with a "
+                "caret requirement or a `<` at the start of a compatibility line"]
+    return [f"{name}@{version} moves its normal dependency {move.package} from "
+            f"{' and '.join(move.published)} in its compatible predecessor {name}@{previous} "
+            f"to {' and '.join(move.source)}, a Cargo-incompatible line. A graph that resolves "
+            f"both releases gets two copies of {move.package} whose types do not unify. "
+            f"A new compatible line of {move.package} needs a breaking version bump "
+            f"({name}@{next_incompatible(version)})"
+            for move in moves]
+
+
 def select(metadata: dict, owner: str, fetch: Fetch = http_get,
            sleep: Callable[[float], None] = time.sleep) -> Plan:
     """Publishable packages whose version is absent from an index the expected owner controls."""
@@ -236,17 +306,21 @@ def select(metadata: dict, owner: str, fetch: Fetch = http_get,
         if not publishable(package):
             continue
         name, version = package["name"], package["version"]
-        versions = published_versions(name, fetch)
-        if versions is None:
+        entries = index_entries(name, fetch)
+        if entries is None:
             plan.notices.append(
                 f"{name} has never been published; its first publish needs an API token "
                 "before trusted publishing applies")
             continue
+        versions = [entry["vers"] for entry in entries]
         if version in versions:
             continue
-        reason = breaking_in_compatible_bump(package, versions, metadata.get("workspace_root"))
-        if reason is not None:
-            plan.blocked.append(reason)
+        previous = compatible_predecessor(version, entries)
+        reason = breaking_in_compatible_bump(package, previous, metadata.get("workspace_root"))
+        reasons = (([] if reason is None else [reason])
+                   + dependency_line_moves(package, previous, entries))
+        if reasons:
+            plan.blocked.extend(reasons)
             continue
         sleep(API_INTERVAL_SECONDS)
         logins = owners(name, fetch)
@@ -379,7 +453,7 @@ def command_plan(owner: str, fetch: Fetch = http_get, runner: Run = run,
     if plan.blocked:
         for reason in plan.blocked:
             print(f"::error::{reason}")
-        raise SystemExit("a compatible version bump carries breaking changes; nothing was published")
+        raise SystemExit("a compatible version bump breaks its compatibility line; nothing was published")
     if not plan.pending:
         return {"count": "0"}
     ready = verify(plan.pending, workspace["packages"], owner, fetch, runner, sleep)
