@@ -274,7 +274,7 @@ The cohort becomes 0.2.12, so the three v0.2 hunt patches move up one: CPU detec
 | --- | --- |
 | 0.2.13 | CPU detection through the new `hermes-cpu` leaf crate; Eunomia and Apollo detection onto it. Kwavers and CFDrs are exempt, moving in 0.5.12 and 0.3.21; Moirai's detector and SIMD traits moved in 0.2.12 |
 | 0.2.14 | Leto small geometry, including the robust symmetric eigen from RITK; RITK and Helios switch, Kwavers in 0.5.12 |
-| 0.2.15 | Activations, after decision 11 |
+| 0.2.15 | Activations, per decision 11 |
 | 0.3.9 | CFDrs 0.4.0: grids, `Array2D` onto Leto and the staggered coordinate math onto `Grid<Centered>` |
 | 0.3.14, 0.3.15 | Coeus morphology and distance maps on `gaia-cartesian` spacing; RITK's and Kwavers' copies move |
 | 0.3.16, 0.3.17 | Leto samplers including complex trilinear and B-splines, with RITK and Helios switching and Kwavers in 0.5.12; `erf`, Gauss–Lobatto |

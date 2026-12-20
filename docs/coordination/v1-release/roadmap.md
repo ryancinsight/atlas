@@ -124,7 +124,7 @@ Today the conformance ratchet only looks inside one repo at a time. The same pri
 | Trilinear sampling | Functions: RITK 25 in 11 files, Kwavers 20 in 12, Helios 6, Leto 6 (leto #546 covers RITK only) | Leto |
 | Small geometry | `cross3` and `normalize3` in Helios, Kwavers, Leto, RITK; `lerp` and `determinant` in 5 members each; 3×3 symmetric eigen solvers (leto #545); vector and point types (leto #527) | Leto |
 | CPU feature detection | `has_avx2` and `has_f16c` are identical in Eunomia and Hermes; Moirai has its own; `SimdOps` traits in CFDrs, Kwavers, Moirai | Hermes |
-| Activations and op types | `HardsigmoidOp`, `HardswishOp`, `SoftsignOp` in Coeus, Hephaestus, Leto; `stable_sigmoid` identical in Hephaestus and Leto; `AddOp` and `BinaryOp` in 3 to 4 members | Decision 10 |
+| Activations and op types | `HardsigmoidOp`, `HardswishOp`, `SoftsignOp` in Coeus, Hephaestus, Leto; `stable_sigmoid` identical in Hephaestus and Leto; `AddOp` and `BinaryOp` in 3 to 4 members | Decisions 10 and 11 |
 | Special functions and quadrature | `erf` in Eunomia, Leto, Coeus with different accuracy (leto #528); Gauss–Legendre in Kwavers, Apollo, Leto | Decision 10 |
 | Tooling | Legacy-migration audit functions identical in CFDrs, Helios, Kwavers; `assert_rejects` identical in 4 members; `require_contiguous` identical in Apollo and Leto | Shared xtask (#953), Leto |
 
@@ -363,7 +363,7 @@ On 2026-12-13 Ryan adopted the suggested answer for decisions 1 to 5, 9 and 10. 
 
 **9. Where morphology, distance maps and level sets live.** The options are Coeus ops on tensors, or Gaia, which owns grids and spacing. Adopted: the kernels go in Coeus, taking Gaia's grid spacing as input, so there is one implementation and RITK, Kwavers and CFDrs all call it. This is needed by 0.3.14.
 
-**10. Ownership map for shared primitives.** Each shared primitive needs one owning member, so the ratchet knows which copies are duplicates. Grids to Gaia, SIMD and CPU detection to Hermes, linear algebra, geometry and sampling to Leto, and FFT to Apollo are clear from what each member already is. The open calls are activations (Hephaestus or Leto), special functions and quadrature (Leto or Eunomia), and time-step controllers (Horae, which CFDrs and Kwavers also define). Adopted: Hephaestus, Leto and Horae. This is needed by 0.1.15.
+**10. Ownership map for shared primitives.** Each shared primitive needs one owning member, so the ratchet knows which copies are duplicates. Grids to Gaia, SIMD and CPU detection to Hermes, linear algebra, geometry and sampling to Leto, and FFT to Apollo are clear from what each member already is. The open calls are activations (Hephaestus or Leto), special functions and quadrature (Leto or Eunomia), and time-step controllers (Horae, which CFDrs and Kwavers also define). Adopted: Hephaestus, Leto and Horae; decision 11 later moved the activation op types to Leto. This is needed by 0.1.15.
 
 **11. Activations.** Decision 10 gave activations to Hephaestus, but Hephaestus depends on Leto, so Leto's CPU activations can't delegate to it. Adopted on 2026-12-20: the activation op types and scalar math are defined once in Leto, and Hephaestus provides device kernels for those types. This replaces decision 10's answer for activations and changes 0.2.15.
 
