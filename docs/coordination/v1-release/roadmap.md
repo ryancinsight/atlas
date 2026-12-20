@@ -4,7 +4,7 @@ Status: planning baseline, audited at `baff919` on 2026-12-13. Patch numbers are
 
 ## Where atlas stands
 
-Atlas is at the start of its own v1 plan: 2 of 94 sprint exits are checked, and none of the 31 rows in the qualification register (30 members plus Atlas) has any qualification evidence yet. The plan already sequences nine 0.x minors before beta, RC and 1.0.0, and that spine is sound. This roadmap keeps it and breaks each minor into the patch releases that actually ship: 123 in all, each one reviewed, revised, merged and tagged on its own. That includes four that fix the Coeus and Leto gaps RITK was going to work around, and 14 that hunt down code duplicated between members on a schedule. Ten decisions gate specific patches; seven were settled on 2026-12-13, and most of the remaining patches can run in parallel lanes.
+Atlas is at the start of its own v1 plan: 2 of 94 sprint exits are checked, and none of the 31 rows in the qualification register (30 members plus Atlas) has any qualification evidence yet. The plan already sequences nine 0.x minors before beta, RC and 1.0.0, and that spine is sound. This roadmap keeps it and breaks each minor into the patch releases that actually ship: 131 in all, each one reviewed, revised, merged and tagged on its own. That includes four that fix the Coeus and Leto gaps RITK was going to work around, and 14 that hunt down code duplicated between members on a schedule, and 8 that move Kwavers, CFDrs and the rest of the stack onto shared owners ([consolidation plan](consolidation-plan.md)). Eleven decisions gate specific patches; seven were settled on 2026-12-13 and decision 11 on 2026-12-20, and most of the remaining patches can run in parallel lanes.
 
 Three things matter more than the remaining checklist rows:
 
@@ -104,7 +104,7 @@ Related duplication: #953 asks to merge the xtask tooling copied across CFDrs, K
 
 ## Roadmap to 1.0.0
 
-The roadmap runs nine minors and 123 patch releases before beta, RC and 1.0.0, including a scheduled cross-repo hunt lane for duplicates, monomorphization and modularity. Each minor opens with its x.0 tag, then patches x.1, x.2 and so on, one reviewed, merged PR each. The dependency order is Atlas's own: foundation providers, numerical, runtime and data, the blocked edges, products, distribution, hardware, freeze.
+The roadmap runs nine minors and 131 patch releases before beta, RC and 1.0.0, including a scheduled cross-repo hunt lane for duplicates, monomorphization and modularity. Each minor opens with its x.0 tag, then patches x.1, x.2 and so on, one reviewed, merged PR each. The dependency order is Atlas's own: foundation providers, numerical, runtime and data, the blocked edges, products, distribution, hardware, freeze.
 
 **How patches are numbered.** Atlas's [sprints.md](sprints.md) pre-assigns ten slots per minor (x.0 to x.9), so v0.1.8 and v0.1.9 closed before v0.1.0 and nothing was tagged. Here a patch number is given when the PR merges, in landing order, and the tag goes on that merge. The planned numbers below are the expected order; if two land the other way round, swap their numbers at tag time. Sprint-row IDs from sprints.md are kept in brackets, such as (row 0.1.4), so the two documents stay linked.
 
@@ -124,7 +124,7 @@ Today the conformance ratchet only looks inside one repo at a time. The same pri
 | Trilinear sampling | Functions: RITK 25 in 11 files, Kwavers 20 in 12, Helios 6, Leto 6 (leto #546 covers RITK only) | Leto |
 | Small geometry | `cross3` and `normalize3` in Helios, Kwavers, Leto, RITK; `lerp` and `determinant` in 5 members each; 3×3 symmetric eigen solvers (leto #545); vector and point types (leto #527) | Leto |
 | CPU feature detection | `has_avx2` and `has_f16c` are identical in Eunomia and Hermes; Moirai has its own; `SimdOps` traits in CFDrs, Kwavers, Moirai | Hermes |
-| Activations and op types | `HardsigmoidOp`, `HardswishOp`, `SoftsignOp` in Coeus, Hephaestus, Leto; `stable_sigmoid` identical in Hephaestus and Leto; `AddOp` and `BinaryOp` in 3 to 4 members | Decision 10 |
+| Activations and op types | `HardsigmoidOp`, `HardswishOp`, `SoftsignOp` in Coeus, Hephaestus, Leto; `stable_sigmoid` identical in Hephaestus and Leto; `AddOp` and `BinaryOp` in 3 to 4 members | Decisions 10 and 11 |
 | Special functions and quadrature | `erf` in Eunomia, Leto, Coeus with different accuracy (leto #528); Gauss–Legendre in Kwavers, Apollo, Leto | Decision 10 |
 | Tooling | Legacy-migration audit functions identical in CFDrs, Helios, Kwavers; `assert_rejects` identical in 4 members; `require_contiguous` identical in Apollo and Leto | Shared xtask (#953), Leto |
 
@@ -141,10 +141,10 @@ FFT is the counter-example: Kwavers, RITK and Coeus already call Apollo instead 
 | --- | --- | --- | --- | --- |
 | 0.1.15 | Add cross-repo classes to the conformance ratchet: same-named primitives outside their owner, identical bodies, duplicate public types; record the ownership map and baselines | Judge subagent confirms each class on a sample of hits | Baseline committed; new duplicates fail CI | Ryan: D10 |
 | 0.1.16 | Weekly scheduled hunt across all 30 members; a modularity report (crate sizes, dependency cycles, public surface) alongside it | none | First weekly report and tracking issues exist | After 0.1.15 |
-| 0.2.12 | CPU feature detection and SIMD traits live only in Hermes; Eunomia, Moirai, CFDrs, Kwavers call it | Each copy deleted, not wrapped | No `has_avx2`-style detector outside Hermes | Parallel |
-| 0.2.13 | Small geometry in Leto: `cross3`, `normalize3`, `lerp`, `determinant`, 3×3 eigen, vector and point types (#545, #527); Helios, Kwavers, RITK switch | One generic implementation per primitive, no per-type clones | Consumer copies at zero | Parallel |
-| 0.2.14 | One owner for activation ops and `stable_sigmoid` | Gradient parity across the old copies | Activation op types defined once | Ryan: D10 |
-| 0.3.16 | Trilinear and B-spline sampling in Leto; RITK, Kwavers, Helios switch (#546) | Boundary and axis-order parity with each old copy | Consumer samplers at zero | Parallel |
+| 0.2.13 | CPU feature detection lives only in Hermes, through a `hermes-cpu` leaf crate below Eunomia; Eunomia and Apollo call it (Moirai's detector and SIMD traits move in 0.2.12; CFDrs in 0.3.21 and Kwavers in 0.5.12) | Each copy deleted, not wrapped | No `has_avx2`-style detector outside Hermes, CFDrs and Kwavers | After 0.2.12 |
+| 0.2.14 | Small geometry in Leto: `cross3`, `normalize3`, `lerp`, `determinant`, 3×3 eigen, vector and point types (#545, #527); Helios and RITK switch, Kwavers in 0.5.12 | One generic implementation per primitive, no per-type clones | Consumer copies at zero outside Kwavers | After 0.2.12 |
+| 0.2.15 | One owner for activation ops and `stable_sigmoid` | Gradient parity across the old copies | Activation op types defined once in Leto, device kernels in Hephaestus | Parallel |
+| 0.3.16 | Trilinear and B-spline sampling in Leto; RITK and Helios switch, Kwavers in 0.5.12 (#546) | Boundary and axis-order parity with each old copy | Consumer samplers at zero outside Kwavers | Parallel |
 | 0.3.17 | One `erf` and one Gauss–Legendre implementation (#528) | Accuracy against libm and reference tables | One definition each | Ryan: D10 |
 | 0.3.18 | Identical helper bodies: `require_contiguous`, `clamp`, `assert_rejects` | none | Identical-body class at zero for helpers | Parallel |
 | 0.4.12 | Tensor op types and storage: Coeus, Hephaestus, Leto overlap on `AddOp`, `BinaryOp`, `Storage`, `Layout` | Follows the ADR 0073 decision | One definition per op type, or a written reason | After 0.4.0 |
@@ -154,7 +154,22 @@ FFT is the counter-example: Kwavers, RITK and Coeus already call Apollo instead 
 | 0.7.11 | Modularity: split oversized crates, break dependency cycles, trim public surface the report flags | SemVer check per package | Modularity report has no open finding | Parallel |
 | 0.8.10 | Final hunt: every cross-repo and type-suffixed class at zero or waived | Independent judge review of each waiver | Ratchet baseline at its floor | Last in v0.8 |
 
-These 14 patches add to the minors' own numbering: v0.1 ends at 0.1.17 (0.1.17 is the pin-drift scope change, moved behind #968), v0.2 at 0.2.14, v0.3 at 0.3.18, and so on, for 123 patches in all.
+These 14 patches add to the minors' own numbering. With the consolidation patches below, v0.1 ends at 0.1.18 (0.1.17 is the pin-drift scope change, moved behind #968), v0.2 at 0.2.15, v0.3 at 0.3.21, v0.4 at 0.4.16, and so on, for 131 patches in all.
+
+### Shared-component consolidation
+
+The [consolidation plan](consolidation-plan.md) (2026-12-19) gives every shared component one owner, lists each copy that moves onto it, and orders the releases. It fills in hunt patches 0.2.13 to 0.2.15, 0.3.16 to 0.3.18, 0.4.10, 0.5.12 and 0.6.10, the Coeus gap patches 0.3.14 and 0.3.15, the grid patch 0.3.9, and turns 0.4.9 into Métis taking Moirai's window and webview code ([ADR 0077](../../adr/0077-rendering-and-presentation-ownership.md)). It adds these patches, and the cohort takes 0.2.12, moving the three v0.2 hunt patches up one:
+
+| Patch | Scope | Extra review | Exit check | Runs |
+| --- | --- | --- | --- | --- |
+| 0.1.18 | ADR 0077 accepted; ownership map rows from this plan added to the ratchet's map | Judge checks each row against the owner's code | Map committed | Parallel |
+| 0.2.12 | Wave 0 provider cohort: `hermes-cpu`, the wave-0 Moirai cohort on Aequitas 0.12 with Hermes SIMD traits and detection, all of Consus, and Métis 0.6.0 | Lock duplicates checked per member | No two lines of Aequitas, Eunomia, Leto, Moirai, Gaia or Iris in a provider's, Métis's or a step-0.6 member's lock | After the Moirai 0.13 cohort |
+| 0.3.19 | Gaia and Leto owner gaps: `cell_range`, `IndexBox`, cylindrical grid, implicit domains, 2-D polylines, face geometry, VTK mesh I/O, tridiagonal solve, parallel COO assembly; RITK marching cubes and `ritk-vtk` mesh code move | Parity against each consumer's copy | Releases out; no marching cubes or mesh normals left in RITK | After 0.2.12 |
+| 0.3.20 | Horae IMEX, Runge–Kutta–Chebyshev, exponential and Crank–Nicolson integrators | Order-of-accuracy tests | Horae-time release out | Parallel |
+| 0.3.21 | CFDrs 0.5.0: meshes, time stacks, sparse, Krylov, CPU detection and SIMD onto their owners | Replays from 0.3.10 still green | CFDrs 0.5.0 out; no CFDrs mesh, controller, Krylov or detector copy left | After 0.3.19, 0.3.20 |
+| 0.4.14 | Hephaestus render and present seam and browser WebGPU; all of RITK's viewer rendering and Métis's GPU canvas move | `canvas_recovery` WebDriver gate; device-loss replay | No raw wgpu render code outside Hephaestus | After 0.4.9 |
+| 0.4.15 | Iris SVG and raster backends, Consus PNG and CSV; CFDrs 0.6.0, Kwavers plotters, RITK colormaps and PNG, Métis and Moirai PNG move | Pixel and SVG golden files | No plotters and no PNG decoder outside Consus | Parallel |
+| 0.4.16 | The next Moirai cohort, without the presentation code, with Métis 0.8.0 and every member on `moirai-runtime` taking its minor in the same pin train | SemVer and version-guard check per crate | `moirai-pal` has no window, webview or DOM code; one Moirai line in every lock | After 0.4.9, 0.4.14, 0.4.15 |
 
 ### v0.1.x · Baseline, release mechanics and the v1 definition
 
@@ -241,7 +256,7 @@ Tracked as leto #553 (0.3.12) and coeus #756, #757 and #758 (0.3.13 to 0.3.15), 
 | 0.4.6 | Asclepius laws and Coeus adapter (F21, row 0.4.5) | Gradient oracle | Adapter gradients match | After 0.4.4 |
 | 0.4.7 | Helios, RITK, Kwavers replays on their Consus lines (row 0.4.6) | none | Replays green | After 0.4.3 |
 | 0.4.8 | Tyche stream and state replay (F22, row 0.4.7) | Independent distribution checks | Checkpoint restore matches | Parallel |
-| 0.4.9 | Moirai WebView into Metis host events and IPC (F05/F17, row 0.4.8) | Windows and Apple installed runs | Remount and focus receipts | After 0.4.1 |
+| 0.4.9 | Moirai WebView into Métis host events and IPC (F05/F17, row 0.4.8); Métis takes Moirai's window, webview and DOM code with the UI-thread hook (ADR 0077) | Windows and Apple installed runs | Remount and focus receipts | After 0.4.1 |
 | 0.4.10 | #953: one shared xtask crate for CFDrs, Kwavers, Helios | No copied xtask left | Three members call the shared crate | Parallel |
 | 0.4.11 | Lock and feature deltas; remove duplicate type-bearing provider identities (row 0.4.9) | none | Lock duplicates class at zero for providers | Last sprint row |
 
@@ -348,6 +363,8 @@ On 2026-12-13 Ryan adopted the suggested answer for decisions 1 to 5, 9 and 10. 
 
 **9. Where morphology, distance maps and level sets live.** The options are Coeus ops on tensors, or Gaia, which owns grids and spacing. Adopted: the kernels go in Coeus, taking Gaia's grid spacing as input, so there is one implementation and RITK, Kwavers and CFDrs all call it. This is needed by 0.3.14.
 
-**10. Ownership map for shared primitives.** Each shared primitive needs one owning member, so the ratchet knows which copies are duplicates. Grids to Gaia, SIMD and CPU detection to Hermes, linear algebra, geometry and sampling to Leto, and FFT to Apollo are clear from what each member already is. The open calls are activations (Hephaestus or Leto), special functions and quadrature (Leto or Eunomia), and time-step controllers (Horae, which CFDrs and Kwavers also define). Adopted: Hephaestus, Leto and Horae. This is needed by 0.1.15.
+**10. Ownership map for shared primitives.** Each shared primitive needs one owning member, so the ratchet knows which copies are duplicates. Grids to Gaia, SIMD and CPU detection to Hermes, linear algebra, geometry and sampling to Leto, and FFT to Apollo are clear from what each member already is. The open calls are activations (Hephaestus or Leto), special functions and quadrature (Leto or Eunomia), and time-step controllers (Horae, which CFDrs and Kwavers also define). Adopted: Hephaestus, Leto and Horae; decision 11 later moved the activation op types to Leto. This is needed by 0.1.15.
+
+**11. Activations.** Decision 10 gave activations to Hephaestus, but Hephaestus depends on Leto, so Leto's CPU activations can't delegate to it. Adopted on 2026-12-20: the activation op types and scalar math are defined once in Leto, and Hephaestus provides device kernels for those types. This replaces decision 10's answer for activations and changes 0.2.15.
 
 With decisions 2 and 3 adopted, v0.8 shrinks to hardware, performance and recovery, and the critical path becomes the viewer chain and the Harmonia edge rather than parity.
