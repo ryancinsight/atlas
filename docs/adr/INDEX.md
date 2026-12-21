@@ -72,6 +72,7 @@
 | <a id="ADR-0061"></a>**0061** | `hyperion` and `asclepius` are closure domains, not balance domains: membership in the ADR 0055 axis is read from the public surface for a balance operator, not assigned by subject matter; both move to `CLOSURE_DOMAINS` so an integrator consuming them is `closure_provider` and R7 permits the edge | Accepted | 2026-09-09 | `[arch]` | hyperion / asclepius / kwavers / atlas-meta | domain-boundary |
 | <a id="ADR-0062"></a>**0062** | Iterative solvers and preconditioners are Athena policy over Leto kernels: policy and composition (block, chain, cycle, multigrid) to `athena`, sparse kernels (triangular solve, ILU numeric, SpMV) and direct sparse solve to `leto`, and no integrator keeps a local copy — completes ADR 0033's third leg, which left the Krylov forks and the stack's only multigrid inside `cfd-math` | Accepted | 2026-09-10 | `[arch]` `[major]` | athena / leto / CFDrs / kwavers / atlas-meta | solver-ownership |
 | <a id="ADR-0076"></a>**0076** | Apollo owns accelerator FFT planning and kernels over Hephaestus dispatch | Accepted | 2026-12-10 | `[arch]` | apollo / hephaestus / kwavers | gpu-substrate |
+| <a id="ADR-0077"></a>**0077** | Iris, Gaia, Hephaestus, Métis, Moirai and Consus each own one layer of rendering and presentation; Moirai exposes a UI-thread wake hook | Accepted | 2026-12-19 | `[arch]` | moirai / metis / hephaestus / gaia / iris / ritk | presentation |
 
 The [generated ADR index](README.md) lists the current authored sequence and statuses.
 
