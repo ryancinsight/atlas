@@ -45,6 +45,10 @@ impact and is breaking. Exit 101, timeout, cleanup failure, or an unknown result
 either run is unverified.
 The report records both native runs and separates their required impact and
 compatibility from declared impact, phase, release admission and gate verdict.
+The manifest boundary follows Cargo's compatibility lines: before 1.0, a
+`0.y.z -> 0.y.(z+1)` bump (y > 0) is the minor boundary, as the Cargo book
+reads "changes in z as a minor release", so it admits minor-required changes
+such as a deprecation; a `y` bump, or any `0.0.z` bump, is major.
 
 Development analysis does not require a manifest bump. The following reviewed
 development dispositions keep native findings and separate evidence distinct:
