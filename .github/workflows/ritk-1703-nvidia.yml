@@ -34,12 +34,13 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
+          rm -f adapter.txt owned.txt borrowed.txt fallback.txt owned.rgba projection.txt
           cd ritk1703
           export RITK_REQUIRE_NVIDIA="$GITHUB_WORKSPACE/adapter.txt"
           export RITK_GPU_PROJECTION_COMPARISON="$GITHUB_WORKSPACE/owned.txt"
           export RITK_GPU_FALLBACK_COMPARISON="$GITHUB_WORKSPACE/fallback.txt"
           export RITK_GPU_BORROWED_COMPARISON="$GITHUB_WORKSPACE/borrowed.txt"
-          cargo test --locked --release -p ritk-snap --lib gpu_projection_ -- --include-ignored --test-threads=1 --nocapture --color never | tee projection.txt
+          cargo test --locked --release -p ritk-snap --lib gpu_projection_ -- --include-ignored --test-threads=1 --nocapture --color never | tee ../projection.txt
           cd ..
           cat adapter.txt
           grep -F 'projection_adapter=' adapter.txt
