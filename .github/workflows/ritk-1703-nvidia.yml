@@ -16,14 +16,14 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           repository: ryancinsight/ritk
-          ref: d4bb4f98a9150e53416dc1ee0990f3cc6f19337d
+          ref: 99de5f26e5b16121cddccf0539af0db8b6bce5f1
           path: ritk1703
           persist-credentials: false
       - name: Record NVIDIA driver and physical device
         shell: bash
         run: |
           set -euo pipefail
-          test "$(git -C ritk1703 rev-parse HEAD | tee source.txt)" = "d4bb4f98a9150e53416dc1ee0990f3cc6f19337d"
+          test "$(git -C ritk1703 rev-parse HEAD | tee source.txt)" = "99de5f26e5b16121cddccf0539af0db8b6bce5f1"
           cat source.txt
           nvidia-smi --query-gpu=name,driver_version,memory.total --format=csv | tee driver.txt
           grep -i nvidia driver.txt
@@ -37,15 +37,21 @@ jobs:
           cd ritk1703
           export RITK_REQUIRE_NVIDIA="$GITHUB_WORKSPACE/adapter.txt"
           export RITK_GPU_PROJECTION_COMPARISON="$GITHUB_WORKSPACE/owned.txt"
+          export RITK_GPU_FALLBACK_COMPARISON="$GITHUB_WORKSPACE/fallback.txt"
           export RITK_GPU_BORROWED_COMPARISON="$GITHUB_WORKSPACE/borrowed.txt"
           cargo test --locked --release -p ritk-snap --lib gpu_projection_ -- --include-ignored --test-threads=1 --nocapture --color never | tee projection.txt
           cd ..
           cat adapter.txt
           grep -F 'projection_adapter=' adapter.txt
           grep -F 'gpu_projection_reuses_completed_mip_and_vr ...' projection.txt
-          grep -F 'test result: ok. 4 passed; 0 failed; 0 ignored;' projection.txt
+          grep -F 'test result: ok. 7 passed; 0 failed; 0 ignored;' projection.txt
           test "$(wc -c < owned.rgba)" -eq 4194304
           sha256sum owned.rgba
+          for depth in 16 64; do
+            for kind in route_away reject_and_restore; do
+              grep -Ex "fallback_cost,$depth,$kind,[1-9][0-9]*,$((depth * 512 * 512 * 4))" fallback.txt
+            done
+          done
           for mode in mip vr; do
             for kind in cached alternating; do
               grep -Ex "projection_reuse,$mode,$kind,[1-9][0-9]*" owned.txt
@@ -64,5 +70,6 @@ jobs:
             projection.txt
             owned.txt
             borrowed.txt
+            fallback.txt
           if-no-files-found: error
           retention-days: 7
