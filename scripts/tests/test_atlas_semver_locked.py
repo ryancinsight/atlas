@@ -84,7 +84,8 @@ class NativeContract(unittest.TestCase):
     def test_phase_separates_discovery_from_release_admissibility(self):
         for baseline, current, expected in (
             ("1.2.3", "1.2.4", "patch"), ("1.2.3", "1.3.0", "minor"),
-            ("1.2.3", "2.0.0", "major"), ("0.1.0", "0.1.1", "patch"),
+            ("1.2.3", "2.0.0", "major"), ("0.1.0", "0.1.1", "minor"),
+            ("0.1.0", "0.1.0", "patch"),
             ("0.1.0", "0.2.0", "major"), ("0.0.1", "0.0.2", "major")):
             self.assertEqual(MODULE.permission(baseline, current), expected)
         with tempfile.TemporaryDirectory(prefix="semver-native-") as directory:
