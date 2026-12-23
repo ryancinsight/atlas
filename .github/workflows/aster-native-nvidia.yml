@@ -1,5 +1,6 @@
 name: AsterSlice interactive NVIDIA and process memory
 on:
+  workflow_dispatch:
   push:
     branches: [ci/aster-015-nvidia-63486bd7]
 permissions:
@@ -11,6 +12,7 @@ jobs:
     timeout-minutes: 90
     env:
       WGPU_BACKEND: vulkan
+      CARGO_TARGET_DIR: ${{ github.workspace }}/viewer/target
       CARGO_INCREMENTAL: '0'
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
