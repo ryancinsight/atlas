@@ -73,6 +73,14 @@ def permission(baseline: str, current: str) -> str:
         return "major"
     if new[1] > old[1]:
         return "minor"
+    # Cargo treats 0.y.z and 0.y.(z+1) as compatible, and the Cargo book's
+    # SemVer guide reads "changes in z as a minor release" before 1.0: the
+    # third number is the only compatible slot a 0.y crate has. So a 0.y.z
+    # bump may carry minor-class changes (a deprecation, a new trait impl),
+    # not only patch-class ones; without this, a pre-1.0 crate could only
+    # deprecate an item by also breaking every dependent's version range.
+    if old[0] == 0 and new[2] > old[2]:
+        return "minor"
     return "patch"
 def cargo_features(policy: str, features: list[str]) -> list[str]:
     """Map one explicit feature policy to Cargo flags."""
