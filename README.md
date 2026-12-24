@@ -124,7 +124,7 @@ finding or malformed waiver takes precedence.
 
 ## Current stack
 
-At this revision, [`.gitmodules`](.gitmodules) records 30 packages.
+At this revision, [`.gitmodules`](.gitmodules) records 31 packages.
 
 | Layer | Repository | Canonical role |
 | --- | --- | --- |
@@ -144,6 +144,7 @@ At this revision, [`.gitmodules`](.gitmodules) records 30 packages.
 | Domain | [`hyperion`](repos/hyperion) | Validated photon and optical interaction coefficients, optical depth, Beer-Lambert transmission, derived transport laws, and bounded attenuation reference data. |
 | Domain | [`horae`](repos/horae) | Typed simulation time, explicit integration, adaptive policy, event clipping, and subcycle ratios. |
 | Domain | [`iris`](repos/iris) | Domain-neutral normalized colors, fixed lookup tables, borrowed diagnostic views, and render-backend contracts. |
+| Domain | [`kleio`](repos/kleio) | Embedded relational records: keyed tables, transactions and crash recovery over one write-ahead log. Only its transactional profile is admitted. |
 | Domain | [`panacea`](repos/panacea) | Typed pharmacology evidence, assay provenance, and pharmacokinetic reference models. |
 | Domain | [`proteus`](repos/proteus) | Validated material-property, material-identity, and static constitutive-law vocabulary parameterized by Aequitas quantities and Eunomia scalars. |
 | Domain | [`prometheus`](repos/prometheus) | Species mass balance, stoichiometric mass-action kinetics, reaction enthalpy, and zero-dimensional network integration. |
@@ -182,6 +183,7 @@ flowchart TB
         hyperion
         horae
         iris
+        kleio
         panacea
         athena
         proteus
@@ -209,6 +211,7 @@ flowchart TB
     metis --> consus
     ritk --> consus
     consus --> apollo
+    kleio --> consus
     Integrators --> Compute
     Domains --> Compute
     Compute --> Foundation
@@ -271,6 +274,7 @@ parallel. `consus-raster` uses `apollo-dctdst-core` for JPEG inverse DCT.
 | Tensors and autodiff | `coeus` | Owns tensor semantics, differentiation, neural-network operations, and optimizers. |
 | Geometry and meshes | `gaia` | Owns geometric predicates, topology, and mesh generation. |
 | Scientific persistence | `consus` | Owns storage formats, bounded raster codecs, compression, and persistent scientific data exchange. |
+| Relational records | `kleio` | Owns schema, keys, queries, transactions and recovery of keyed records through its transactional profile. Consus owns scientific formats and compression, and consumers own the meaning of their rows. |
 | Visualization contracts | `iris` | Owns normalized color laws, fixed lookup-table construction, borrowed series/scalar-field views, and render-backend contracts; file formats, domain interpretation, UI state, and device mechanics remain with their providers and consumers. |
 | Medical imaging | `ritk` | Owns medical image formats, processing, registration, medical-image presentation, and VTK data models; generic JPEG bytes use the Consus raster provider. |
 | Material properties | `proteus` | Owns validated material properties, material identity, and static constitutive-law contracts over Aequitas quantities and Eunomia scalars. |
@@ -328,6 +332,7 @@ Classical names describe bounded contexts rather than implementation variants.
 | `horae` | The Horae, goddesses of seasons and ordered time | Time integration, event clocks, and subcycle policy. |
 | `hyperion` | Hyperion, Titan associated with heavenly light | Photon and optical interaction laws. |
 | `iris` | Iris, messenger goddess associated with the rainbow | Domain-neutral visualization and diagnostic-view contracts. |
+| `kleio` | Kleio (Clio), Muse of history | Relational records, transactions and recovery. |
 | `leto` | Leto, mother of Apollo and daughter of Coeus | Shared array substrate between transform and tensor domains. |
 | `melinoe` | Melinoe, an underworld goddess associated with phantoms | Zero-sized phantom capability evidence. |
 | `mnemosyne` | Mnemosyne, Titaness of memory | Allocation and memory management. |
@@ -368,6 +373,12 @@ Panacea's first Atlas consumer is the
 The [promotion charter](docs/adr/0074-panacea-pharmacology-promotion.md)
 records the evidence, analytical tracer, and compartment transport boundary.
 Panacea's roadmap covers additional pharmacokinetic models.
+
+Kleio's first Atlas consumer is the
+[relational storage reference](verification/kleio-reference/README.md).
+[ADR 0078](docs/adr/0078-kleio-relational-storage-admission.md) admits its
+transactional profile and nothing else. Its roadmap covers batched log
+writes, bounded recovery and secondary indexes.
 
 The roadmap optimizes ownership, not package count. A new repository is an
 outcome of consolidation only when it replaces code in existing packages and

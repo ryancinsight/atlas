@@ -23,9 +23,9 @@ Atlas is a meta-repo, so its public API is not a crate. It is what 30 members co
 | 1 | V1 definition accepted | Not met | ADR 0072 is Proposed; ADR 0073 too |
 | 2 | Atlas releases are tagged and changelogged | Not met | 0 tags; CHANGELOG has only Unreleased |
 | 3 | Reusable workflows have a versioned contract (for example `@v1`) | Not met | RITK calls 8 Atlas workflows at 9 raw SHAs; two different SHAs for `semver-gate.yml` |
-| 4 | Member set frozen | Not met | Panacea joined Dec 8 (plan says 29, `.gitmodules` has 30); Astrape proposed in #959 |
-| 5 | Every member qualified in the register | Not met | 31 rows, all `not_qualified`, 0 evidence records |
-| 6 | Critical features pass end to end | Not met | 71 feature IDs registered; no receipts |
+| 4 | Member set frozen | Not met | Panacea joined Dec 8 and Kleio is registered under [ADR 0078](../../adr/0078-kleio-relational-storage-admission.md) (plan says 29, `.gitmodules` has 31); Astrape proposed in #959 |
+| 5 | Every member qualified in the register | Not met | 32 rows, all `not_qualified`, 0 evidence records |
+| 6 | Critical features pass end to end | Not met | 73 feature IDs registered; no receipts |
 | 7 | Pins coherent and current | Partly | Stack overlay aligned; pin-drift blocks PRs over 10 members' drift |
 | 8 | One GPU and provider version per stack | Pending | #956 adds the guard and reaches zero mismatches; not merged |
 | 9 | Debt ratchets at or near zero for release-blocking classes | Not met | 339 production unwraps, 446 allow sites, 213 type-suffixed clones (totals in the conformance baseline) |
