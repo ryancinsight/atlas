@@ -23,7 +23,7 @@ Atlas is a meta-repo, so its public API is not a crate. It is what 31 members co
 | 1 | V1 definition accepted | Not met | ADR 0072 is Proposed; ADR 0073 too |
 | 2 | Atlas releases are tagged and changelogged | Not met | 0 tags; CHANGELOG has only Unreleased |
 | 3 | Reusable workflows have a versioned contract (for example `@v1`) | Not met | RITK calls 8 Atlas workflows at 9 raw SHAs; two different SHAs for `semver-gate.yml` |
-| 4 | Member set frozen | Not met | Panacea joined Dec 8 and Kleio is registered under [ADR 0078](../../adr/0078-kleio-relational-storage-admission.md) (plan says 29, `.gitmodules` has 31); Astrape proposed in #959 |
+| 4 | Member set frozen | Withdrawn | There is no member freeze (decision 3). Atlas has 31 members, with Panacea and Kleio the latest |
 | 5 | Every member qualified in the register | Not met | 32 rows, all `not_qualified`, 0 evidence records |
 | 6 | Critical features pass end to end | Not met | 73 feature IDs registered; no receipts |
 | 7 | Pins coherent and current | Partly | Stack overlay aligned; pin-drift blocks PRs over 10 members' drift |
@@ -184,7 +184,7 @@ The [consolidation plan](consolidation-plan.md) (2026-12-19) gives every shared 
 | 0.1.6 | Fix #950: conformance job records success before it expires | Job time measured against its bound | Three consecutive green scheduled runs | Parallel |
 | 0.1.7 | Hosted receipt for the pin-deadline repair (row 0.1.10) | Reviewer named in backlog | Scheduled run log attached | Parallel |
 | 0.1.8 | Accept ADR 0072 with the 1.0 parity scope written in | Ryan signs off the ADR text | ADR 0072 status Accepted | Ryan: D1, D2 |
-| 0.1.9 | Freeze membership at 30, or at 31 with Kleio if decision 12 says so; record the #959 Astrape decision; name maintainers per handoff (row 0.1.0) | Register and `.gitmodules` agree | Register rows match the frozen count plus Atlas; #959 resolved | Ryan: D3, D12 |
+| 0.1.9 | Record the #959 Astrape decision; name maintainers per handoff (row 0.1.0) | Register and `.gitmodules` agree | One register row per member plus Atlas; #959 resolved | Ryan: #959 |
 | 0.1.10 | Manifest sources, default-branch drift, artifact lines (rows 0.1.1 to 0.1.3) | Drift classified per member | Drift table current at the new pins | After 0.1.9 |
 | 0.1.11 | Critical-feature inventory review with owners (row 0.1.4) | Independent reviewer per feature | 73 features each have an owner and reviewer | After 0.1.9 |
 | 0.1.12 | WP-001 and WP-002 against the scoped parity denominator (rows 0.1.5, 0.1.6) | Parity check passes | Denominator matches the D2 scope | After 0.1.8 |
@@ -348,13 +348,13 @@ Then v1.0.0-beta.1, v1.0.0-rc.1 and v1.0.0 as sprints.md already defines. After 
 
 ## Decisions
 
-On 2026-12-13 Ryan adopted the suggested answer for decisions 1 to 5, 9 and 10. Decisions 6 to 8 stay open until the patch named. Decision 1 still needs Ryan's sign-off on the ADR 0072 text at 0.1.8.
+On 2026-12-13 Ryan adopted the suggested answer for decisions 1, 2, 4, 5, 9 and 10. Decision 3 was listed here too, by mistake: Ryan confirmed on 2026-12-25 that there is no member freeze. Decisions 6 to 8 stay open until the patch named. Decision 1 still needs Ryan's sign-off on the ADR 0072 text at 0.1.8.
 
 | # | Decision | Options | Adopted or suggested | Needed by |
 | --- | --- | --- | --- | --- |
 | 1 | Accept ADR 0072 as the definition of v1 | Accept; revise; replace | Accept, with decision 2's parity scope written in | 0.1.8 |
 | 2 | Full four-framework parity as a 1.0 gate | Gate 1.0 on full parity; gate on critical features only and move full parity to 1.x | Critical features for 1.0; full parity as a 1.x track | 0.1.8 (and 0.8.9) |
-| 3 | Freeze the member set | Freeze now at 30; allow new members until v0.9.0; allow anytime | Freeze at 30 for 1.0; Astrape (#959) starts after 1.0 or as an unregistered incubator | 0.1.9 |
+| 3 | Freeze the member set | Freeze at a fixed count; allow new members | Withdrawn: no freeze. A member joins when its ADR is accepted; Astrape (#959) is decided on its own | n/a |
 | 4 | Pin-drift gate scope | Whole stack on every PR (today); changed members on PRs plus a scheduled whole-stack check and weekly pin train | Changed members on PRs plus the weekly train, which keeps every pin current | 0.1.17 |
 | 5 | Versioned workflow contract | Tags such as `@v1` on reusable workflows; keep raw SHAs | Tags, starting as `v1-beta` in v0.2 | 0.2.0 |
 | 6 | ADR 0073 (Eunomia, Leto, Coeus vertical consolidation) | Accept; reject | Decide before Coeus freezes | 0.4.0 |
@@ -367,6 +367,6 @@ On 2026-12-13 Ryan adopted the suggested answer for decisions 1 to 5, 9 and 10. 
 
 **11. Activations.** Decision 10 gave activations to Hephaestus, but Hephaestus depends on Leto, so Leto's CPU activations can't delegate to it. Adopted on 2026-12-20: the activation op types and scalar math are defined once in Leto, and Hephaestus provides device kernels for those types. This replaces decision 10's answer for activations and changes 0.2.15.
 
-**12. Kleio's admission and the freeze (open).** Decision 3 froze membership at 30. Kleio was registered as the 31st package on 2026-12-24 (#991). Ryan still has to record two things: whether the freeze moves to 31, and whether he accepts [ADR 0078](../../adr/0078-kleio-relational-storage-admission.md), which admits Kleio's transactional profile before Kleio #64 and #65 are closed. This is needed by 0.1.9.
+**12. Kleio joins Atlas.** Ryan confirmed on 2026-12-25 that Kleio is being integrated. It is the 31st member (#991). [ADR 0078](../../adr/0078-kleio-relational-storage-admission.md) admits its transactional profile first; concurrent readers (Kleio #64) and the legacy engine (Kleio #65) stay open for later admissions.
 
-With decisions 2 and 3 adopted, v0.8 shrinks to hardware, performance and recovery, and the critical path becomes the viewer chain and the Harmonia edge rather than parity.
+With decision 2 adopted, v0.8 shrinks to hardware, performance and recovery, and the critical path becomes the viewer chain and the Harmonia edge rather than parity.
