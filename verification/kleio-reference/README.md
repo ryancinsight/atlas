@@ -11,6 +11,10 @@ See [ADR 0078](../../docs/adr/0078-kleio-relational-storage-admission.md).
 - `tests/durability.rs` kills a writer process inside a transaction. Its
   commits must survive, its open transaction must not, and a second writer
   must be refused while the first lives.
+- `tests/synthetic_catalog.rs` exercises the catalog consumer boundary: it
+  publishes revision B on top of A, rejects a fresh revision ID C expecting
+  stale parent A, reopens to confirm B remains current and C absent, publishes
+  C on top of B, and verifies recovery after a torn trailing WAL append.
 - `check_graph.py` checks that Atlas builds the recorded Kleio commit, that
   embedding it brings no async runtime, HTTP client or server, and that Kleio
   takes its checksum from Consus and its hash from Moirai.

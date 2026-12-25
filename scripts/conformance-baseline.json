@@ -1178,7 +1178,7 @@
     "reexport_shims": 0,
     "root_sprawl": 0,
     "root_sprawl_untracked": 0,
-    "scattered_containers": 20,
+    "scattered_containers": 0,
     "second_output_root": 0,
     "seqcst_production": 6,
     "sleep_synced_tests": 11,

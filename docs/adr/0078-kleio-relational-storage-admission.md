@@ -1,6 +1,6 @@
 # ADR 0078: Admit Kleio's transactional profile for relational storage
 
-- Status: Proposed
+- Status: Accepted
 - Date: 2026-12-24
 - Class: `[arch]`
 - Relates to: [ADR 0056](0056-new-construction-promotion-path.md) and
@@ -23,7 +23,9 @@ write-ahead log.
 Register Kleio as a domain provider, and admit its transactional profile
 only. The admission covers one integer primary key with integer and text
 columns, inserts, updates and deletes by primary key, explicit and implicit
-transactions, one exclusive writer, and reopening after a crash. Kleio's
+transactions, one exclusive writer, and reopening after a crash (including
+removal of an unfinished trailing WAL append via Kleio #132 and
+`Connection::removed_log_bytes()`). Kleio's
 [profile document](https://github.com/ryancinsight/kleio/blob/main/docs/transactional-profile-v1.md)
 states the limits.
 
@@ -44,7 +46,7 @@ an amendment with its own evidence.
 | --- | --- |
 | 1. Unowned, stated context | Kleio owns schema, constraints, queries, transactions and recovery of keyed records. Consus keeps scientific formats and compression, Moirai scheduling and hashing, Mnemosyne allocation. Kleio sits beside Consus in the domain layer |
 | 2. Named driver | The registered-workspace catalog: it appends dataset revisions, refuses stale ones and must survive a crash |
-| 3. First consumer | [The Atlas reference](../../verification/kleio-reference/README.md), on synthetic identifiers. RITK keeps asset formats, revision checks and geometry |
+| 3. First consumer | [The Atlas reference](../../verification/kleio-reference/README.md), on synthetic identifiers, including stale-revision rejection and torn-append reopen in `tests/synthetic_catalog.rs`. RITK keeps asset formats, revision checks and geometry |
 | 4. Complete vertical slice | The profile parses, checks, logs, commits, recovers and reads back real rows |
 | 5. Independent oracle | SQLite, run on the same histories statement by statement. A database has no closed form, and SQLite shares no code with Kleio |
 | 6. Inward, acyclic direction | `check_graph.py` resolves the recorded commit through Cargo. Kleio takes its checksum from Consus and its hash from Moirai, and brings no async runtime, HTTP client or server into an embedding |
@@ -57,12 +59,16 @@ stores integers and text and computes nothing physical, so neither applies.
 
 - Atlas gains a relational owner. Members that need keyed, transactional
   records use it instead of adding their own store.
-- The conformance baseline records Kleio's inherited debt at admission. The
-  ratchet only lets it fall.
-- The legacy engine stays in the repository. Kleio
-  [#64](https://github.com/ryancinsight/kleio/issues/64) and
-  [#65](https://github.com/ryancinsight/kleio/issues/65) track its
-  qualification.
+- The conformance baseline records Kleio's inherited debt at admission, with
+  all 20 previously detected production scattered-container sites resolved
+  prior to pin refresh (`scattered_containers: 0`). The ratchet only lets
+  counts fall.
+- The legacy engine, concurrent readers, indexed/decimal profiles, broader SQL,
+  and dependency consolidation remain outside this initial admission. Kleio
+  [#64](https://github.com/ryancinsight/kleio/issues/64),
+  [#65](https://github.com/ryancinsight/kleio/issues/65), and
+  [#94](https://github.com/ryancinsight/kleio/issues/94) remain open and gate
+  unrestricted admission and subsequent phases.
 - The profile keeps its whole log and rebuilds its index on every open, so
   opening slows as history grows. Kleio
   [#124](https://github.com/ryancinsight/kleio/issues/124) covers its
