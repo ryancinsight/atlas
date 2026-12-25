@@ -1,9 +1,9 @@
 //! Synthetic catalog consumer-boundary tests for Kleio's transactional profile.
 //!
-//! Exercises the exact guarantee named in ADR 0078: publishing a fresh revision ID
-//! with a stale expected parent must be rejected (without relying on a duplicate
-//! primary key), leaving the committed head intact across reopen, and a torn
-//! trailing WAL append must reopen cleanly without losing committed revisions.
+//! The catalog refuses a fresh revision ID whose expected parent is stale. It has
+//! inserted the row by then, so Kleio's rollback must undo it and leave the committed
+//! head intact across reopening. A torn trailing WAL append must reopen cleanly
+//! without losing committed revisions.
 use kleio::{Connection, QueryResult, Value};
 use std::collections::BTreeMap;
 use std::path::Path;
@@ -83,19 +83,20 @@ fn publish_revision(
     digest: &str,
 ) -> Result<(), String> {
     db.execute("BEGIN").map_err(|e| e.to_string())?;
-    let head = current_head(db);
-    if head != expected_parent {
-        db.execute("ROLLBACK").map_err(|e| e.to_string())?;
-        return Err(format!(
-            "stale parent revision: expected {expected_parent}, found {head}"
-        ));
-    }
     let insert = format!(
         "INSERT INTO revisions VALUES ({new_id}, {expected_parent}, '{subject}', '{digest}')"
     );
     if let Err(err) = db.execute(&insert) {
         let _ = db.execute("ROLLBACK");
         return Err(err.to_string());
+    }
+    // The row is already in the transaction, so a refusal depends on Kleio's rollback.
+    let head = current_head(db);
+    if head != expected_parent {
+        db.execute("ROLLBACK").map_err(|e| e.to_string())?;
+        return Err(format!(
+            "stale parent revision: expected {expected_parent}, found {head}"
+        ));
     }
     let update = format!("UPDATE cataloghead SET headid = {new_id} WHERE slot = 1");
     if let Err(err) = db.execute(&update) {
@@ -126,6 +127,9 @@ fn synthetic_catalog_rejects_stale_revision_and_preserves_committed_head_across_
         err.contains("stale parent revision: expected 1, found 2"),
         "unexpected rejection message: {err}"
     );
+
+    // The connection is still open, so only the rollback can have removed C.
+    assert!(!all_revisions(&mut db).contains_key(&3));
 
     // 4. Reopen and verify committed head B remains current and C is absent.
     drop(db);

@@ -24,6 +24,8 @@ DIRECT = {
     "toml",
     "uuid",
 }
+# In a browser, Kleio also needs these two.
+BROWSER = {"getrandom", "wasm-bindgen"}
 # The same promise for what those dependencies bring in turn.
 FORBIDDEN = {"tokio", "async-std", "async-executor", "smol", "hyper", "openssl-sys"}
 
@@ -81,7 +83,10 @@ require(not found, f"Kleio brings {', '.join(sorted(found))} into an embedding")
 direct = {packages[package]["name"] for package in runtime(kleio)}
 for name in ("consus-compression", "moirai-crypto"):
     require(name in direct, f"Kleio must take {name} from its owner")
-require(direct <= DIRECT, f"Kleio gained {', '.join(sorted(direct - DIRECT))}")
+# The manifest names the dependencies of every platform, and the optional ones.
+declared = {entry["name"] for entry in packages[kleio]["dependencies"] if entry["kind"] is None}
+gained = (direct | declared) - DIRECT - BROWSER
+require(not gained, f"Kleio gained {', '.join(sorted(gained))}")
 for package in closure - {kleio}:
     require(packages[package]["source"] == REGISTRY, f"{package} must come from crates.io")
 print("the Kleio dependency boundary holds")
