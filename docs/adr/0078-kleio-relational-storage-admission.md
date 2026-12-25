@@ -57,7 +57,7 @@ with it. Widening the admission needs an amendment with its own evidence.
 | ADR 0056 condition | Evidence |
 | --- | --- |
 | 1. Unowned, stated context | Kleio owns schema, constraints, queries, transactions and recovery of keyed records. Consus keeps scientific formats and compression, Moirai scheduling and hashing, Mnemosyne allocation. Kleio sits beside Consus in the domain layer |
-| 2. Named driver | An offline registered-workspace catalog, proposed in Kleio's [transition plan](https://github.com/ryancinsight/kleio/blob/c8d0398fe35dec97f17e4dcff6f79959b53639a4/docs/kleio-transition.md). It appends dataset revisions, refuses stale ones and must survive a crash. The reference's `tests/synthetic_catalog.rs` and Kleio's own [catalog test](https://github.com/ryancinsight/kleio/blob/c8d0398fe35dec97f17e4dcff6f79959b53639a4/tests/opensdt_synthetic_catalog.rs) exercise that contract on synthetic records. No Atlas member depends on it yet |
+| 2. Named driver | An offline registered-workspace catalog, proposed in Kleio's [transition plan](https://github.com/ryancinsight/kleio/blob/c8d0398fe35dec97f17e4dcff6f79959b53639a4/docs/kleio-transition.md). It appends dataset revisions, refuses stale ones and must survive a crash. The catalog itself decides what is stale; Kleio undoes the refused revision. The reference's `tests/synthetic_catalog.rs` and Kleio's own [catalog test](https://github.com/ryancinsight/kleio/blob/c8d0398fe35dec97f17e4dcff6f79959b53639a4/tests/opensdt_synthetic_catalog.rs) exercise that contract on synthetic records. No Atlas member depends on it yet |
 | 3. First consumer | [The Atlas reference](../../verification/kleio-reference/README.md), on synthetic identifiers. RITK keeps asset formats, revision checks and geometry |
 | 4. Complete vertical slice | The profile parses, checks, logs, commits, recovers and reads back real rows |
 | 5. Analytical oracle | A keyed table is a finite map, so a small model predicts the status and the rows of every statement. `check_histories.py` compares Kleio with that model. SQLite must agree as well, as a second and differential check |
@@ -85,14 +85,17 @@ This record admits the profile first and leaves the legacy engine out. The
 three issues stay open and still gate any wider admission.
 
 **The member freeze.** The [v1 roadmap](../coordination/v1-release/roadmap.md)
-froze the set at 30 members for 1.0 on 2026-12-13. Kleio makes it 31.
+froze the set at 30 members for 1.0 on 2026-12-13. Kleio makes it 31, and
+decision 12 there is open until the freeze is confirmed or moved.
 
 ## Consequences
 
 - Atlas gains a relational owner. Members that need keyed, transactional
   records use it instead of adding their own store.
 - The conformance baseline records Kleio's inherited debt at admission. The
-  ratchet only lets it fall. Its 20 scattered containers were removed first.
+  ratchet only lets it fall. Of its 20 scattered containers, 16 were removed
+  first. The other four were respelled in a form that the scan does not count
+  (Kleio [#136](https://github.com/ryancinsight/kleio/issues/136)).
 - The legacy engine stays in the repository, unqualified.
 - The profile keeps its whole log and rebuilds its index on every open, so
   opening slows as history grows. Kleio

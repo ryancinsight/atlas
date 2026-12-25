@@ -13,12 +13,12 @@ See [ADR 0078](../../docs/adr/0078-kleio-relational-storage-admission.md).
   commits must survive, its open transaction must not, and a second connection
   must be refused while the first lives. Power failure is not tested.
 - `tests/synthetic_catalog.rs` exercises the catalog consumer boundary: it
-  publishes revision B on top of A, rejects a fresh revision ID C expecting
-  stale parent A, reopens to confirm B remains current and C absent, publishes
-  C on top of B, and verifies recovery after a torn trailing WAL append.
+  publishes revision B on top of A, then inserts a revision C that expects the
+  stale parent A. The catalog code detects that and rolls back. After reopening,
+  B is still current and C is absent. It then publishes C on top of B, and verifies recovery after a torn trailing WAL append.
 - `check_graph.py` checks that Atlas builds the recorded Kleio commit, that
-  Kleio depends only on an allowed list of crates, none of them an async
-  runtime, HTTP client or server, and that it takes its checksum from Consus
+  Kleio depends only on an allowed list of crates on every platform, none of
+  them an async runtime, HTTP client or server, and that it takes its checksum from Consus
   and its hash from Moirai.
 
 Run from an Atlas checkout with Rust 1.97.0 and Python 3.11 or newer. Cargo
