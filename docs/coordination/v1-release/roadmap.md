@@ -4,7 +4,7 @@ Status: planning baseline, audited at `baff919` on 2026-12-13. Patch numbers are
 
 ## Where atlas stands
 
-Atlas is at the start of its own v1 plan: 2 of 94 sprint exits are checked, and none of the 32 rows in the qualification register (31 members plus Atlas) has any qualification evidence yet. The plan already sequences nine 0.x minors before beta, RC and 1.0.0, and that spine is sound. This roadmap keeps it and breaks each minor into the patch releases that actually ship: 131 in all, each one reviewed, revised, merged and tagged on its own. That includes four that fix the Coeus and Leto gaps RITK was going to work around, and 14 that hunt down code duplicated between members on a schedule, and 8 that move Kwavers, CFDrs and the rest of the stack onto shared owners ([consolidation plan](consolidation-plan.md)). Eleven decisions gate specific patches; seven were settled on 2026-12-13 and decision 11 on 2026-12-20, and most of the remaining patches can run in parallel lanes.
+Atlas is at the start of its own v1 plan: 2 of 94 sprint exits are checked, and none of the 32 rows in the qualification register (31 members plus Atlas) has any qualification evidence yet. The plan already sequences nine 0.x minors before beta, RC and 1.0.0, and that spine is sound. This roadmap keeps it and breaks each minor into the patch releases that actually ship: 131 in all, each one reviewed, revised, merged and tagged on its own. That includes four that fix the Coeus and Leto gaps RITK was going to work around, and 14 that hunt down code duplicated between members on a schedule, and 8 that move Kwavers, CFDrs and the rest of the stack onto shared owners ([consolidation plan](consolidation-plan.md)). Twelve decisions gate specific patches; seven were settled on 2026-12-13 and decision 11 on 2026-12-20, and most of the remaining patches can run in parallel lanes.
 
 Three things matter more than the remaining checklist rows:
 
@@ -367,6 +367,6 @@ On 2026-12-13 Ryan adopted the suggested answer for decisions 1 to 5, 9 and 10. 
 
 **11. Activations.** Decision 10 gave activations to Hephaestus, but Hephaestus depends on Leto, so Leto's CPU activations can't delegate to it. Adopted on 2026-12-20: the activation op types and scalar math are defined once in Leto, and Hephaestus provides device kernels for those types. This replaces decision 10's answer for activations and changes 0.2.15.
 
-**12. Kleio and the freeze (open).** Decision 3 froze membership at 30. Kleio was registered as the 31st package on 2026-12-24 ([ADR 0078](../../adr/0078-kleio-relational-storage-admission.md), #991). Ryan still has to record whether the freeze moves to 31. This is needed by 0.1.9.
+**12. Kleio's admission and the freeze (open).** Decision 3 froze membership at 30. Kleio was registered as the 31st package on 2026-12-24 (#991). Ryan still has to record two things: whether the freeze moves to 31, and whether he accepts [ADR 0078](../../adr/0078-kleio-relational-storage-admission.md), which admits Kleio's transactional profile before Kleio #64 and #65 are closed. This is needed by 0.1.9.
 
 With decisions 2 and 3 adopted, v0.8 shrinks to hardware, performance and recovery, and the critical path becomes the viewer chain and the Harmonia edge rather than parity.

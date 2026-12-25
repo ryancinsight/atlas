@@ -17,7 +17,7 @@ See [ADR 0078](../../docs/adr/0078-kleio-relational-storage-admission.md).
   stale parent A. The catalog code detects that and rolls back. After reopening,
   B is still current and C is absent. It then publishes C on top of B, and verifies recovery after a torn trailing WAL append.
 - `check_graph.py` checks that Atlas builds the recorded Kleio commit, that
-  Kleio depends only on an allowed list of crates on every platform, none of
+  Kleio's normal dependencies are on an allowed list for every platform, none of
   them an async runtime, HTTP client or server, and that it takes its checksum from Consus
   and its hash from Moirai.
 

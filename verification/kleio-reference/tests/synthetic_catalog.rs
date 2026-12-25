@@ -128,6 +128,9 @@ fn synthetic_catalog_rejects_stale_revision_and_preserves_committed_head_across_
         "unexpected rejection message: {err}"
     );
 
+    // The connection is still open, so only the rollback can have removed C.
+    assert!(!all_revisions(&mut db).contains_key(&3));
+
     // 4. Reopen and verify committed head B remains current and C is absent.
     drop(db);
     let mut reopened = Connection::open_transactional(&directory).unwrap();
