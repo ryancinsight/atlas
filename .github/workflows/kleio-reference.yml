@@ -22,7 +22,8 @@ jobs:
   reference:
     name: Verify the Kleio reference and dependency boundary
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # bound: 70 s (run 51697020849) -> 5 min = 4.285x
+    timeout-minutes: 5
     steps:
       - uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
         with:
