@@ -84,10 +84,6 @@ admission until #64, #65 and the ADR 0056 gates pass. Both issues are open:
 This record admits the profile first and leaves the legacy engine out. The
 three issues stay open and still gate any wider admission.
 
-**The member freeze.** The [v1 roadmap](../coordination/v1-release/roadmap.md)
-froze the set at 30 members for 1.0 on 2026-12-13. Kleio makes it 31, and
-decision 12 there is open until the freeze is confirmed or moved.
-
 ## Consequences
 
 - Atlas gains a relational owner. Members that need keyed, transactional
