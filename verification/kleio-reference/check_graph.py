@@ -10,8 +10,22 @@ import subprocess
 import sys
 
 REGISTRY = "registry+https://github.com/rust-lang/crates.io-index"
-# Embedding the engine must not bring an async runtime, an HTTP client or a server.
-FORBIDDEN = {"tokio", "async-std", "smol", "hyper", "reqwest", "axum", "openssl-sys"}
+# What Kleio itself may depend on. Embedding the engine must not bring an async
+# runtime, an HTTP client or a server, so a new dependency needs a decision here.
+DIRECT = {
+    "async-trait",
+    "consus-compression",
+    "moirai-crypto",
+    "rand",
+    "serde",
+    "serde_json",
+    "serde_with",
+    "tempfile",
+    "toml",
+    "uuid",
+}
+# The same promise for what those dependencies bring in turn.
+FORBIDDEN = {"tokio", "async-std", "async-executor", "smol", "hyper", "openssl-sys"}
 
 
 def require(condition: bool, message: str) -> None:
@@ -64,9 +78,10 @@ found = FORBIDDEN & {packages[package]["name"] for package in closure}
 require(not found, f"Kleio brings {', '.join(sorted(found))} into an embedding")
 
 # Kleio takes its checksum and hash from the owning Atlas members.
-providers = {packages[package]["name"]: package for package in runtime(kleio)}
+direct = {packages[package]["name"] for package in runtime(kleio)}
 for name in ("consus-compression", "moirai-crypto"):
-    require(name in providers, f"Kleio must take {name} from its owner")
+    require(name in direct, f"Kleio must take {name} from its owner")
+require(direct <= DIRECT, f"Kleio gained {', '.join(sorted(direct - DIRECT))}")
 for package in closure - {kleio}:
     require(packages[package]["source"] == REGISTRY, f"{package} must come from crates.io")
 print("the Kleio dependency boundary holds")

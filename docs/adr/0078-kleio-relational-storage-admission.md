@@ -13,21 +13,32 @@ scientific file formats: it writes arrays and archives, and has no
 constraints, no multi-row commit and no crash recovery of partial updates.
 Applications that register revisions of datasets need those three.
 
-Kleio, formerly OxiDB, holds two engines. The legacy one is a broad prototype
-whose transactions and formats are not qualified. The transactional profile,
-`Connection::open_transactional`, is a small one with a single authoritative
-write-ahead log.
+Kleio, formerly OxiDB, can be opened in two ways. Its legacy constructors
+reach a broad prototype whose transactions and formats are not qualified. The
+transactional profile, `Connection::open_transactional`, runs the same
+executor and key-value store under stricter rules: one authoritative
+write-ahead log, an exclusive lock on its directory, and a short list of
+statements, checked before they run.
 
 ## Decision
 
 Register Kleio as a domain provider, and admit its transactional profile
-only. The admission covers one integer primary key with integer and text
-columns, inserts, updates and deletes by primary key, explicit and implicit
-transactions, one exclusive writer, and reopening after a crash (including
-removal of an unfinished trailing WAL append via Kleio #132 and
-`Connection::removed_log_bytes()`). Kleio's
-[profile document](https://github.com/ryancinsight/kleio/blob/main/docs/transactional-profile-v1.md)
-states the limits.
+only. The admission covers:
+
+- One integer primary key with integer and text columns
+- Inserts, updates and deletes by primary key, in explicit and implicit
+  transactions
+- One connection at a time. While it is open, every other one is refused,
+  even to read
+- Reopening after the process dies, also in the middle of an append to the log.
+  `Connection::removed_log_bytes` then reports the size of the unfinished record
+  that opening removed
+
+Kleio's [profile document](https://github.com/ryancinsight/kleio/blob/c8d0398fe35dec97f17e4dcff6f79959b53639a4/docs/transactional-profile-v1.md)
+at the pinned commit states the limits. Two of them matter most. Nothing
+beyond the file sync contract is claimed for a power failure. SQL text cannot
+yet hold a negative number or an apostrophe inside a string; both work as
+bound parameters (Kleio [#133](https://github.com/ryancinsight/kleio/issues/133)).
 
 Outside the admission:
 
@@ -37,38 +48,52 @@ Outside the admission:
 - Production, clinical or patient data
 - Publication to crates.io
 
-No member may depend on Kleio's legacy surface. Widening the admission needs
-an amendment with its own evidence.
+A member that depends on Kleio may use the profile alone. No check enforces
+this yet, because no member depends on Kleio; the first one brings that check
+with it. Widening the admission needs an amendment with its own evidence.
 
 ## The new-construction gate
 
 | ADR 0056 condition | Evidence |
 | --- | --- |
 | 1. Unowned, stated context | Kleio owns schema, constraints, queries, transactions and recovery of keyed records. Consus keeps scientific formats and compression, Moirai scheduling and hashing, Mnemosyne allocation. Kleio sits beside Consus in the domain layer |
-| 2. Named driver | The registered-workspace catalog: it appends dataset revisions, refuses stale ones and must survive a crash |
-| 3. First consumer | [The Atlas reference](../../verification/kleio-reference/README.md), on synthetic identifiers, including stale-revision rejection and torn-append reopen in `tests/synthetic_catalog.rs`. RITK keeps asset formats, revision checks and geometry |
+| 2. Named driver | An offline registered-workspace catalog, proposed in Kleio's [transition plan](https://github.com/ryancinsight/kleio/blob/c8d0398fe35dec97f17e4dcff6f79959b53639a4/docs/kleio-transition.md). It appends dataset revisions, refuses stale ones and must survive a crash. The reference's `tests/synthetic_catalog.rs` and Kleio's own [catalog test](https://github.com/ryancinsight/kleio/blob/c8d0398fe35dec97f17e4dcff6f79959b53639a4/tests/opensdt_synthetic_catalog.rs) exercise that contract on synthetic records. No Atlas member depends on it yet |
+| 3. First consumer | [The Atlas reference](../../verification/kleio-reference/README.md), on synthetic identifiers. RITK keeps asset formats, revision checks and geometry |
 | 4. Complete vertical slice | The profile parses, checks, logs, commits, recovers and reads back real rows |
-| 5. Independent oracle | SQLite, run on the same histories statement by statement. A database has no closed form, and SQLite shares no code with Kleio |
-| 6. Inward, acyclic direction | `check_graph.py` resolves the recorded commit through Cargo. Kleio takes its checksum from Consus and its hash from Moirai, and brings no async runtime, HTTP client or server into an embedding |
+| 5. Analytical oracle | A keyed table is a finite map, so a small model predicts the status and the rows of every statement. `check_histories.py` compares Kleio with that model. SQLite must agree as well, as a second and differential check |
+| 6. Inward, acyclic direction | `check_graph.py` resolves the recorded commit through Cargo. Kleio takes its checksum from Consus and its hash from Moirai, and a list of allowed dependencies keeps async runtimes, HTTP clients and servers out |
 | 7. One delivery | The gitlink, catalog, naming, roadmap, records and verification move together |
 
 Condition 4 also asks for generic scalars and typed quantities. The profile
 stores integers and text and computes nothing physical, so neither applies.
 
+## What this overrides
+
+**Kleio's own order.** Kleio
+[#94](https://github.com/ryancinsight/kleio/issues/94) allows no Atlas
+admission until #64, #65 and the ADR 0056 gates pass. Both issues are open:
+
+- [#64](https://github.com/ryancinsight/kleio/issues/64) stays open because
+  an exclusive lock still prevents concurrent readers. It names the legacy
+  engine, but the admitted profile has the same limit.
+- [#65](https://github.com/ryancinsight/kleio/issues/65) asks to qualify the
+  legacy workspace before Atlas admission. The failures it lists are gone and
+  the workspace tests pass on three platforms, but nobody has recorded it as
+  qualified.
+
+This record admits the profile first and leaves the legacy engine out. The
+three issues stay open and still gate any wider admission.
+
+**The member freeze.** The [v1 roadmap](../coordination/v1-release/roadmap.md)
+froze the set at 30 members for 1.0 on 2026-12-13. Kleio makes it 31.
+
 ## Consequences
 
 - Atlas gains a relational owner. Members that need keyed, transactional
   records use it instead of adding their own store.
-- The conformance baseline records Kleio's inherited debt at admission, with
-  all 20 previously detected production scattered-container sites resolved
-  prior to pin refresh (`scattered_containers: 0`). The ratchet only lets
-  counts fall.
-- The legacy engine, concurrent readers, indexed/decimal profiles, broader SQL,
-  and dependency consolidation remain outside this initial admission. Kleio
-  [#64](https://github.com/ryancinsight/kleio/issues/64),
-  [#65](https://github.com/ryancinsight/kleio/issues/65), and
-  [#94](https://github.com/ryancinsight/kleio/issues/94) remain open and gate
-  unrestricted admission and subsequent phases.
+- The conformance baseline records Kleio's inherited debt at admission. The
+  ratchet only lets it fall. Its 20 scattered containers were removed first.
+- The legacy engine stays in the repository, unqualified.
 - The profile keeps its whole log and rebuilds its index on every open, so
   opening slows as history grows. Kleio
   [#124](https://github.com/ryancinsight/kleio/issues/124) covers its

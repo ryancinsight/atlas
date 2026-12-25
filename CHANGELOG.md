@@ -2,7 +2,7 @@
 
 ## Unreleased
 
-- [arch] Register Kleio for relational records and admit its transactional profile. An Atlas reference compares it with SQLite statement by statement, kills a writer inside a transaction, and checks the dependency boundary. [ADR 0078](docs/adr/0078-kleio-relational-storage-admission.md)
+- [arch] Register Kleio for relational records and admit its transactional profile. An Atlas reference compares every answer with a model of a keyed table and with SQLite, kills a writer inside a transaction, cuts a commit short in the log, and checks the dependency boundary. [ADR 0078](docs/adr/0078-kleio-relational-storage-admission.md)
 
 - [patch] Plan the move of Kwavers, CFDrs and the rest of the stack onto shared owners. The new [consolidation plan](docs/coordination/v1-release/consolidation-plan.md) gives each shared component one owner, lists the copies that move onto it and the 39 gaps owners fill first, orders the releases from one provider cohort (one Moirai line, 0.14 for most Moirai crates, Aequitas 0.12, Eunomia 0.13.6 and one Leto line) up to each consumer, and adds eight roadmap patches and decision 11, adopted on 2026-12-20: activation op types and scalar math in Leto, device kernels in Hephaestus. [ADR 0077](docs/adr/0077-rendering-and-presentation-ownership.md), accepted the same day, records rendering and presentation ownership: Métis takes Moirai's window, webview and DOM code, Moirai exposes a UI-thread wake hook, and Hephaestus owns render pipelines and browser WebGPU.
 

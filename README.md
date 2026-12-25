@@ -377,8 +377,8 @@ Panacea's roadmap covers additional pharmacokinetic models.
 Kleio's first Atlas consumer is the
 [relational storage reference](verification/kleio-reference/README.md).
 [ADR 0078](docs/adr/0078-kleio-relational-storage-admission.md) admits its
-transactional profile and nothing else. Its roadmap covers batched log
-writes, bounded recovery and secondary indexes.
+transactional profile and nothing else. Its open issues cover batched log
+writes, and negative numbers and apostrophes in SQL text.
 
 The roadmap optimizes ownership, not package count. A new repository is an
 outcome of consolidation only when it replaces code in existing packages and
