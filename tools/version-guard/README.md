@@ -39,6 +39,17 @@ directory yet. The most specific registered root owns a path; conflicting
 identities at that depth produce an error. The existing `.gitmodules` parser's
 path deduplication remains unchanged.
 
+## GPU stack coherence
+
+The integration sweep reads each registered member’s root Cargo.lock from the
+same worktree or remote commit as its manifests. It compares the resolved
+versions of `wgpu`, `hephaestus-core`, and `hephaestus-wgpu` across members,
+including optional and transitive packages in the locks. Hephaestus supplies
+the reference compatibility line. Cargo-compatible patch differences pass.
+The sweep also checks explicit GPU requirements, including registry pins and
+workspace aliases, so changing a pin without updating its lock produces a
+manifest finding. Lockfile findings identify the member and resolved version.
+
 ## Validation
 
 From the tool workspace, with the committed Rust version, run
