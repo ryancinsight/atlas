@@ -163,11 +163,26 @@ jobs:
               if (Test-Path $test) { throw 'Test path occupied' }
               Set-Content -Path $test -Value $source -Encoding UTF8
               try {
-                $json = cargo test --locked -p coeus-wgpu --test atlas_compare_795 --no-run --message-format=json-render-diagnostics
+                $target = Join-Path $env:RUNNER_TEMP "coeus795-$variant-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+                if (Test-Path $target) { throw 'Target directory already exists' }
+                $env:CARGO_TARGET_DIR = $target
+                $env:CARGO_BUILD_BUILD_DIR = Join-Path $target 'build-private'
+                $json = cargo test --target-dir $target --locked -p coeus-wgpu --test atlas_compare_795 --no-run --message-format=json-render-diagnostics
                 if ($LASTEXITCODE -ne 0) { throw "Build failed for $variant" }
-                $bins = @($json | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object { $_.reason -eq 'compiler-artifact' -and $_.target.name -eq 'atlas_compare_795' -and $_.executable })
+                $artifacts = @($json | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object { $_.reason -eq 'compiler-artifact' })
+                foreach ($crate in 'coeus_core','coeus_tensor','coeus_accelerator','coeus_wgpu') {
+                  $freshBuild = @($artifacts | Where-Object { $_.target.name -eq $crate -and !$_.fresh -and $_.manifest_path.StartsWith((Get-Location).Path, [StringComparison]::OrdinalIgnoreCase) })
+                  if ($freshBuild.Count -lt 1) { throw "Missing fresh $crate for $variant" }
+                  Write-Host "Verified fresh build $variant $crate"
+                }
+                $bins = @($artifacts | Where-Object { $_.reason -eq 'compiler-artifact' -and $_.target.name -eq 'atlas_compare_795' -and $_.executable })
                 if ($bins.Count -ne 1) { throw 'Test executable missing' }
                 $binaries[$variant] = $bins[0].executable
+                if (!$binaries[$variant].StartsWith($target,[StringComparison]::OrdinalIgnoreCase)) { throw 'Unexpected binary directory' }
+                $hash = (Get-FileHash -Algorithm SHA256 -LiteralPath $binaries[$variant]).Hash
+                Write-Host "Executable $variant $hash"
+                if ($variant -eq 'control795') { $baseHash = $hash }
+                elseif ($hash -eq $baseHash) { throw 'Identical binaries' }
               } finally {
                 Remove-Item -LiteralPath $test
               }
