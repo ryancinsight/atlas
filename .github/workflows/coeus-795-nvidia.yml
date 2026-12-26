@@ -1,0 +1,117 @@
+name: Coeus 795 NVIDIA validation
+on:
+  push:
+    branches: [ci/coeus-795-nvidia-436275846d]
+    paths: ['.github/workflows/coeus-795-nvidia.yml']
+permissions:
+  contents: read
+concurrency:
+  group: coeus-795-windows
+  cancel-in-progress: false
+jobs:
+  qualify:
+    if: github.repository == 'ryancinsight/atlas' && github.ref == 'refs/heads/ci/coeus-795-nvidia-436275846d' && github.actor == 'ryancinsight'
+    runs-on: [self-hosted, Windows, X64]
+    timeout-minutes: 65
+    env:
+      EXPECTED: 436275846d01e68d79e7cf88bcb8d1f1dfb0dc6a
+      WGPU_BACKEND: vulkan
+      HEPHAESTUS_WGPU_REQUIRE_DEVICE: '1'
+      CARGO_TERM_COLOR: never
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_TEST_OPT_LEVEL: '2'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - name: Require Aurora and NVIDIA
+        run: |
+          if ($env:RUNNER_NAME -ne 'SON-RC-AURORA') { throw 'Unexpected runner' }
+          $gpu = @(nvidia-smi --query-gpu=name,driver_version,memory.total --format=csv,noheader)
+          if ($LASTEXITCODE -ne 0 -or $gpu.Count -ne 1 -or $gpu[0] -notmatch 'NVIDIA') { throw 'Expected one NVIDIA device' }
+          $gpu
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ryancinsight/Coeus
+          ref: 436275846d01e68d79e7cf88bcb8d1f1dfb0dc6a
+          path: coeus795
+          persist-credentials: false
+      - name: Verify the exact review revision
+        working-directory: coeus795
+        id: pin
+        run: |
+          $head = git rev-parse HEAD
+          if ($LASTEXITCODE -ne 0 -or $head -ne $env:EXPECTED) { throw 'Wrong checkout' }
+          Write-Host "Coeus $head"
+      - name: Run the independent eager and checkpoint CPU oracle
+        working-directory: coeus795
+        run: |
+          $venv = Join-Path $env:RUNNER_TEMP "coeus795-$env:GITHUB_RUN_ID-$env:GITHUB_RUN_ATTEMPT"
+          if (Get-Command py -ErrorAction SilentlyContinue) {
+            py -3 -m venv $venv
+          } else {
+            python -m venv $venv
+          }
+          if ($LASTEXITCODE -ne 0) { throw 'Python venv unavailable' }
+          $exe = Join-Path $venv 'Scripts\python.exe'
+          & $exe --version
+          & $exe -m pip install --no-cache-dir --index-url https://download.pytorch.org/whl/cpu torch==2.8.0
+          if ($LASTEXITCODE -ne 0) { throw 'CPU wheel unavailable' }
+          & $exe crates/coeus-autograd/tests/mutation/pytorch.py
+          if ($LASTEXITCODE -ne 0) { throw 'PyTorch parity failed' }
+      - uses: dtolnay/rust-toolchain@4cda84d5c5c54efe2404f9d843567869ab1699d4
+        id: rust
+        if: "!cancelled() && steps.pin.outcome == 'success'"
+        with:
+          toolchain: 1.97.0
+      - name: Reuse the PR measurement loop with WGPU on the physical adapter
+        if: "!cancelled() && steps.rust.outcome == 'success'"
+        working-directory: coeus795
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $source = Get-Content -Raw crates/coeus-metal/tests/mutation_storage.rs
+          $source = $source.Replace('#![cfg(target_os = "macos")]','')
+          $source = $source.Replace('use coeus_metal::{metal_device, metal_storage_pool_stats, MetalBackend};','use coeus_accelerator::HephaestusProvider; use coeus_wgpu::WgpuBackend;')
+          $source = $source.Replace('MetalBackend','WgpuBackend').Replace('metal_storage_pool_stats()?','device.storage_pool_stats()')
+          $source = $source.Replace('let device = metal_device()?;', @'
+              let device = WgpuBackend::try_device()?;
+              let info = device.adapter_info().expect("adapter identity required");
+              println!("Physical adapter {} {:?} vendor={:#x}", info.name, info.backend, info.vendor);
+              assert_eq!(info.vendor, 0x10de);
+              assert_eq!(format!("{:?}", info.backend), "Vulkan");
+          '@
+          )
+          $source = $source.Replace('Metal bytes=', 'NVIDIA bytes=')
+          $test = 'crates/coeus-wgpu/tests/atlas_795.rs'
+          if (Test-Path $test) { throw 'Harness path already exists' }
+          Set-Content -Path $test -Value $source -Encoding UTF8
+          try {
+            $out = @(cargo test --locked -p coeus-wgpu --test atlas_795 -- --ignored --nocapture --test-threads=1)
+            $code = $LASTEXITCODE
+            $out
+            if ($code -ne 0 -or !($out -match 'test result: ok\. 1 passed')) { throw 'NVIDIA qualification failed or missing' }
+            foreach ($bytes in 4096,1048576,4194304) {
+              if (!($out -match "NVIDIA bytes=$bytes samples=31 .*unique_slab_requests=0 shared_slab_requests=31 shared_reused=31 ")) { throw "Missing measurements for $bytes" }
+            }
+          } finally {
+            Remove-Item -LiteralPath $test
+          }
+      - name: Run the three WGPU in-place regressions
+        if: "!cancelled() && steps.rust.outcome == 'success'"
+        working-directory: coeus795
+        run: |
+          $out = @(cargo test --locked -p coeus-wgpu --test wgpu_ops -- test_wgpu_assign_compacts_shared_rank_five_view test_wgpu_unary_assign_detaches_shared_view test_wgpu_partial_update_preserves_parent_and_shared_source --test-threads=1 --nocapture)
+          $code = $LASTEXITCODE
+          $out
+          if ($code -ne 0 -or !($out -match 'test result: ok\. 3 passed')) { throw 'WGPU tests failed or missing' }
+      - name: Check Rust gradients, mutation, allocation and provider tests
+        if: "!cancelled() && steps.rust.outcome == 'success'"
+        working-directory: coeus795
+        run: |
+          cargo test --locked -p coeus-autograd --test mutation --test index_select_adjoint --test checkpoint_and_distill
+          if ($LASTEXITCODE -ne 0) { throw 'Autograd tests failed' }
+          cargo test --locked -p coeus-accelerator -p coeus-core --lib storage
+          if ($LASTEXITCODE -ne 0) { throw 'Storage tests failed' }
+          $changes = git status --porcelain --untracked-files=no
+          if ($LASTEXITCODE -ne 0 -or $changes -or (git rev-parse HEAD) -ne $env:EXPECTED) { throw 'Checkout changed' }
