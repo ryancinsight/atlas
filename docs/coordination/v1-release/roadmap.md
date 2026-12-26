@@ -4,7 +4,7 @@ Status: planning baseline, audited at `baff919` on 2026-12-13. Patch numbers are
 
 ## Where atlas stands
 
-Atlas is at the start of its own v1 plan: 2 of 94 sprint exits are checked, and none of the 31 rows in the qualification register (30 members plus Atlas) has any qualification evidence yet. The plan already sequences nine 0.x minors before beta, RC and 1.0.0, and that spine is sound. This roadmap keeps it and breaks each minor into the patch releases that actually ship: 131 in all, each one reviewed, revised, merged and tagged on its own. That includes four that fix the Coeus and Leto gaps RITK was going to work around, and 14 that hunt down code duplicated between members on a schedule, and 8 that move Kwavers, CFDrs and the rest of the stack onto shared owners ([consolidation plan](consolidation-plan.md)). Eleven decisions gate specific patches; seven were settled on 2026-12-13 and decision 11 on 2026-12-20, and most of the remaining patches can run in parallel lanes.
+Atlas is at the start of its own v1 plan: 2 of 94 sprint exits are checked, and none of the 32 rows in the qualification register (31 members plus Atlas) has any qualification evidence yet. The plan already sequences nine 0.x minors before beta, RC and 1.0.0, and that spine is sound. This roadmap keeps it and breaks each minor into the patch releases that actually ship: 131 in all, each one reviewed, revised, merged and tagged on its own. That includes four that fix the Coeus and Leto gaps RITK was going to work around, and 14 that hunt down code duplicated between members on a schedule, and 8 that move Kwavers, CFDrs and the rest of the stack onto shared owners ([consolidation plan](consolidation-plan.md)). Twelve decisions are listed below; six are recorded as settled on 2026-12-13 and decision 11 on 2026-12-20, decision 3 is withdrawn, and most of the remaining patches can run in parallel lanes.
 
 Three things matter more than the remaining checklist rows:
 
@@ -16,16 +16,16 @@ All repo facts in this doc come from Atlas main at `baff919` (Dec 12, 2026) and 
 
 ## The v1.0.0 bar for atlas
 
-Atlas is a meta-repo, so its public API is not a crate. It is what 30 members consume: the reusable workflows, the git hooks, the conformance and board schemas, the version-guard tools and the pinned stack manifest. V1 means those are versioned and stable, and that the pinned stack passes its critical-feature acceptance end to end.
+Atlas is a meta-repo, so its public API is not a crate. It is what 31 members consume: the reusable workflows, the git hooks, the conformance and board schemas, the version-guard tools and the pinned stack manifest. V1 means those are versioned and stable, and that the pinned stack passes its critical-feature acceptance end to end.
 
 | # | Criterion | Status today | Evidence |
 | --- | --- | --- | --- |
 | 1 | V1 definition accepted | Not met | ADR 0072 is Proposed; ADR 0073 too |
 | 2 | Atlas releases are tagged and changelogged | Not met | 0 tags; CHANGELOG has only Unreleased |
 | 3 | Reusable workflows have a versioned contract (for example `@v1`) | Not met | RITK calls 8 Atlas workflows at 9 raw SHAs; two different SHAs for `semver-gate.yml` |
-| 4 | Member set frozen | Not met | Panacea joined Dec 8 (plan says 29, `.gitmodules` has 30); Astrape proposed in #959 |
-| 5 | Every member qualified in the register | Not met | 31 rows, all `not_qualified`, 0 evidence records |
-| 6 | Critical features pass end to end | Not met | 71 feature IDs registered; no receipts |
+| 4 | Member set frozen | Withdrawn | There is no member freeze (decision 3). Atlas has 31 members, with Panacea and Kleio the latest |
+| 5 | Every member qualified in the register | Not met | 32 rows, all `not_qualified`, 0 evidence records |
+| 6 | Critical features pass end to end | Not met | 73 feature IDs registered; no receipts |
 | 7 | Pins coherent and current | Partly | Stack overlay aligned; pin-drift blocks PRs over 10 members' drift |
 | 8 | One GPU and provider version per stack | Pending | #956 adds the guard and reaches zero mismatches; not merged |
 | 9 | Debt ratchets at or near zero for release-blocking classes | Not met | 339 production unwraps, 446 allow sites, 213 type-suffixed clones (totals in the conformance baseline) |
@@ -140,7 +140,7 @@ FFT is the counter-example: Kwavers, RITK and Coeus already call Apollo instead 
 | Patch | Scope | Extra review | Exit check | Runs |
 | --- | --- | --- | --- | --- |
 | 0.1.15 | Add cross-repo classes to the conformance ratchet: same-named primitives outside their owner, identical bodies, duplicate public types; record the ownership map and baselines | Judge subagent confirms each class on a sample of hits | Baseline committed; new duplicates fail CI | Ryan: D10 |
-| 0.1.16 | Weekly scheduled hunt across all 30 members; a modularity report (crate sizes, dependency cycles, public surface) alongside it | none | First weekly report and tracking issues exist | After 0.1.15 |
+| 0.1.16 | Weekly scheduled hunt across all 31 members; a modularity report (crate sizes, dependency cycles, public surface) alongside it | none | First weekly report and tracking issues exist | After 0.1.15 |
 | 0.2.13 | CPU feature detection lives only in Hermes, through a `hermes-cpu` leaf crate below Eunomia; Eunomia and Apollo call it (Moirai's detector and SIMD traits move in 0.2.12; CFDrs in 0.3.21 and Kwavers in 0.5.12) | Each copy deleted, not wrapped | No `has_avx2`-style detector outside Hermes, CFDrs and Kwavers | After 0.2.12 |
 | 0.2.14 | Small geometry in Leto: `cross3`, `normalize3`, `lerp`, `determinant`, 3×3 eigen, vector and point types (#545, #527); Helios and RITK switch, Kwavers in 0.5.12 | One generic implementation per primitive, no per-type clones | Consumer copies at zero outside Kwavers | After 0.2.12 |
 | 0.2.15 | One owner for activation ops and `stable_sigmoid` | Gradient parity across the old copies | Activation op types defined once in Leto, device kernels in Hephaestus | Parallel |
@@ -184,9 +184,9 @@ The [consolidation plan](consolidation-plan.md) (2026-12-19) gives every shared 
 | 0.1.6 | Fix #950: conformance job records success before it expires | Job time measured against its bound | Three consecutive green scheduled runs | Parallel |
 | 0.1.7 | Hosted receipt for the pin-deadline repair (row 0.1.10) | Reviewer named in backlog | Scheduled run log attached | Parallel |
 | 0.1.8 | Accept ADR 0072 with the 1.0 parity scope written in | Ryan signs off the ADR text | ADR 0072 status Accepted | Ryan: D1, D2 |
-| 0.1.9 | Freeze membership at 30; record the #959 Astrape decision; name maintainers per handoff (row 0.1.0) | Register and `.gitmodules` agree | 30 register rows plus Atlas; #959 resolved | Ryan: D3 |
+| 0.1.9 | Record the #959 Astrape decision; name maintainers per handoff (row 0.1.0) | Register and `.gitmodules` agree | One register row per member plus Atlas; #959 resolved | Ryan: #959 |
 | 0.1.10 | Manifest sources, default-branch drift, artifact lines (rows 0.1.1 to 0.1.3) | Drift classified per member | Drift table current at the new pins | After 0.1.9 |
-| 0.1.11 | Critical-feature inventory review with owners (row 0.1.4) | Independent reviewer per feature | 71 features each have an owner and reviewer | After 0.1.9 |
+| 0.1.11 | Critical-feature inventory review with owners (row 0.1.4) | Independent reviewer per feature | 73 features each have an owner and reviewer | After 0.1.9 |
 | 0.1.12 | WP-001 and WP-002 against the scoped parity denominator (rows 0.1.5, 0.1.6) | Parity check passes | Denominator matches the D2 scope | After 0.1.8 |
 | 0.1.13 | Package and feature baselines vs runtime records (row 0.1.7) | none | Lock replay covers all members | After 0.1.10 |
 | 0.1.14 | Finish or retire #938's 25 held items | Each item closed or moved to a minor | #938 closed | Parallel |
@@ -292,7 +292,7 @@ Most of these run in parallel, since each product owns its own workflow. They sh
 | 0.6.6 | Native CUDA, Metal, ROCm, WGPU lanes for selected products (row 0.6.6) | Device identity in each receipt | Every required lane has hashed evidence | Parallel |
 | 0.6.7 | AMD ROCm Laplacian on an identified device (row 0.6.7) | Needs AMD hardware | `rocm-laplacian` receipt | Parallel |
 | 0.6.8 | Atlas optical and photomedicine workflows (row 0.6.8) | none | `multiphysics-verification` passes | Parallel |
-| 0.6.9 | Per-product rejection, checkpoint recovery and oracle review (row 0.6.9) | Independent reviewer | All 71 critical features have receipts | Last sprint row |
+| 0.6.9 | Per-product rejection, checkpoint recovery and oracle review (row 0.6.9) | Independent reviewer | All 73 critical features have receipts | Last sprint row |
 
 ### v0.7.x · Distribution
 
@@ -348,13 +348,13 @@ Then v1.0.0-beta.1, v1.0.0-rc.1 and v1.0.0 as sprints.md already defines. After 
 
 ## Decisions
 
-On 2026-12-13 Ryan adopted the suggested answer for decisions 1 to 5, 9 and 10. Decisions 6 to 8 stay open until the patch named. Decision 1 still needs Ryan's sign-off on the ADR 0072 text at 0.1.8.
+#969 recorded on 2026-12-13 that Ryan adopted the suggested answer for decisions 1 to 5, 9 and 10. Decision 3 is withdrawn: Ryan said on 2026-12-25 that there is no member freeze. Decisions 6 to 8 stay open until the patch named. Decision 1 still needs Ryan's sign-off on the ADR 0072 text at 0.1.8.
 
 | # | Decision | Options | Adopted or suggested | Needed by |
 | --- | --- | --- | --- | --- |
 | 1 | Accept ADR 0072 as the definition of v1 | Accept; revise; replace | Accept, with decision 2's parity scope written in | 0.1.8 |
 | 2 | Full four-framework parity as a 1.0 gate | Gate 1.0 on full parity; gate on critical features only and move full parity to 1.x | Critical features for 1.0; full parity as a 1.x track | 0.1.8 (and 0.8.9) |
-| 3 | Freeze the member set | Freeze now at 30; allow new members until v0.9.0; allow anytime | Freeze at 30 for 1.0; Astrape (#959) starts after 1.0 or as an unregistered incubator | 0.1.9 |
+| 3 | Freeze the member set | Freeze now at 30; allow new members until v0.9.0; allow anytime | Withdrawn: there is no freeze. Members enter through the promotion gate, as before | n/a |
 | 4 | Pin-drift gate scope | Whole stack on every PR (today); changed members on PRs plus a scheduled whole-stack check and weekly pin train | Changed members on PRs plus the weekly train, which keeps every pin current | 0.1.17 |
 | 5 | Versioned workflow contract | Tags such as `@v1` on reusable workflows; keep raw SHAs | Tags, starting as `v1-beta` in v0.2 | 0.2.0 |
 | 6 | ADR 0073 (Eunomia, Leto, Coeus vertical consolidation) | Accept; reject | Decide before Coeus freezes | 0.4.0 |
@@ -367,4 +367,6 @@ On 2026-12-13 Ryan adopted the suggested answer for decisions 1 to 5, 9 and 10. 
 
 **11. Activations.** Decision 10 gave activations to Hephaestus, but Hephaestus depends on Leto, so Leto's CPU activations can't delegate to it. Adopted on 2026-12-20: the activation op types and scalar math are defined once in Leto, and Hephaestus provides device kernels for those types. This replaces decision 10's answer for activations and changes 0.2.15.
 
-With decisions 2 and 3 adopted, v0.8 shrinks to hardware, performance and recovery, and the critical path becomes the viewer chain and the Harmonia edge rather than parity.
+**12. The order of Kleio's admission (open).** Kleio is being integrated, as Ryan said on 2026-12-25, and is the 31st member (#991). [ADR 0078](../../adr/0078-kleio-relational-storage-admission.md) admits its transactional profile before Kleio #64 and #65 are closed, although Kleio #94 asks for them first. Ryan has not commented on that order yet.
+
+With decision 2 adopted, v0.8 shrinks to hardware, performance and recovery, and the critical path becomes the viewer chain and the Harmonia edge rather than parity.

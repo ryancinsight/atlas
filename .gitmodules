@@ -123,3 +123,7 @@
 	path = repos/panacea
 	url = https://github.com/ryancinsight/panacea.git
 	active = true
+[submodule "repos/kleio"]
+	path = repos/kleio
+	url = https://github.com/ryancinsight/kleio.git
+	active = true

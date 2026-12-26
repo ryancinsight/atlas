@@ -73,6 +73,7 @@
 | <a id="ADR-0062"></a>**0062** | Iterative solvers and preconditioners are Athena policy over Leto kernels: policy and composition (block, chain, cycle, multigrid) to `athena`, sparse kernels (triangular solve, ILU numeric, SpMV) and direct sparse solve to `leto`, and no integrator keeps a local copy — completes ADR 0033's third leg, which left the Krylov forks and the stack's only multigrid inside `cfd-math` | Accepted | 2026-09-10 | `[arch]` `[major]` | athena / leto / CFDrs / kwavers / atlas-meta | solver-ownership |
 | <a id="ADR-0076"></a>**0076** | Apollo owns accelerator FFT planning and kernels over Hephaestus dispatch | Accepted | 2026-12-10 | `[arch]` | apollo / hephaestus / kwavers | gpu-substrate |
 | <a id="ADR-0077"></a>**0077** | Iris, Gaia, Hephaestus, Métis, Moirai and Consus each own one layer of rendering and presentation; Moirai exposes a UI-thread wake hook | Accepted | 2026-12-19 | `[arch]` | moirai / metis / hephaestus / gaia / iris / ritk | presentation |
+| <a id="ADR-0078"></a>**0078** | Kleio is the relational storage owner; only its transactional profile is admitted, qualified against a model of a keyed table, SQLite, a synthetic catalog, a torn log and a killed writer | Accepted | 2026-12-24 | `[arch]` | kleio / consus / moirai / ritk | domain-promotion |
 
 The [generated ADR index](README.md) lists the current authored sequence and statuses.
 
