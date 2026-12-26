@@ -1,0 +1,214 @@
+name: Coeus 795 NVIDIA comparison
+on:
+  push:
+    branches: [ci/coeus-795-nvidia-436275846d]
+    paths: ['.github/workflows/coeus-795-compare.yml']
+permissions:
+  contents: read
+concurrency:
+  group: coeus-795-windows
+  cancel-in-progress: false
+jobs:
+  qualify:
+    if: github.repository == 'ryancinsight/atlas' && github.ref == 'refs/heads/ci/coeus-795-nvidia-436275846d' && github.actor == 'ryancinsight'
+    runs-on: [self-hosted, Windows, X64]
+    timeout-minutes: 65
+    env:
+      BASE_SHA: a965b4c35199c339c395a1235ba2fcdfdc056740
+      PR_SHA: 436275846d01e68d79e7cf88bcb8d1f1dfb0dc6a
+      WGPU_BACKEND: vulkan
+      HEPHAESTUS_WGPU_REQUIRE_DEVICE: '1'
+      CARGO_TERM_COLOR: never
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_TEST_OPT_LEVEL: '2'
+      CARGO_PROFILE_TEST_DEBUG: '0'
+    defaults:
+      run:
+        shell: powershell
+    steps:
+      - name: Require Aurora and NVIDIA
+        run: |
+          if ($env:RUNNER_NAME -ne 'SON-RC-AURORA') { throw 'Unexpected runner' }
+          $gpu = @(nvidia-smi --query-gpu=name,driver_version,memory.total --format=csv,noheader)
+          if ($LASTEXITCODE -ne 0 -or $gpu.Count -ne 1 -or $gpu[0] -notmatch 'NVIDIA') { throw 'Expected one NVIDIA device' }
+          $gpu
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ryancinsight/Coeus
+          ref: a965b4c35199c339c395a1235ba2fcdfdc056740
+          path: control795
+          persist-credentials: false
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          repository: ryancinsight/Coeus
+          ref: 436275846d01e68d79e7cf88bcb8d1f1dfb0dc6a
+          path: candidate795
+          persist-credentials: false
+      - uses: dtolnay/rust-toolchain@4cda84d5c5c54efe2404f9d843567869ab1699d4
+        with:
+          toolchain: 1.97.0
+      - name: Compare identical synchronized workloads on the base and PR
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $source = @'
+          //! Identical hot-path comparison for the base and candidate. A dedicated process isolates slab
+          //! counters from other tests. Readbacks occur outside the timed intervals.
+
+
+          use coeus_core::ComputeBackend;
+          use coeus_accelerator::HephaestusProvider;
+          use coeus_wgpu::WgpuBackend;
+          use coeus_tensor::Tensor;
+          use hephaestus_core::ComputeDevice;
+          use std::hint::black_box;
+          use std::time::Instant;
+
+          const SAMPLES: usize = 101;
+
+          #[test]
+          fn synchronized_snapshot_cost() -> Result<(), Box<dyn std::error::Error>> {
+              let backend = WgpuBackend::new();
+              let device = WgpuBackend::try_device()?;
+              let info = device.adapter_info().expect("require adapter identity");
+              assert_eq!(info.vendor, 0x10de);
+              assert_eq!(format!("{:?}", info.backend), "Vulkan");
+              println!("Adapter {} {:?} tensor_bytes={}", info.name, info.backend, size_of::<Tensor<f32,WgpuBackend>>());
+              for len in [1024, 262_144, 1_048_576] {
+                  let base = Tensor::<f32, WgpuBackend>::ones_on([len], &backend)?;
+                  let mut unique = Tensor::<f32, WgpuBackend>::ones_on([len], &backend)?;
+                  let mut readback = vec![0.0_f32; len];
+                  let mut warm = base.clone();
+                  backend.fill_zero(warm.storage_mut()?)?;
+                  device.synchronize()?;
+                  drop(warm);
+
+                  let before = device.storage_pool_stats();
+                  let start = Instant::now();
+                  for _ in 0..100_000 {
+                      drop(black_box(base.clone()));
+                  }
+                  let save_ns = start.elapsed().as_nanos() / 100_000;
+                  let after = device.storage_pool_stats();
+                  assert_eq!((before.hits, before.misses), (after.hits, after.misses));
+
+                  let mut timings = [[0_u128; SAMPLES]; 2];
+                  let mut reused = 0;
+                  let [unique_ns, shared_ns] = &mut timings;
+                  for (sample, (u, s)) in unique_ns.iter_mut().zip(shared_ns).enumerate() {
+                      // Alternate order to reduce sensitivity to changing device load.
+                      let mut trials = [(false, u), (true, s)];
+                      if sample % 2 == 0 {
+                          trials.reverse();
+                      }
+                      for (shared, elapsed) in trials {
+                          let mut detached;
+                          let writer = if shared {
+                              detached = base.clone();
+                              &mut detached
+                          } else {
+                              &mut unique
+                          };
+                          let id = writer.storage().allocation_id();
+                          let pool = device.storage_pool_stats();
+                          let start = Instant::now();
+                          backend.fill_zero(writer.storage_mut()?)?;
+                          device.synchronize()?;
+                          *elapsed = start.elapsed().as_nanos();
+                          let now = device.storage_pool_stats();
+                          let hits = now.hits - pool.hits;
+                          let misses = now.misses - pool.misses;
+                          assert_eq!(hits + misses, u64::from(shared), "unexpected slab request");
+                          reused += hits;
+                          assert_eq!(writer.storage().allocation_id() != id, shared);
+                          backend.copy_to_host(writer.storage(), &mut readback)?;
+                          assert!(readback.iter().all(|&x| x == 0.0));
+                      }
+                  }
+                  if std::env::var_os("COEUS_SAMPLE_MEMORY").is_some() {
+                      std::thread::sleep(std::time::Duration::from_millis(1500));
+                  }
+                  backend.copy_to_host(base.storage(), &mut readback)?;
+                  assert!(readback.iter().all(|&x| x == 1.0));
+                  for row in &mut timings {
+                      row.sort_unstable();
+                  }
+                  let stats = device.storage_pool_stats();
+                  assert_eq!(
+                      reused, SAMPLES as u64,
+                      "warm shared writes should reuse the slab"
+                  );
+                  assert_eq!(
+                      stats.pooled_bytes, before.pooled_bytes,
+                      "idle pool grew after warmup"
+                  );
+                  println!(
+                      "Trial bytes={} samples={SAMPLES} clone_drop_ns={save_ns} unique_clear_median_ns={} shared_clear_median_ns={} unique_slab_requests=0 shared_slab_requests={SAMPLES} shared_reused={reused} pooled_bytes={} peak_pooled_bytes={}",
+                      len * size_of::<f32>(), timings[0][SAMPLES / 2], timings[1][SAMPLES / 2],
+                      stats.pooled_bytes, stats.peak_bytes
+                  );
+              }
+              Ok(())
+          }
+          '@
+          $binaries = @{}
+          $revisions = [ordered]@{control795=$env:BASE_SHA; candidate795=$env:PR_SHA}
+          foreach ($entry in $revisions.GetEnumerator()) {
+            $variant = $entry.Key
+            Push-Location $variant
+            try {
+              $sha = git rev-parse HEAD
+              if ($LASTEXITCODE -ne 0 -or $sha -ne $entry.Value) { throw 'Unexpected revision' }
+              Write-Host "Building $variant at $sha"
+              $test = 'crates/coeus-wgpu/tests/atlas_compare_795.rs'
+              if (Test-Path $test) { throw 'Test path occupied' }
+              Set-Content -Path $test -Value $source -Encoding UTF8
+              try {
+                $json = cargo test --locked -p coeus-wgpu --test atlas_compare_795 --no-run --message-format=json-render-diagnostics
+                if ($LASTEXITCODE -ne 0) { throw "Build failed for $variant" }
+                $bins = @($json | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object { $_.reason -eq 'compiler-artifact' -and $_.target.name -eq 'atlas_compare_795' -and $_.executable })
+                if ($bins.Count -ne 1) { throw 'Test executable missing' }
+                $binaries[$variant] = $bins[0].executable
+              } finally {
+                Remove-Item -LiteralPath $test
+              }
+              $changes = git status --porcelain --untracked-files=no
+              if ($LASTEXITCODE -ne 0 -or $changes -or (git rev-parse HEAD) -ne $entry.Value) { throw 'Checkout changed' }
+            } finally {
+              Pop-Location
+            }
+          }
+          foreach ($round in 1..7) {
+            $order = @('control795', 'candidate795')
+            if ($round % 2 -eq 0) { [array]::Reverse($order) }
+            foreach ($variant in $order) {
+              $exe = $binaries[$variant]
+              if ($round -le 6) {
+                Write-Host "Timing $round $variant"
+                $out = @(& $exe --nocapture --test-threads=1)
+                $code = $LASTEXITCODE
+                $out
+                if ($code -ne 0 -or !($out -match 'test result: ok. 1 passed') -or @($out -match 'Trial bytes=').Count -ne 3) { throw 'Timing or validation failed' }
+              } else {
+                $env:COEUS_SAMPLE_MEMORY = '1'
+                $stdout = Join-Path $env:RUNNER_TEMP "$variant-$env:GITHUB_RUN_ID.stdout"
+                $stderr = Join-Path $env:RUNNER_TEMP "$variant-$env:GITHUB_RUN_ID.stderr"
+                $proc = Start-Process -FilePath $exe -ArgumentList @('--nocapture','--test-threads=1') -PassThru -NoNewWindow -RedirectStandardOutput $stdout -RedirectStandardError $stderr
+                $null = $proc.Handle
+                $peak = 0L
+                $samples = @()
+                while (!$proc.HasExited) {
+                  $proc.Refresh()
+                  if (!$proc.HasExited) { $peak = [Math]::Max($peak,$proc.PeakWorkingSet64) }
+                  $rows = @(Get-CimInstance -ClassName Win32_PerfFormattedData_GPUPerformanceCounters_GPUProcessMemory -Filter "Name LIKE 'pid_$($proc.Id)_%'" -ErrorAction SilentlyContinue | Where-Object { $_.Name.StartsWith("pid_$($proc.Id)_") })
+                  if ($rows.Count -gt 0) { $samples += ($rows | Measure-Object DedicatedUsage -Sum).Sum }
+                  Start-Sleep -Milliseconds 200
+                }
+                $proc.WaitForExit()
+                $log = (Get-Content $stdout,$stderr) -join [Environment]::NewLine
+                if ($proc.ExitCode -ne 0 -or $log -notmatch 'test result: ok. 1 passed') { Write-Host $log; throw 'Memory trial failed' }
+                $dedicated = ($samples | Measure-Object -Maximum).Maximum
+                Write-Host "Memory $variant observed_working_set_peak=$peak max_dedicated_sample=$dedicated samples=$($samples.Count)"
+                if ($peak -le 0 -or $dedicated -le 0 -or $samples.Count -lt 2) { throw 'Missing memory counters' }
+              }
+            }
+          }
