@@ -91,7 +91,7 @@ consus	consus-zip	crates/consus-zip/Cargo.toml	0.5.0	publish permitted by manife
 consus	consus	crates/consus/Cargo.toml	0.6.0	publish permitted by manifest	a16d8b9759a95398d9cb1283c6250d392e4f1fb3	consus-compression,consus-core,consus-io
 consus	consus-fuzz	fuzz/Cargo.toml	0.0.0	publish=false	a16d8b9759a95398d9cb1283c6250d392e4f1fb3	consus-fits,consus-hdf5,consus-io,consus-mat,consus-npy,consus-parquet,consus-zip
 consus	consus-integration-tests	tests/Cargo.toml	0.5.0	publish=false	a16d8b9759a95398d9cb1283c6250d392e4f1fb3	consus-compression,consus-core,consus-io
-daedalus	daedalus-optim	Cargo.toml	0.1.0	publish permitted by manifest	f1ab16deb20506575c2512ab32fc21e56b8a4c7c	""
+daedalus	daedalus-optim	Cargo.toml	0.1.0	publish permitted by manifest	faf981dd854099976194a90165218c132c5c963f	""
 electra	electra-ac	crates/electra-ac/Cargo.toml	0.9.4	publish permitted by manifest	b17666d830a6e36337ff692e75d5f791e130ac29	electra-network
 electra	electra-board-field	crates/electra-board-field/Cargo.toml	0.9.4	publish permitted by manifest	b17666d830a6e36337ff692e75d5f791e130ac29	electra-ac,electra-board
 electra	electra-board	crates/electra-board/Cargo.toml	0.9.4	publish permitted by manifest	b17666d830a6e36337ff692e75d5f791e130ac29	""
