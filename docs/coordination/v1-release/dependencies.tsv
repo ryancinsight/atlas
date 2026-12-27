@@ -279,6 +279,7 @@ eunomia	eunomia	coeus	coeus-ops	crates/coeus-ops/Cargo.toml	normal	no	*	0.12.1		
 eunomia	eunomia	coeus	coeus-python	crates/coeus-python/Cargo.toml	normal	no	*	0.12.1					False
 eunomia	eunomia	coeus	coeus-tensor	crates/coeus-tensor/Cargo.toml	normal	no	*	0.12.1					False
 eunomia	eunomia	coeus	coeus-wgpu	crates/coeus-wgpu/Cargo.toml	dev	no	*	0.12.1					False
+eunomia	eunomia	daedalus	daedalus-optim	Cargo.toml	normal	no	*	0.13.17				std	False
 eunomia	eunomia	electra	electra-ac	crates/electra-ac/Cargo.toml	normal	no	*	0.12.1					False
 eunomia	eunomia	gaia	gaia-mesh	Cargo.toml	normal	no	*	0.12.1				std	False
 eunomia	eunomia	harmonia	harmonia-coupling	Cargo.toml	normal	no	*	0.12.1					False
