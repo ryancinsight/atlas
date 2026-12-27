@@ -31,6 +31,10 @@
 	path = repos/consus
 	url = https://github.com/ryancinsight/consus
 	active = true
+[submodule "repos/daedalus"]
+	path = repos/daedalus
+	url = https://github.com/ryancinsight/daedalus
+	active = true
 [submodule "repos/eunomia"]
 	path = repos/eunomia
 	url = https://github.com/ryancinsight/eunomia

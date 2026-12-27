@@ -38,7 +38,8 @@ provider-first implementation/release gates without changing package versions.
 | Host arrays, layouts, views, linear algebra | `leto` | `ndarray` and its linear-algebra satellites |
 | Accelerator devices, buffers, kernels | `hephaestus` | direct `wgpu`/CUDA orchestration in domain code |
 | Transforms (Fourier, spectral, wavelet, NTT) | `apollo` | `rustfft` and FFTW-family bindings |
-| Tensors, autodiff, neural networks, optimizers | `coeus` | `burn`, JAX, PyTorch, and MLX |
+| Tensors, autodiff, neural networks | `coeus` | `burn`, JAX, PyTorch, and MLX |
+| Nonlinear optimization, line search, fitting | `daedalus` | `argmin`, NLopt, and SciPy's `optimize` |
 | Medical image formats, processing, registration | `ritk` | VTK, ITK, MITK, and SimpleITK |
 
 `leto` and `hephaestus` are not alternatives to each other. They are the CPU and
@@ -137,8 +138,9 @@ At this revision, [`.gitmodules`](.gitmodules) records 31 packages.
 | Domain | [`ares`](repos/ares) | Solid momentum balance: small-strain kinematics, stress, equilibrium, and the Dirichlet and Neumann conditions that close them, over a Proteus closure and an Athena solve. |
 | Domain | [`asclepius`](repos/asclepius) | Biological-response, tissue-effect, treatment-response, and therapy-outcome laws over Aequitas quantities and Eunomia scalars, with a one-way Coeus adapter. |
 | Domain | [`athena`](repos/athena) | Backend-neutral PCG and restarted GMRES over Leto CPU and Hephaestus WGPU execution. |
-| Domain | [`coeus`](repos/coeus) | Strided tensors, automatic differentiation, neural networks, optimization, and sparse operations over the Leto CPU and Hephaestus accelerator backends, with Apollo transforms differentiated in place. |
+| Domain | [`coeus`](repos/coeus) | Strided tensors, automatic differentiation, neural networks, and sparse operations over the Leto CPU and Hephaestus accelerator backends, with Apollo transforms differentiated in place. |
 | Domain | [`consus`](repos/consus) | Native scientific storage formats, bounded raster codecs, compression, and data transport. |
+| Domain | [`daedalus`](repos/daedalus) | Nonlinear optimization: objective-driven optimizers (quasi-Newton, Gauss–Newton/Levenberg–Marquardt fitting), line searches, and convergence/termination contracts. |
 | Domain | [`gaia`](repos/gaia) | Geometry predicates, topology, watertight meshes, and mesh generation. |
 | Domain | [`harmonia`](repos/harmonia) | Transactional partitioned multiphysics coupling, interface transfer, relaxation, and heterogeneous subcycling. |
 | Domain | [`hyperion`](repos/hyperion) | Validated photon and optical interaction coefficients, optical depth, Beer-Lambert transmission, derived transport laws, and bounded attenuation reference data. |
@@ -270,11 +272,12 @@ parallel. `consus-raster` uses `apollo-dctdst-core` for JPEG inverse DCT.
 | Accelerator execution | `hephaestus` | Owns GPU devices, buffers, transfers, pipelines, and provider kernels. |
 | Time-integration policy | `horae` | Owns typed simulation time, explicit stepping, adaptive decisions, event clipping, and subcycle ratios; equations remain in domain packages. Status: this claim is currently unilateral — no consumer cession is recorded, and kwavers and helios still integrate time inside their own solver crates. |
 | Iterative solver policy | `athena` | Owns Krylov recurrences, operator/preconditioner contracts, convergence, workspaces, and reports over Leto CPU and Hephaestus GPU execution. |
+| Nonlinear optimization | `daedalus` | Owns objective-driven optimizers, line searches, and convergence/termination contracts (ADR 0079). The boundary against Athena is what drives the iteration: residual-driven methods that solve a posed system (including linear least-squares, LSQR/LSMR) are solvers and stay with Athena; objective-driven methods that extremize an objective (including nonlinear least-squares fitting and quasi-Newton methods) are optimizers and live here. Coeus's training-loop parameter-update rules (SGD/Adam family, schedulers, clipping) are not optimizers in this sense and stay with Coeus. |
 | Multiphysics coupling | `harmonia` | Owns partitioned coupling iteration, interface transfer, relaxation, and transactional state exchange; physics models, time law, and convergence policy remain with their providers. |
 | Photon and optical transport | `hyperion` | Owns validated interaction coefficients, optical depth, Beer-Lambert transmission, derived diffusion and attenuation laws, and bounded reference data; material identity, spatial solvers, dose, acoustics, and workflow policy remain with their existing owners. |
 | Spectral transforms | `apollo` | Owns transform mathematics, plans, and the CUDA/WGSL transform kernels (ADR 0076); device buffers, dispatch, and submission mechanics remain in Hephaestus. |
 | Spherical harmonic transforms | `apollo-sht` | Owns spherical harmonic transforms, sampling metadata, coefficient storage, Gauss–Legendre quadrature, kernels, and plans; a standalone plain-Legendre / Gauss–Legendre surface is a recorded gap (apollo #814). |
-| Tensors and autodiff | `coeus` | Owns tensor semantics, differentiation, neural-network operations, and optimizers. Differentiation of any component is Coeus's layer; forward implementations stay with their owners (Apollo implements the FFT using Leto; Coeus differentiates it). Optimizer ownership note: the `leto-ops` optimization module claims simulation-stack SSOT for its L-BFGS, which conflicts with this row; this table's assignment stands until an ADR settles the claim (atlas SOC/SSOT audit 2026-12-26, draft C10). |
+| Tensors and autodiff | `coeus` | Owns tensor semantics, differentiation, and neural-network operations. Differentiation of any component is Coeus's layer; forward implementations stay with their owners (Apollo implements the FFT using Leto; Coeus differentiates it). Optimizer ownership settled by ADR 0079: objective-driven optimizers are owned by `daedalus`; the `leto-ops` optimization module's simulation-stack SSOT claim is withdrawn and its L-BFGS migrated to Daedalus, as is `coeus-optim`'s. Coeus keeps its training-loop parameter-update family (SGD/Adam/AdamW/RMSProp/AdaGrad, schedulers, clipping), which the ADR does not class as optimizers. |
 | Geometry and meshes | `gaia` | Owns geometric predicates, topology, mesh generation, and reusable Cartesian grid geometry (`gaia-cartesian`, ADR 0075); mesh construction and explicit topology remain in `gaia-mesh`. |
 | Scientific persistence | `consus` | Owns storage formats, bounded raster codecs, compression, and persistent scientific data exchange. The raster scope is the shared JPEG byte decoder and bounded EXIF interpreter (`consus-raster`, ADR 0063); clinical formats and modality interpretation remain with RITK. |
 | Relational records | `kleio` | Owns schema, keys, queries, transactions and recovery of keyed records through its transactional profile. Consus owns scientific formats and compression, and consumers own the meaning of their rows. |
@@ -330,6 +333,7 @@ Classical names describe bounded contexts rather than implementation variants.
 | `athena` | Athena, goddess of wisdom and strategy | Iterative solver policy over CPU and accelerator providers. |
 | `coeus` | Coeus, Titan associated with intellect and inquiry | Tensor computation and learning systems. |
 | `consus` | Consus, Roman god associated with stored grain | Scientific storage and persistence. |
+| `daedalus` | Daedalus, the craftsman who built the labyrinth and the wings to escape it | Nonlinear optimization: objective-driven optimizers, line searches, and termination contracts. |
 | `eunomia` | Eunomia, goddess of good order | Datatype laws and conversion order. |
 | `gaia` | Gaia, personification of Earth | Geometry, topology, and meshes. |
 | `harmonia` | Harmonia, goddess of harmony and concord | Multiphysics coupling mechanics. |
@@ -411,7 +415,7 @@ keeps gaps tracked rather than rediscovered by each audit.
 | Linear solvers | `athena` | present |
 | Time integration and subcycling | `horae` | present |
 | Multiphysics coupling | `harmonia` | present |
-| Uncertainty, sensitivity, optimization | `tyche`, `coeus` | present |
+| Uncertainty, sensitivity, optimization | `tyche`, `daedalus` | present |
 | Solid mechanics | `ares` | present, Phase 0 ([ADR 0057](docs/adr/0057-ares-phase-0-charter.md)): small-strain linear elastostatics |
 | Chemical species and reactions | `prometheus` | present, Phase 0 ([ADR 0058](docs/adr/0058-prometheus-phase-0-charter.md)) |
 | Electromagnetics beyond optical | none | absent, no candidate |
@@ -752,7 +756,7 @@ Existing owners are not duplicated by this decision:
 
 | Concern | Owner | Boundary |
 | --- | --- | --- |
-| Nonlinear model fitting | `coeus` | Diffusion fits use Coeus autodiff and optimizers; RITK adds no local optimizer. Delivered: `coeus-optim::least_squares` carries damped Gauss-Newton and `levenberg_marquardt` / `batched_levenberg_marquardt`. Residual gap: the solver is dense-only and requires a caller-supplied analytic Jacobian with no `coeus-autograd` bridge, so it fits small dense models; a sparse or autograd-backed variant belongs in `coeus`, never in RITK. |
+| Nonlinear model fitting | `coeus` | Diffusion fits use Coeus autodiff and Daedalus optimizers (ADR 0079; the solver migrates from `coeus-optim` in slice 2); RITK adds no local optimizer. Delivered: `coeus-optim::least_squares` carries damped Gauss-Newton and `levenberg_marquardt` / `batched_levenberg_marquardt`. Residual gap: the solver is dense-only and requires a caller-supplied analytic Jacobian with no `coeus-autograd` bridge, so it fits small dense models; a sparse or autograd-backed variant belongs in `coeus`, never in RITK. |
 | Dense linear least squares | `leto` | Log-linear tensor estimation solves through `leto-ops`; RITK assembles the design matrix and does not implement a solve. |
 | Spherical harmonic basis | `apollo` | Orientation distribution functions are SH expansions owned by `apollo-sht`. Delivered: `RealSphericalHarmonicBasis` evaluates the real even-order symmetric basis over scattered gradient directions (`MAX_REAL_SH_DEGREE = 85`, MRtrix3 orthonormal convention) and returns a `design_matrix`; RITK consumes it. |
 | Streamline geometry | `gaia` | Streamlines use Gaia's `Polyline` geometry and topology; RITK owns the integration policy that produces them. |
