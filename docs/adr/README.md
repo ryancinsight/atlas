@@ -86,3 +86,4 @@
 | [0076](0076-accelerator-fft-ownership.md) | Apollo owns accelerator FFTs | Accepted |
 | [0077](0077-rendering-and-presentation-ownership.md) | Rendering and presentation ownership | Accepted |
 | [0078](0078-kleio-relational-storage-admission.md) | Admit Kleio's transactional profile for relational storage | Accepted |
+| [0079](0079-optimization-ownership-daedalus.md) | Optimization ownership: Daedalus | Accepted |

@@ -55,6 +55,7 @@ atlas	atlas-gitlink-coherence-gate	tools/gitlink-coherence/Cargo.toml	0.1.0	publ
 atlas	atlas-version-guard	tools/version-guard/Cargo.toml	0.1.0	publish=false	e9b0cca63b8d2a8de92bb7a4e413c389eb1192dc	""
 atlas	weberbrain-transport	verification/ct-optical-transport/Cargo.toml	0.2.0	publish=false	e9b0cca63b8d2a8de92bb7a4e413c389eb1192dc	""
 atlas	photomedicine-verification	verification/photomedicine/Cargo.toml	0.1.0	publish=false	e9b0cca63b8d2a8de92bb7a4e413c389eb1192dc	""
+daedalus	daedalus-optim	Cargo.toml	0.1.0	publish permitted by manifest	faf981dd854099976194a90165218c132c5c963f	""
 coeus	coeus-accelerator	crates/coeus-accelerator/Cargo.toml	0.15.0	publish permitted by manifest	4fb6400f584610180c4b914feed3f7aaf1239f8a	coeus-core,coeus-ops,coeus-tensor
 coeus	coeus-autograd	crates/coeus-autograd/Cargo.toml	0.15.0	publish permitted by manifest	4fb6400f584610180c4b914feed3f7aaf1239f8a	coeus-core,coeus-ops,coeus-sparse,coeus-tensor
 coeus	coeus-core	crates/coeus-core/Cargo.toml	0.15.0	publish permitted by manifest	4fb6400f584610180c4b914feed3f7aaf1239f8a	""

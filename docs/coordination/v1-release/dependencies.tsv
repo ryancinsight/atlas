@@ -619,10 +619,12 @@ leto	leto-ops	kwavers	kwavers	crates/kwavers/Cargo.toml	dev	no	*	0.52.0				std	F
 leto	leto-ops	kwavers	kwavers-analysis	crates/kwavers-analysis/Cargo.toml	normal	no	*	0.52.0				std	False
 leto	leto-ops	kwavers	kwavers-boundary	crates/kwavers-boundary/Cargo.toml	normal	no	*	0.52.0				std	False
 leto	leto-ops	kwavers	kwavers-diagnostics	crates/kwavers-diagnostics/Cargo.toml	normal	no	*	0.52.0				std	False
+daedalus	daedalus-optim	kwavers	kwavers-math	crates/kwavers-math/Cargo.toml	normal	no	*	0.1.0					False
 leto	leto-ops	kwavers	kwavers-math	crates/kwavers-math/Cargo.toml	normal	no	*	0.52.0				std	False
 leto	leto-ops	kwavers	kwavers-medium	crates/kwavers-medium/Cargo.toml	normal	no	*	0.52.0				std	False
 leto	leto-ops	kwavers	kwavers-python	crates/kwavers-python/Cargo.toml	normal	no	*	0.52.0				std	False
 leto	leto-ops	kwavers	kwavers-signal	crates/kwavers-signal/Cargo.toml	normal	no	*	0.52.0				std	False
+daedalus	daedalus-optim	kwavers	kwavers-solver	crates/kwavers-solver/Cargo.toml	normal	no	*	0.1.0					False
 leto	leto-ops	kwavers	kwavers-solver	crates/kwavers-solver/Cargo.toml	normal	no	*	0.52.0				std	False
 leto	leto-ops	kwavers	kwavers-therapy	crates/kwavers-therapy/Cargo.toml	normal	no	*	0.52.0				std	False
 leto	leto-ops	kwavers	kwavers-transducer	crates/kwavers-transducer/Cargo.toml	normal	no	*	0.52.0				std	False
