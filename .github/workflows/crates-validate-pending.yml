@@ -28,6 +28,8 @@ jobs:
     outputs:
       packages: ${{ steps.plan.outputs.packages }}
       count: ${{ steps.plan.outputs.count }}
+      toolchain: ${{ steps.toolchain.outputs.name }}
+      toolchain-identity: ${{ steps.toolchain.outputs.identity }}
     steps:
       - name: Require an explicit nonempty cohort
         env:
@@ -39,17 +41,17 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Install the pinned Rust toolchain
-        uses: dtolnay/rust-toolchain@4cda84d5c5c54efe2404f9d843567869ab1699d4 # stable
+      - name: Select and verify the release toolchain
+        id: toolchain
+        uses: $/.github/actions/release-toolchain
         with:
-          toolchain: ${{ inputs.rust-toolchain }}
+          rust-toolchain: ${{ inputs.rust-toolchain }}
 
       - name: Select and verify the pending set
         id: plan
-        uses: ryancinsight/atlas/.github/actions/crates-pending@616a118991c3b833d8bd0c7abc0db4f6fbf82c15
-        # A committed rust-toolchain file overrides the rustup default.
+        uses: ryancinsight/atlas/.github/actions/crates-pending@c4ffaffe2b4dcebdfc95359c29caf3bb9c8f5e91
         env:
-          RUSTUP_TOOLCHAIN: ${{ inputs.rust-toolchain }}
+          RUSTUP_TOOLCHAIN: ${{ steps.toolchain.outputs.name }}
         with:
           command: plan
           owner: ${{ github.repository_owner }}
@@ -71,12 +73,12 @@ jobs:
   semver:
     needs: plan
     if: needs.plan.outputs.count != '0'
-    uses: ryancinsight/atlas/.github/workflows/semver-gate.yml@616a118991c3b833d8bd0c7abc0db4f6fbf82c15
+    uses: ryancinsight/atlas/.github/workflows/semver-gate.yml@c4ffaffe2b4dcebdfc95359c29caf3bb9c8f5e91
     permissions:
       contents: read
     with:
       release-gate: true
       package: ${{ needs.plan.outputs.packages }}
       baseline-source: locked-registry
-      rust-toolchain: ${{ inputs.rust-toolchain }}
-      atlas-ref: 616a118991c3b833d8bd0c7abc0db4f6fbf82c15
+      rust-toolchain: ${{ needs.plan.outputs.toolchain }}
+      atlas-ref: c4ffaffe2b4dcebdfc95359c29caf3bb9c8f5e91
