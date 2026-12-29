@@ -255,7 +255,14 @@ mod tree_tests {
         let commit = git_stdout(&root, &["rev-parse", "HEAD"]);
 
         let mut manifests = Vec::new();
-        read_manifests(&root, &commit, &root, &mut manifests).unwrap();
+        read_manifests(
+            &root,
+            &commit,
+            &root,
+            &mut manifests,
+            &mut crate::coherence::gpu::GpuStack::default(),
+        )
+        .unwrap();
         let paths: Vec<_> = manifests
             .into_iter()
             .map(|manifest| manifest.path)
@@ -271,7 +278,14 @@ mod tree_tests {
         let (prefix, suffix) = blob.split_at(2);
         fs::remove_file(root.join(".git/objects").join(prefix).join(suffix)).unwrap();
         assert!(root.join("crates/café/Cargo.toml").is_file());
-        let error = read_manifests(&root, &commit, &root, &mut Vec::new()).unwrap_err();
+        let error = read_manifests(
+            &root,
+            &commit,
+            &root,
+            &mut Vec::new(),
+            &mut crate::coherence::gpu::GpuStack::default(),
+        )
+        .unwrap_err();
         assert!(matches!(error, Error::Manifest { path, message }
             if path.ends_with("Cargo.toml") && message.contains(&blob) && message.contains("missing")));
         let _ = fs::remove_dir_all(&root);

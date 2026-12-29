@@ -1,4 +1,5 @@
 use super::*;
+use std::fmt::Write as _;
 use std::path::PathBuf;
 use std::process::Command;
 
@@ -209,8 +210,14 @@ fn read_manifest_uses_an_explicitly_selected_revision() {
     let origin_commit = git(&member, &["rev-parse", "origin/main"]).expect("origin tip");
 
     let mut manifests = Vec::new();
-    remote::read_manifests(&member, &origin_commit, &temp, &mut manifests)
-        .expect("remote manifests");
+    remote::read_manifests(
+        &member,
+        &origin_commit,
+        &temp,
+        &mut manifests,
+        &mut gpu::GpuStack::default(),
+    )
+    .expect("remote manifests");
     assert_eq!(manifests[0].package_version.as_deref(), Some("0.5.0"));
 
     let parsed = parse_manifest(&member.join("Cargo.toml"), &temp).expect("worktree manifest");
@@ -342,4 +349,71 @@ fn two_versions_of_one_package_in_one_member_still_refuse() {
         "the refusal names the package: {message}"
     );
     let _ = std::fs::remove_dir_all(temp);
+}
+
+#[test]
+fn gpu_stack_tracks_selected_revisions_and_registry_requirements() {
+    let temp = scratch("gpu-lines");
+    let root = temp.join("atlas");
+    std::fs::create_dir_all(root.join("repos")).expect("fixture");
+    let mut modules = String::new();
+    let lock = |backend: &str, graphics: &str| {
+        format!(
+            "version = 4\n[[package]]\nname='hephaestus-wgpu'\nversion='{backend}'\n[[package]]\nname='wgpu'\nversion='{graphics}'\n"
+        )
+    };
+    for (member, backend, graphics) in [
+        ("hephaestus", "0.32.0", "30.0.1"),
+        ("consumer", "0.30.1", "0.20.1"),
+    ] {
+        let upstream = temp.join(format!("{member}-upstream"));
+        std::fs::create_dir_all(&upstream).expect("upstream");
+        git(&upstream, &["init", "-b", "main"]);
+        std::fs::write(upstream.join("Cargo.toml"), format!(
+            "[workspace]\n[workspace.dependencies]\nbackend = {{ package='hephaestus-wgpu', version='{backend}' }}\n"
+        )).expect("manifest");
+        std::fs::write(upstream.join("Cargo.lock"), lock(backend, graphics)).expect("lock");
+        git(&upstream, &["add", "."]);
+        git(&upstream, &["commit", "-m", "fixture"]);
+        checkout_member(&root, member, &upstream, "origin/main");
+        write!(
+            modules,
+            "[submodule \"repos/{member}\"]\npath = repos/{member}\n\n"
+        )
+        .expect("fixture modules");
+    }
+    std::fs::write(root.join(".gitmodules"), modules).expect("members");
+    let consumer = root.join("repos/consumer");
+    std::fs::write(consumer.join("Cargo.lock"), lock("0.32.1", "30.2.0")).expect("aligned lock");
+    let stale = scan_atlas(&root, View::Worktree).expect("scan stale declaration");
+    assert_eq!(stale.findings.len(), 1);
+    assert_eq!(stale.findings[0].dependency, "backend");
+    std::fs::write(
+        consumer.join("Cargo.toml"),
+        "[dependencies]\nbackend = { package = 'hephaestus-wgpu', version = '^0.32' }\n",
+    )
+    .expect("aligned manifest");
+    assert!(
+        !scan_atlas(&root, View::Worktree)
+            .expect("aligned scan")
+            .has_defect()
+    );
+    let remote = scan_atlas(&root, View::Remotes).expect("scan published pins");
+    assert_eq!(remote.findings.len(), 2);
+    assert!(
+        remote
+            .findings
+            .iter()
+            .all(|f| f.manifest == "repos/consumer/Cargo.lock")
+    );
+    let duplicate = lock("0.32.1", "30.2.0") + "[[package]]\nname='wgpu'\nversion='0.20.1'\n";
+    std::fs::write(consumer.join("Cargo.lock"), duplicate).expect("duplicate");
+    assert_eq!(
+        scan_atlas(&root, View::Worktree)
+            .expect("duplicate scan")
+            .findings
+            .len(),
+        1
+    );
+    std::fs::remove_dir_all(temp).expect("remove fixture");
 }
