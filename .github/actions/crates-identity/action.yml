@@ -1,0 +1,22 @@
+name: Check pending crate identities
+description: Compare literal release cohorts with locked workspace metadata
+inputs:
+  require-explicit:
+    description: Reject removal of a previously explicit release boundary
+    default: "false"
+runs:
+  using: composite
+  steps:
+    - shell: bash
+      env:
+        REQUIRE_EXPLICIT: ${{ inputs.require-explicit }}
+        ACTION_DIR: ${{ github.action_path }}
+        CARGO_NET_OFFLINE: "true"
+      run: |
+        args=()
+        case "$REQUIRE_EXPLICIT" in
+          true) args+=(--require-explicit) ;;
+          false) ;;
+          *) exit 2 ;;
+        esac
+        /usr/bin/python3 -I "$ACTION_DIR/../crates-pending/identity.py" "${args[@]}"

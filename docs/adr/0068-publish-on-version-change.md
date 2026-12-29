@@ -3,7 +3,7 @@
 - Status: Accepted
 - Date: 2026-09-30
 - Revised: 2026-10-29 — Separate development/release authority; block artifact drift.
-- Revised: 2026-12-27 — Block PRs with unbumped published-crate drift; auto-publish bumped versions on default-branch merge without an empty-cohort freeze.
+- Revised: 2026-12-27 — Block PRs with unbumped published-crate drift; auto-publish authorized bumps on qualifying events.
 - Item: ATLAS-PUB-009 (delivered by this ADR's PR; the caller rollout is [ATLAS-PUB-010](../../backlog.md#atlas-pub-010))
 - Relates to: [ADR 0035](0035-shared-publication-pipelines.md),
   [ADR 0037](0037-facade-crates-and-registry-naming.md),
@@ -22,9 +22,9 @@ The same audit found a defect in `semver-gate.yml`. Its release gate asked crate
 Any pull request modifying a published crate's `src/**`, `Cargo.toml`, or
 resolved normal/build dependency requirements without bumping its manifest
 version **fails `bump-guard` in `semver-gate.yml`** (exit `3` is blocking, not
-informational). Default-branch merges carrying bumped versions publish
+informational). Authorized versions on qualifying events publish
 automatically through `crates-publish-pending.yml` in dependency order once
-verified and SemVer-checked — without an empty `cohort-json: '{}'` freeze.
+verified and SemVer-checked within the caller’s existing release scope.
 
 1. **Shared action `crates-pending`** (`.github/actions/crates-pending`, Python standard library plus Atlas's own `scripts/atlas_crate_requirements.py`, which ships in the same action download). It holds all the selection, verification, publish, and tag logic once:
    - `plan` selects each publishable package whose manifest version is missing from the sparse index and whose crates.io owners include `owner`.
@@ -44,14 +44,12 @@ verified and SemVer-checked — without an empty `cohort-json: '{}'` freeze.
 
    Releases created with `GITHUB_TOKEN` start no workflow run, so the release-event path never publishes the same version a second time.
 
-   A caller may optionally bound this policy with `cohort-json`, a JSON object
-   mapping package names to exact manifest versions. Default-branch callers of
-   `crates-publish-pending.yml` **omit `cohort-json`** so merged version bumps
-   publish automatically once verified and SemVer-checked; do NOT install
-   `cohort-json: '{}'` at rest on default branches. `cohort-json` is retained
-   strictly as an optional scoping mechanism for `maintenance-branch` patch
-   releases (`release/<package>-<major>.<minor>.x`) and
-   `crates-validate-pending.yml`.
+   A caller may bound publication with an exact cohort-json map.
+   Omission preserves legacy workspace selection. An empty object stays
+   unarmed. Keep existing subsets and maintenance restrictions. A member
+   PR checks declared identities against Cargo metadata before merge.
+   A bump in a named package needs the matching version in that same PR.
+   Never add unnamed packages or delete a map to clear this check.
    JSON null, duplicate keys, unknown/nonpublishable names and mismatched
    versions fail. Planning queries and verifies only named packages; a held
    package cannot cause fallback to an unrelated ready version. Publish and tag
@@ -61,10 +59,10 @@ verified and SemVer-checked — without an empty `cohort-json: '{}'` freeze.
 
    Atlas's workflow is callable only: merging its implementation does not
    invoke a member's pinned caller. Member adoption pins the reviewed
-   implementation and omits `cohort-json` on default-branch callers. Inspect any
+   implementation and preserves the approved release scope. Inspect any
    already-running publisher before adoption; changing the new commit's
    workflow does not retroactively constrain an older in-flight run.
-3. **Member callers.** Each member's `rust-release.yml` adds `push` (default branch) and a daily `schedule` to its triggers, and calls `crates-publish-pending.yml` from a job of its own without `cohort-json`. That job alone grants `contents: write`. The release-event and `workflow_dispatch` jobs keep calling `crates-publish.yml` unchanged, so the manual route and the dry-run route keep their permissions. Trusted publishers are keyed by the caller's filename, and on 2026-09-30 every sampled registration, ritk's included, named `rust-release.yml`. Adopting the new path therefore needs no registry change.
+3. **Member callers.** Each participating member keeps its approved triggers and calls `crates-publish-pending.yml` from a job of its own within its approved scope. That job alone grants `contents: write`. The release-event and `workflow_dispatch` jobs keep calling `crates-publish.yml` unchanged, so the manual route and the dry-run route keep their permissions. Trusted publishers are keyed by the caller's filename, and on 2026-09-30 every sampled registration, ritk's included, named `rust-release.yml`. Adopting the new path therefore needs no registry change.
 4. **Release and PR bump gates.** `atlas-bump-guard.py` blocks both pull requests and releases when a published crate's `src/**`, `Cargo.toml`, or resolved normal/build dependency requirements differ from the indexed `.crate` at its manifest version (exit `3` fails `bump-guard` on PRs and `semver-release` on releases). Local pre-push hooks run `atlas-bump-guard.py --offline-tags` to catch unbumped changes against local release tags before pushing. Current and unpublished artifacts pass; malformed inputs and unavailable registry, Git, or Cargo fail closed. SemVer retains published-subset and crawler pacing rules.
 
 ## Rejected alternatives
@@ -77,7 +75,7 @@ verified and SemVer-checked — without an empty `cohort-json: '{}'` freeze.
 
 ## Consequences
 
-- A version-changing default-branch merge publishes automatically without manual cohort arming.
+- Qualifying merges publish authorized pending versions after verification and SemVer checks.
 - Pull requests that modify a published crate without bumping its version are blocked in CI (`bump-guard`) and locally on `git push` (`--offline-tags`).
 - Cross-repository order converges without coordination. A consumer bumped before its provider waits, and publishes on the first run after the provider's version is indexed. The daily schedule bounds that delay when no push arrives.
 - First publishes stay manual: one API-token publish per new name, after which the trusted publisher applies (ATLAS-PUB-003).
