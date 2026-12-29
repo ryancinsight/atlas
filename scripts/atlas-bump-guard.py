@@ -7,7 +7,8 @@ selects the same repository-relative workspace as the release caller. Package
 selection and measurement failures block both modes. ADR 0068 owns release policy.
 
 Exit codes: 0 current/unpublished; 3 published artifact drift; 2 measurement or CLI
-failure. The PR workflow treats only 3 as information; release blocks every error.
+failure. Both pull-request and release workflows treat exit 3 as blocking (ADR 0068):
+``bump required`` on PRs and offline pre-push checks; ``release blocked`` on releases.
 Python startup failures retain their ordinary nonzero code and cannot imply drift.
 """
 
@@ -68,12 +69,60 @@ def describe(reading) -> str:
     return "; ".join(parts)
 
 
+def find_release_tag(repo: Path, name: str, version: str) -> str | None:
+    """Return the first local release tag matching ``<name>-v<version>`` or ``crate-<name>-v<version>``."""
+    for tag in (f"{name}-v{version}", f"crate-{name}-v{version}"):
+        result = execute_git(
+            repo,
+            ("rev-parse", "--verify", "--quiet", f"refs/tags/{tag}^{{commit}}"),
+            timeout=GIT_TIMEOUT_SECONDS,
+        )
+        if result.returncode == 0:
+            return tag
+    return None
+
+
+def measure_crate_offline(repo: Path, name: str, version: str, manifest: str,
+                          head_dir: Path, dependencies: Sequence[dict],
+                          scratch_root: Path) -> drift.CrateReading:
+    """Compare a package at head against its local release tag without network access."""
+    tag = find_release_tag(repo, name, version)
+    if tag is None:
+        return drift.CrateReading(name, version, manifest, drift.UNPUBLISHED_VERSION)
+    tag_root = (scratch_root / f"tag-{name}-{version}").resolve()
+    tag_metadata = drift.export_revision(
+        f"tag {tag}", repo, f"refs/tags/{tag}", tag_root, "Cargo.toml",
+        missing_manifest_is_empty=True,
+    )
+    if tag_metadata is None:
+        return drift.CrateReading(name, version, manifest, drift.UNPUBLISHED_VERSION)
+    tag_packages = {
+        pkg.name: pkg for pkg in drift.workspace_packages(tag_metadata, tag_root)
+    }
+    tagged = tag_packages.get(name)
+    if tagged is None:
+        return drift.CrateReading(name, version, manifest, drift.UNPUBLISHED_VERSION)
+    tag_dir = tag_root / tagged.directory
+    published = drift.PublishedCrate(
+        digests=drift.source_digests(tag_dir),
+        requirements=metadata_requirements(tagged.dependencies),
+    )
+    found = drift.compare(published, drift.source_digests(head_dir), dependencies)
+    return drift.CrateReading(
+        name, version, manifest,
+        drift.PUBLISHED_DRIFTED if found.drifted else drift.PUBLISHED_CURRENT,
+        latest_published=version, drift=found,
+    )
+
+
 def guard(repo: Path, base: str | None, head: str, fetch: drift.Fetch,
           owner: str = drift.DEFAULT_OWNER,
-          only: Sequence[str] = (), manifest_path: str = "Cargo.toml") -> tuple[list, list]:
+          only: Sequence[str] = (), manifest_path: str = "Cargo.toml",
+          offline_tags: bool = False) -> tuple[list, list]:
     """The selected crates' readings, and those whose published artifact drifted."""
     with tempfile.TemporaryDirectory(prefix="atlas-bump-guard-") as scratch:
-        head_root = (Path(scratch) / "head").resolve()
+        scratch_path = Path(scratch)
+        head_root = (scratch_path / "head").resolve()
         head_metadata = drift.export_revision(
             "head", repo, head, head_root, manifest_path)
         all_packages = drift.workspace_packages(head_metadata, head_root)
@@ -94,7 +143,7 @@ def guard(repo: Path, base: str | None, head: str, fetch: drift.Fetch,
         fork = None
         if base is not None:
             fork = git_output(repo, "merge-base", base, head)
-            fork_root = (Path(scratch) / "fork").resolve()
+            fork_root = (scratch_path / "fork").resolve()
             fork_metadata = drift.export_revision(
                 "merge base", repo, fork, fork_root, manifest_path,
                 missing_manifest_is_empty=True)
@@ -107,9 +156,14 @@ def guard(repo: Path, base: str | None, head: str, fetch: drift.Fetch,
             if (before is not None
                     and not touched(repo, fork, head, package, before.get(package.name))):
                 continue
-            readings.append(drift.measure_crate(
-                package.name, package.version, package.manifest,
-                head_root / package.directory, package.dependencies, fetch, owner))
+            if offline_tags:
+                readings.append(measure_crate_offline(
+                    repo, package.name, package.version, package.manifest,
+                    head_root / package.directory, package.dependencies, scratch_path))
+            else:
+                readings.append(drift.measure_crate(
+                    package.name, package.version, package.manifest,
+                    head_root / package.directory, package.dependencies, fetch, owner))
     return readings, [r for r in readings if r.status == drift.PUBLISHED_DRIFTED]
 
 
@@ -123,6 +177,9 @@ def parse_arguments(argv: Sequence[str] | None) -> argparse.Namespace:
                         help="repository-relative manifest selected by the release caller")
     parser.add_argument("--release", action="store_true",
                         help="check every named package at head and block artifact drift")
+    parser.add_argument("--offline-tags", action="store_true",
+                        help="compare touched crates against local release tags (<pkg>-v<ver> or "
+                             "crate-<pkg>-v<ver>) instead of querying crates.io")
     parser.add_argument("--package", default=None,
                         help="comma-separated crate names to check (default: every "
                              "publishable crate)")
@@ -147,7 +204,8 @@ def main(argv: Sequence[str] | None = None, fetch: drift.Fetch = drift.http_get)
     try:
         readings, bumps = guard(options.repo, None if options.release else options.base,
                                 options.head, fetch,
-                                options.owner, only, options.manifest_path)
+                                options.owner, only, options.manifest_path,
+                                offline_tags=options.offline_tags)
     except (drift.RegistryError, drift.MeasurementError) as error:
         print(f"atlas-bump-guard: {error}", file=sys.stderr)
         return 2
@@ -162,11 +220,22 @@ def main(argv: Sequence[str] | None = None, fetch: drift.Fetch = drift.http_get)
     for reading in readings:
         print(f"- `{reading.name}` {reading.version}: {reading.status}")
     for reading in bumps:
-        boundary = "release blocked" if options.release else "release artifact drift"
-        print(f"{reading.name} {reading.version}: {boundary}; crates.io already carries "
-              f"{reading.version} and the source differs from it ({describe(reading)}); "
-              "an explicitly authorized release requires a version change",
-              file=sys.stderr)
+        if options.release:
+            print(f"{reading.name} {reading.version}: release blocked; crates.io already carries "
+                  f"{reading.version} and the source differs from it ({describe(reading)}); "
+                  "an explicitly authorized release requires a version change",
+                  file=sys.stderr)
+        elif options.offline_tags:
+            tag = find_release_tag(options.repo, reading.name, reading.version) or reading.version
+            print(f"{reading.name} {reading.version}: bump required; tag {tag} already exists "
+                  f"at {reading.version} and the source differs from it ({describe(reading)}); "
+                  "bump the crate version before pushing (ADR 0068)",
+                  file=sys.stderr)
+        else:
+            print(f"{reading.name} {reading.version}: bump required; crates.io already carries "
+                  f"{reading.version} and the source differs from it ({describe(reading)}); "
+                  "bump the crate version in this pull request (ADR 0068)",
+                  file=sys.stderr)
     return 3 if bumps else 0
 
 

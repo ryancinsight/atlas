@@ -117,10 +117,10 @@ class BumpGuardTestCase(unittest.TestCase):
         status, out, err = self.run_guard(self.registry())
         self.assertEqual(status, 3)
         self.assertEqual(out, "- `alpha` 0.1.0: published-drifted\n")
-        self.assertEqual(err, "alpha 0.1.0: release artifact drift; crates.io already "
+        self.assertEqual(err, "alpha 0.1.0: bump required; crates.io already "
                               "carries 0.1.0 and the source differs from it (changed "
-                              "src/lib.rs); an explicitly authorized release requires a "
-                              "version change\n")
+                              "src/lib.rs); bump the crate version in this pull request "
+                              "(ADR 0068)\n")
 
     def test_a_source_change_with_the_version_moved_passes(self) -> None:
         self.commit({"crates/alpha/src/lib.rs": "pub fn one() -> u32 { 11 }\n",
@@ -161,10 +161,10 @@ class BumpGuardTestCase(unittest.TestCase):
         status, out, err = self.run_guard(self.registry())
         self.assertEqual(status, 3)
         self.assertEqual(out, "- `alpha` 0.1.0: published-drifted\n")
-        self.assertEqual(err, "alpha 0.1.0: release artifact drift; crates.io already "
+        self.assertEqual(err, "alpha 0.1.0: bump required; crates.io already "
                               "carries 0.1.0 and the source differs from it (dependency "
-                              "requirements serde: req 1.0 -> ^1.1); an explicitly "
-                              "authorized release requires a version change\n")
+                              "requirements serde: req 1.0 -> ^1.1); bump the crate version "
+                              "in this pull request (ADR 0068)\n")
 
     def test_a_pull_request_without_crate_changes_asks_nothing(self) -> None:
         self.commit({"README.md": "docs\n"})
@@ -188,10 +188,10 @@ class BumpGuardTestCase(unittest.TestCase):
         status, out, err = self.run_guard(self.registry())
         self.assertEqual(status, 3)
         self.assertEqual(out, "- `alpha` 0.1.0: published-drifted\n")
-        self.assertEqual(err, "alpha 0.1.0: release artifact drift; crates.io already "
+        self.assertEqual(err, "alpha 0.1.0: bump required; crates.io already "
                               "carries 0.1.0 and the source differs from it (changed "
-                              "Cargo.toml, src/lib.rs); an explicitly authorized release "
-                              "requires a version change\n")
+                              "Cargo.toml, src/lib.rs); bump the crate version in this pull "
+                              "request (ADR 0068)\n")
 
     def test_a_requirement_the_base_moved_after_the_fork_does_not_select_the_crate(self) -> None:
         # alpha's source has drifted from crates.io since before the fork. After the fork
@@ -216,10 +216,10 @@ class BumpGuardTestCase(unittest.TestCase):
         status, out, err = self.run_guard(self.registry())
         self.assertEqual(status, 3)
         self.assertEqual(out, "- `alpha` 0.1.0: published-drifted\n")
-        self.assertEqual(err, "alpha 0.1.0: release artifact drift; crates.io already "
+        self.assertEqual(err, "alpha 0.1.0: bump required; crates.io already "
                               "carries 0.1.0 and the source differs from it (changed "
-                              "Cargo.toml); an explicitly authorized release requires a "
-                              "version change\n")
+                              "Cargo.toml); bump the crate version in this pull request "
+                              "(ADR 0068)\n")
 
     def test_a_crate_that_joins_the_workspace_unchanged_is_measured(self) -> None:
         # gamma's files exist at the merge base, outside the workspace; the pull request
@@ -242,7 +242,7 @@ class BumpGuardTestCase(unittest.TestCase):
         status, out, err = self.run_guard(registry, None, "--package", " beta ")
         self.assertEqual(status, 3)
         self.assertEqual(out, "- `beta` 0.2.0: published-drifted\n")
-        self.assertTrue(err.startswith("beta 0.2.0: release artifact drift;"), err)
+        self.assertTrue(err.startswith("beta 0.2.0: bump required;"), err)
         self.assertFalse([url for url in registry.asked if "alpha" in url])
 
     def test_empty_selection_entries_are_cli_errors(self) -> None:
@@ -300,7 +300,7 @@ class BumpGuardTestCase(unittest.TestCase):
 
         self.assertEqual(status, 3)
         self.assertEqual(out, "- `alpha` 0.1.0: published-drifted\n")
-        self.assertIn("alpha 0.1.0: release artifact drift;", err)
+        self.assertIn("alpha 0.1.0: bump required;", err)
         self.assertEqual(
             registry.asked[-1],
             "https://static.crates.io/crates/alpha/alpha-0.1.0.crate",
@@ -429,6 +429,46 @@ class BumpGuardTestCase(unittest.TestCase):
         status, out, err = self.run_guard(self.registry(status={url: 503}))
         self.assertEqual((status, out), (2, ""))
         self.assertIn("HTTP 503 for alpha 0.1.0", err)
+
+    def test_offline_tags_blocks_modified_crate_with_existing_tag_without_network(self) -> None:
+        def forbidden_fetch(url: str) -> tuple[int, bytes]:
+            raise AssertionError(f"offline mode must not contact {url}")
+
+        for tag in ("alpha-v0.1.0", "crate-alpha-v0.1.0"):
+            with self.subTest(tag=tag):
+                git(self.repo, "tag", "-f", tag, self.base)
+                branch = f"pr-{tag}"
+                git(self.repo, "switch", "--quiet", "-c", branch, self.base)
+                self.commit({"crates/alpha/src/lib.rs": "pub fn one() -> u32 { 99 }\n"})
+                status, out, err = self.run_guard(forbidden_fetch, None, "--offline-tags")
+                self.assertEqual(status, 3)
+                self.assertEqual(out, "- `alpha` 0.1.0: published-drifted\n")
+                self.assertIn(f"bump required; tag {tag} already exists", err)
+                git(self.repo, "tag", "-d", tag)
+                git(self.repo, "switch", "--quiet", "pr")
+
+    def test_offline_tags_passes_bumped_unchanged_and_untagged_crates(self) -> None:
+        def forbidden_fetch(url: str) -> tuple[int, bytes]:
+            raise AssertionError(f"offline mode must not contact {url}")
+
+        git(self.repo, "tag", "alpha-v0.1.0", self.base)
+        # Bumped version (no tag for 0.1.1) passes.
+        self.commit({"crates/alpha/src/lib.rs": "pub fn one() -> u32 { 99 }\n",
+                     "crates/alpha/Cargo.toml": ALPHA_MANIFEST.format(version="0.1.1")})
+        status, out, err = self.run_guard(forbidden_fetch, None, "--offline-tags")
+        self.assertEqual((status, out, err), (0, "- `alpha` 0.1.1: unpublished-version\n", ""))
+
+        # Unchanged crate at existing tag passes (unrelated file modified).
+        git(self.repo, "switch", "--quiet", "-c", "pr-unchanged", self.base)
+        self.commit({"README.md": "docs only\n"})
+        status, out, err = self.run_guard(forbidden_fetch, None, "--offline-tags")
+        self.assertEqual((status, err), (0, ""))
+
+        # Untagged crate passes.
+        git(self.repo, "switch", "--quiet", "-c", "pr-untagged", self.base)
+        self.commit({"crates/beta/src/lib.rs": "pub fn two() -> u32 { 33 }\n"})
+        status, out, err = self.run_guard(forbidden_fetch, None, "--offline-tags")
+        self.assertEqual((status, out, err), (0, "- `beta` 0.2.0: unpublished-version\n", ""))
 
 
 if __name__ == "__main__":
