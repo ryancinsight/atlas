@@ -3929,5 +3929,50 @@ class HostStateGateTests(unittest.TestCase):
         self.assertIn("cannot be combined", errors.getvalue())
 
 
+class DependencyCleanlinessRatchetTests(unittest.TestCase):
+    def test_new_classes_are_registered(self) -> None:
+        self.assertIn("default_branch_cohort_freeze", conformance.CLASSES)
+        self.assertIn("lockfile_duplicate_crates", conformance.CLASSES)
+
+    def test_count_default_branch_cohort_freezes_ignores_maintenance_and_validator(self) -> None:
+        pin = "a" * 40
+        text = (
+            "jobs:\n"
+            "  publish-empty:\n"
+            f"    uses: ryancinsight/atlas/.github/workflows/crates-publish-pending.yml@{pin}\n"
+            "    with:\n"
+            "      cohort-json: '{}'\n"
+            "  publish-multi:\n"
+            f"    uses: ryancinsight/atlas/.github/workflows/crates-publish-pending.yml@{pin}\n"
+            "    with:\n"
+            "      cohort-json: >-\n"
+            '        {"a":"0.1.0"}\n'
+            "  publish-maint:\n"
+            f"    uses: ryancinsight/atlas/.github/workflows/crates-publish-pending.yml@{pin}\n"
+            "    with:\n"
+            "      maintenance-branch: release/a-0.1.x\n"
+            '      cohort-json: \'{"a":"0.1.1"}\'\n'
+            "  validate-only:\n"
+            f"    uses: ryancinsight/atlas/.github/workflows/crates-validate-pending.yml@{pin}\n"
+            "    with:\n"
+            '      cohort-json: \'{"a":"0.1.2"}\'\n'
+        )
+        self.assertEqual(conformance.count_default_branch_cohort_freezes(text), 2)
+
+    def test_count_lockfile_duplicate_crates(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            lock = Path(tmp) / "Cargo.lock"
+            self.assertEqual(conformance.count_lockfile_duplicate_crates(lock), 0)
+            lock.write_text(
+                '[[package]]\nname = "a"\nversion = "0.1.0"\n'
+                '[[package]]\nname = "a"\nversion = "0.2.0"\n'
+                '[[package]]\nname = "b"\nversion = "1.0.0"\n',
+                encoding="utf-8",
+            )
+            self.assertEqual(conformance.count_lockfile_duplicate_crates(lock), 1)
+            lock.write_text('[[package]]\nname = "b"\nversion = "1.0.0"\n', encoding="utf-8")
+            self.assertEqual(conformance.count_lockfile_duplicate_crates(lock), 0)
+
+
 if __name__ == "__main__":
     unittest.main()
