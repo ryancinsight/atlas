@@ -92,7 +92,7 @@ from atlas_stack import (
     staleness_note,
 )
 from atlas_scattered_containers_classify import VEC_VEC
-from lockfile import GitUnavailable, read_blobs
+from lockfile import GitUnavailable, locked_package_records, read_blobs
 
 GIT_TIMEOUT_SECONDS = 60
 ARCHIVE_TIMEOUT_SECONDS = 120
@@ -359,6 +359,7 @@ CLASSES = [
     "board_checklist_files", "ladder_exits_unscoped", "ladder_versions_unbound",
     "ladder_versions_repeated", "ladder_versions_reached",
     "scattered_containers",
+    "default_branch_cohort_freeze", "lockfile_duplicate_crates",
 ]
 
 # The shared build directory routed through the root `.cargo/config.toml`.
@@ -654,6 +655,60 @@ def count_toolchain_requests_overridden(text: str, pinned: str | None) -> int:
     return count
 
 
+def count_default_branch_cohort_freezes(text: str) -> int:
+    """Count default-branch ``crates-publish-pending.yml`` jobs carrying ``cohort-json``."""
+    if "crates-publish-pending.yml@" not in text:
+        return 0
+    count = 0
+    in_jobs = False
+    in_pending_job = False
+    has_maintenance = False
+    has_cohort = False
+
+    def flush() -> None:
+        nonlocal count, in_pending_job, has_maintenance, has_cohort
+        if in_pending_job and has_cohort and not has_maintenance:
+            count += 1
+        in_pending_job = False
+        has_maintenance = False
+        has_cohort = False
+
+    for line in text.splitlines():
+        if re.match(r"^jobs:\s*$", line):
+            in_jobs = True
+            continue
+        if in_jobs and re.match(r"^  [A-Za-z0-9_-]+:\s*$", line):
+            flush()
+        elif in_jobs and line and not line[0].isspace() and not line.startswith("#"):
+            flush()
+            in_jobs = False
+        elif in_jobs and "crates-publish-pending.yml@" in line:
+            in_pending_job = True
+        elif in_pending_job and re.match(r"^\s+maintenance-branch:", line):
+            has_maintenance = True
+        elif in_pending_job and re.match(r"^\s+cohort-json:", line):
+            has_cohort = True
+    flush()
+    return count
+
+
+def count_lockfile_duplicate_crates(lock_path: Path) -> int:
+    """Count crate names appearing at more than one version in a root ``Cargo.lock``."""
+    if not lock_path.is_file():
+        return 0
+    try:
+        records = locked_package_records(lock_path.read_text(encoding="utf-8", errors="replace"))
+    except (OSError, ValueError):
+        return 0
+    versions: dict[str, set[str]] = {}
+    for pkg in records:
+        name = pkg.get("name")
+        version = pkg.get("version")
+        if isinstance(name, str) and isinstance(version, str):
+            versions.setdefault(name, set()).add(version)
+    return sum(1 for vers in versions.values() if len(vers) > 1)
+
+
 def scan_workflows(repo: Path, c: dict[str, int]) -> None:
     """Workflow-hygiene classes (engineering_gates): SHA pins, bounds, tokens."""
     wf_dir = repo / ".github" / "workflows"
@@ -667,6 +722,7 @@ def scan_workflows(repo: Path, c: dict[str, int]) -> None:
         c["toolchain_request_overridden"] += count_toolchain_requests_overridden(text, pinned)
         if cancels_default_branch_runs(text):
             c["default_branch_cancel_in_progress"] += 1
+        c["default_branch_cohort_freeze"] += count_default_branch_cohort_freezes(text)
         c["tag_pinned_actions"] += sum(
             1 for m in SHA_PIN.finditer(text)
             if not re.fullmatch(r"[0-9a-f]{40}", m.group(1))
@@ -2481,6 +2537,8 @@ def scan_repo(
             c["workspace_lints_missing"] = 1
         if not (repo / "Cargo.lock").is_file():
             c["missing_cargo_lock"] = 1
+        else:
+            c["lockfile_duplicate_crates"] = count_lockfile_duplicate_crates(repo / "Cargo.lock")
     for manifest in manifests:
         text = _cached_text(manifest)
         if text is None:

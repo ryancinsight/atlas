@@ -2989,6 +2989,19 @@ if [ "$stack_member" = "<meta>" ]; then
   done < <(awk -F '\t' '!seen[$1]++ { print $1 }' "$meta_owners")
 else
   run_cargo_workspace_gate "Cargo.toml" "$gate_changed"
+  bump_guard_dir="${prepared_stack_scripts:-${stack_scripts:-}}"
+  bump_guard="${bump_guard_dir:+$bump_guard_dir/atlas-bump-guard.py}"
+  if [ -n "$gate_base" ] && [ -n "$bump_guard" ] && [ -f "$bump_guard" ] && command -v python3 >/dev/null 2>&1; then
+    bump_status=0
+    python3 "$bump_guard" --offline-tags --repo . --base "$gate_base" --head "$gate_sha" || bump_status=$?
+    if [ "$bump_status" -eq 3 ]; then
+      echo "pre-push: BLOCKED -- published crate modified without a version bump (ADR 0068)" >&2
+      exit 1
+    elif [ "$bump_status" -ne 0 ]; then
+      echo "pre-push: BLOCKED -- offline bump guard failed (exit $bump_status)" >&2
+      exit 1
+    fi
+  fi
 fi
 mark_step gate
 

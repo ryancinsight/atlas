@@ -84,16 +84,15 @@
 # still blocks the release: that is a verdict, or a current tree that does
 # not compile, and neither is this case.
 #
-# Published artifact drift (why pull requests inform and releases block): a
-# change to a crate's source under a version crates.io already
-# carries never reaches consumers. The push-mode planner sees nothing
+# Published artifact drift (blocking on both pull requests and releases): a
+# change to a crate's source or resolved dependencies under a version crates.io
+# already carries never reaches consumers. The push-mode planner sees nothing
 # pending, and dependents later fail `cargo publish` verification against
 # the stale registry copy (ATLAS-PUB-011). The `bump-guard` job runs Atlas's
 # `scripts/atlas-bump-guard.py` over the crates in `package` that the pull
 # request touches, diffed from the merge base, so a member calling this
-# workflow once per crate queries each crate once. PR drift is informational;
-# malformed input and registry failures still fail. A release checks every
-# named package at HEAD and blocks drift before SemVer, regardless of its diff.
+# workflow once per crate queries each crate once. Exit 3 blocks both pull
+# requests and releases; malformed input and registry failures also fail.
 # This asks whether a published artifact changed, not the API change class.
 
 name: SemVer gate (shared)
@@ -274,7 +273,7 @@ jobs:
           ref: ${{ inputs.atlas-ref }}
           path: _atlas
           persist-credentials: false
-      - name: Report published artifact drift
+      - name: Block pull request on published artifact drift
         env:
           BASE: ${{ github.event.pull_request.base.sha }}
           HEAD: ${{ github.event.pull_request.head.sha }}
@@ -298,8 +297,7 @@ jobs:
             fi
           } >> "$GITHUB_STEP_SUMMARY"
           if [ "$status" -eq 3 ]; then
-            echo "::notice::published artifact drift is informational until an explicit release"
-            exit 0
+            echo "::error::published crate source or dependencies changed without a version bump; bump the crate version in this pull request (ADR 0068)"
           fi
           exit "$status"
 

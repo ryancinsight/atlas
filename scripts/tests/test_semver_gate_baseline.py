@@ -156,28 +156,55 @@ class PullRequestArtifactDriftWiringTests(unittest.TestCase):
     def test_caller_manifest_reaches_the_artifact_guard(self) -> None:
         step = next(
             item for item in job_steps("bump-guard")
-            if item.get("name") == "Report published artifact drift"
+            if item.get("name") == "Block pull request on published artifact drift"
         )
         self.assertEqual(
             step["env"]["MANIFEST_PATH"], "${{ inputs.manifest-path }}")
         self.assertIn('--manifest-path "$MANIFEST_PATH"', step["run"])
 
-    def test_only_a_legitimate_drift_result_is_informational(self) -> None:
+    def test_published_artifact_drift_blocks_pull_request(self) -> None:
         job = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))["jobs"]["bump-guard"]
         step = next(item for item in job["steps"]
-                    if item.get("name") == "Report published artifact drift")
+                    if item.get("name") == "Block pull request on published artifact drift")
         self.assertNotIn("continue-on-error", job)
         self.assertNotIn("continue-on-error", step)
         self.assertIn('if [ "$status" -eq 3 ]; then', step["run"])
-        self.assertIn("exit 0", step["run"])
+        self.assertNotIn("exit 0", step["run"])
+        self.assertIn("::error::", step["run"])
         self.assertTrue(step["run"].rstrip().endswith('exit "$status"'))
 
+    @unittest.skipUnless(shutil.which("bash"), "the gate step is a bash script")
+    def test_drift_exit_three_blocks_with_error_annotation(self) -> None:
+        job = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))["jobs"]["bump-guard"]
+        step = next(item for item in job["steps"]
+                    if item.get("name") == "Block pull request on published artifact drift")
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            scripts = root / "_atlas" / "scripts"
+            scripts.mkdir(parents=True)
+            (scripts / "atlas-bump-guard.py").write_text(
+                "import sys\nprint('- `alpha` 0.1.0: published-drifted')\n"
+                "print('alpha 0.1.0: bump required', file=sys.stderr)\nsys.exit(3)\n",
+                encoding="utf-8",
+            )
+            environment = {**os.environ, "BASE": "base", "HEAD": "HEAD", "PACKAGE": "alpha",
+                           "MANIFEST_PATH": "Cargo.toml",
+                           "RUNNER_TEMP": root.as_posix(),
+                           "GITHUB_STEP_SUMMARY": (root / "summary").as_posix(),
+                           "ATLAS_TEST_PYTHON": Path(sys.executable).as_posix()}
+            environment.pop("PYTHONPATH", None)
+            execution = subprocess.run(
+                ["bash", "-c", 'python3() { "$ATLAS_TEST_PYTHON" "$@"; }\n' + step["run"]],
+                cwd=root, env=environment, capture_output=True, text=True, timeout=60)
+            self.assertEqual(execution.returncode, 3, execution.stdout + execution.stderr)
+            self.assertIn("::error::", execution.stdout)
+            self.assertIn("bump required", execution.stderr)
 
     @unittest.skipUnless(shutil.which("bash"), "the gate step is a bash script")
     def test_python_startup_failure_remains_blocking(self) -> None:
         job = yaml.safe_load(WORKFLOW.read_text(encoding="utf-8"))["jobs"]["bump-guard"]
         step = next(item for item in job["steps"]
-                    if item.get("name") == "Report published artifact drift")
+                    if item.get("name") == "Block pull request on published artifact drift")
         with tempfile.TemporaryDirectory() as directory:
             root = Path(directory)
             scripts = root / "_atlas" / "scripts"
@@ -196,6 +223,7 @@ class PullRequestArtifactDriftWiringTests(unittest.TestCase):
             self.assertEqual(execution.returncode, 1, execution.stdout + execution.stderr)
             self.assertIn("ModuleNotFoundError", execution.stderr)
             self.assertNotIn("::notice::", execution.stdout)
+            self.assertNotIn("::error::", execution.stdout)
 
 
 @unittest.skipUnless(shutil.which("bash"), "the gate step is a bash script")

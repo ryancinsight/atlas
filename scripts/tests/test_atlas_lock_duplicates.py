@@ -175,6 +175,60 @@ class StackTests(unittest.TestCase):
         self.assertEqual(result["members_skipped"], ["alpha"])
         self.assertTrue(result["errors"])
 
+    def test_first_party_only_filters_out_third_party_crates(self) -> None:
+        self.member(
+            "alpha",
+            '[[package]]\nname = "alpha-core"\nversion = "0.1.0"\n'
+            '[[package]]\nname = "serde"\nversion = "1.0.0"\n'
+            '[[package]]\nname = "serde"\nversion = "1.0.1"\n',
+        )
+        (self.root / "repos" / "alpha" / "Cargo.toml").write_text(
+            '[package]\nname = "alpha-core"\nversion = "0.2.0"\n', encoding="utf-8"
+        )
+        self.member(
+            "beta",
+            '[[package]]\nname = "alpha-core"\nversion = "0.2.0"\n',
+        )
+        result = _mod.audit_stack(self.root, first_party_only=True)
+        self.assertEqual([row["name"] for row in result["duplicates"]], ["alpha-core"])
+
+    def test_stack_baseline_allows_recorded_versions_and_fails_new_ones(self) -> None:
+        self.member(
+            "alpha",
+            '[[package]]\nname = "alpha-core"\nversion = "0.1.0"\n',
+        )
+        self.member(
+            "beta",
+            '[[package]]\nname = "alpha-core"\nversion = "0.2.0"\n',
+        )
+        baseline_path = self.root / "dups-baseline.json"
+        baseline_path.write_text(
+            json.dumps({"crates": {"alpha-core": ["0.1.0", "0.2.0"], "resolved": ["1.0.0", "2.0.0"]}}),
+            encoding="utf-8",
+        )
+        output = io.StringIO()
+        with redirect_stdout(output):
+            code = _mod.main([
+                "--stack", "--atlas-root", str(self.root),
+                "--baseline", str(baseline_path), "--json", "--fail-on-duplicates",
+            ])
+        self.assertEqual(code, 0)
+        self.assertEqual(json.loads(output.getvalue())["duplicates"], [])
+
+        # Adding a third unbaselined version fails with exit 2.
+        self.member(
+            "gamma",
+            '[[package]]\nname = "alpha-core"\nversion = "0.3.0"\n',
+        )
+        output = io.StringIO()
+        with redirect_stdout(output):
+            code = _mod.main([
+                "--stack", "--atlas-root", str(self.root),
+                "--baseline", str(baseline_path), "--json", "--fail-on-duplicates",
+            ])
+        self.assertEqual(code, 2)
+        self.assertEqual([row["name"] for row in json.loads(output.getvalue())["duplicates"]], ["alpha-core"])
+
 
 if __name__ == "__main__":
     unittest.main()

@@ -17,6 +17,7 @@ pub(crate) struct ParsedManifest {
     pub(crate) package_version: Option<String>,
     pub(crate) workspace_version: Option<String>,
     pub(crate) package_version_workspace: bool,
+    pub(crate) publishable: bool,
     pub(crate) dependencies: Vec<DependencySpec>,
     pub(crate) workspace_dependencies: Vec<DependencySpec>,
 }
@@ -28,6 +29,7 @@ pub(crate) struct DependencySpec {
     pub(crate) version: Option<String>,
     pub(crate) path: Option<String>,
     pub(crate) git: Option<String>,
+    pub(crate) registry: Option<String>,
     pub(crate) workspace: bool,
 }
 
@@ -61,6 +63,8 @@ pub(crate) fn parse_manifest_content(text: &str, path: &Path, atlas_root: &Path)
         || package_version_raw.as_deref() == Some("workspace = true");
     let package_version = package_version_raw.filter(|value| value != "workspace = true");
     let workspace_version = section_value(&section, "workspace.package", "version");
+    let publish_raw = section_value(&section, "package", "publish");
+    let publishable = !matches!(publish_raw.as_deref().map(str::trim), Some("false" | "[]"));
     let consumer = path
         .strip_prefix(atlas_root)
         .ok()
@@ -88,6 +92,7 @@ pub(crate) fn parse_manifest_content(text: &str, path: &Path, atlas_root: &Path)
         package_version,
         workspace_version,
         package_version_workspace,
+        publishable,
         dependencies,
         workspace_dependencies,
     }

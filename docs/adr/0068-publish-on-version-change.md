@@ -3,6 +3,7 @@
 - Status: Accepted
 - Date: 2026-09-30
 - Revised: 2026-10-29 — Separate development/release authority; block artifact drift.
+- Revised: 2026-12-27 — Block PRs with unbumped published-crate drift; auto-publish bumped versions on default-branch merge without an empty-cohort freeze.
 - Item: ATLAS-PUB-009 (delivered by this ADR's PR; the caller rollout is [ATLAS-PUB-010](../../backlog.md#atlas-pub-010))
 - Relates to: [ADR 0035](0035-shared-publication-pipelines.md),
   [ADR 0037](0037-facade-crates-and-registry-naming.md),
@@ -18,8 +19,12 @@ The same audit found a defect in `semver-gate.yml`. Its release gate asked crate
 
 ## Decision
 
-Only an authorized version-changing default-branch merge publishes; development
-merge authority grants no version, tag, or publication authority. PRs inform on drift; releases block.
+Any pull request modifying a published crate's `src/**`, `Cargo.toml`, or
+resolved normal/build dependency requirements without bumping its manifest
+version **fails `bump-guard` in `semver-gate.yml`** (exit `3` is blocking, not
+informational). Default-branch merges carrying bumped versions publish
+automatically through `crates-publish-pending.yml` in dependency order once
+verified and SemVer-checked — without an empty `cohort-json: '{}'` freeze.
 
 1. **Shared action `crates-pending`** (`.github/actions/crates-pending`, Python standard library plus Atlas's own `scripts/atlas_crate_requirements.py`, which ships in the same action download). It holds all the selection, verification, publish, and tag logic once:
    - `plan` selects each publishable package whose manifest version is missing from the sparse index and whose crates.io owners include `owner`.
@@ -39,10 +44,14 @@ merge authority grants no version, tag, or publication authority. PRs inform on 
 
    Releases created with `GITHUB_TOKEN` start no workflow run, so the release-event path never publishes the same version a second time.
 
-   A caller may bound this policy with `cohort-json`, a JSON object mapping
-   package names to exact manifest versions. Omission retains the existing
-   workspace policy. An explicit `{}` selects nothing without Cargo or registry
-   access; it is the installation state before a coherent release is approved.
+   A caller may optionally bound this policy with `cohort-json`, a JSON object
+   mapping package names to exact manifest versions. Default-branch callers of
+   `crates-publish-pending.yml` **omit `cohort-json`** so merged version bumps
+   publish automatically once verified and SemVer-checked; do NOT install
+   `cohort-json: '{}'` at rest on default branches. `cohort-json` is retained
+   strictly as an optional scoping mechanism for `maintenance-branch` patch
+   releases (`release/<package>-<major>.<minor>.x`) and
+   `crates-validate-pending.yml`.
    JSON null, duplicate keys, unknown/nonpublishable names and mismatched
    versions fail. Planning queries and verifies only named packages; a held
    package cannot cause fallback to an unrelated ready version. Publish and tag
@@ -50,17 +59,13 @@ merge authority grants no version, tag, or publication authority. PRs inform on 
    before registry/upload/release operations. Verification, SemVer, ownership,
    first-upload boundaries, token/environment scopes and time limits remain.
 
-   Installation is separate from arming a release. Atlas's workflow is callable
-   only: merging its implementation does not invoke a member's pinned caller.
-   A member adoption must pin the reviewed implementation and explicitly pass
-   `cohort-json: '{}'` on its installation commit, including scheduled runs.
-   Arming names the final coherent package versions in a later reviewed change.
-   Inspect any already-running publisher before adoption; changing the new
-   commit's workflow does not retroactively constrain an older in-flight run.
-3. **Member callers.** Each member's `rust-release.yml` adds `push` (default branch) and a daily `schedule` to its triggers, and calls `crates-publish-pending.yml` from a job of its own. That job alone grants `contents: write`. The release-event and `workflow_dispatch` jobs keep calling `crates-publish.yml` unchanged, so the manual route and the dry-run route keep their permissions. Trusted publishers are keyed by the caller's filename, and on 2026-09-30 every sampled registration, ritk's included, named `rust-release.yml`. Adopting the new path therefore needs no registry change.
-4. **Release gates.** Before SemVer, `measure_crate` checks every named HEAD package.
-   Drift blocks; current and unpublished artifacts pass; malformed inputs and unavailable registry, Git, or Cargo fail closed.
-   PRs inform only on drift. SemVer retains published-subset and crawler pacing rules.
+   Atlas's workflow is callable only: merging its implementation does not
+   invoke a member's pinned caller. Member adoption pins the reviewed
+   implementation and omits `cohort-json` on default-branch callers. Inspect any
+   already-running publisher before adoption; changing the new commit's
+   workflow does not retroactively constrain an older in-flight run.
+3. **Member callers.** Each member's `rust-release.yml` adds `push` (default branch) and a daily `schedule` to its triggers, and calls `crates-publish-pending.yml` from a job of its own without `cohort-json`. That job alone grants `contents: write`. The release-event and `workflow_dispatch` jobs keep calling `crates-publish.yml` unchanged, so the manual route and the dry-run route keep their permissions. Trusted publishers are keyed by the caller's filename, and on 2026-09-30 every sampled registration, ritk's included, named `rust-release.yml`. Adopting the new path therefore needs no registry change.
+4. **Release and PR bump gates.** `atlas-bump-guard.py` blocks both pull requests and releases when a published crate's `src/**`, `Cargo.toml`, or resolved normal/build dependency requirements differ from the indexed `.crate` at its manifest version (exit `3` fails `bump-guard` on PRs and `semver-release` on releases). Local pre-push hooks run `atlas-bump-guard.py --offline-tags` to catch unbumped changes against local release tags before pushing. Current and unpublished artifacts pass; malformed inputs and unavailable registry, Git, or Cargo fail closed. SemVer retains published-subset and crawler pacing rules.
 
 ## Rejected alternatives
 
@@ -72,10 +77,11 @@ merge authority grants no version, tag, or publication authority. PRs inform on 
 
 ## Consequences
 
-- An authorized version-changing merge executes a prior reviewed release decision.
+- A version-changing default-branch merge publishes automatically without manual cohort arming.
+- Pull requests that modify a published crate without bumping its version are blocked in CI (`bump-guard`) and locally on `git push` (`--offline-tags`).
 - Cross-repository order converges without coordination. A consumer bumped before its provider waits, and publishes on the first run after the provider's version is indexed. The daily schedule bounds that delay when no push arrives.
 - First publishes stay manual: one API-token publish per new name, after which the trusted publisher applies (ATLAS-PUB-003).
-- Unversioned artifact drift remains visible in development and blocks release.
+- Unversioned artifact drift blocks both PR merge and release.
 - Publishing several packages in one `cargo publish` needs cargo 1.90 or later. Every member pins a toolchain above that floor, and a caller's `rust-toolchain` input must stay there.
 - Python wheels still publish from release events. Moving them to the same trigger is a separate decision.
 
