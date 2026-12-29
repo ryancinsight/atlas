@@ -52,7 +52,9 @@ jobs:
           import tomllib
           from pathlib import Path
 
-          required = {}
+          # The release-toolchain fixture exercises the declared MSRV and a
+          # conflicting newer checkout with no registry dependencies.
+          required = {"1.95.0": set(), "1.97.0": set()}
           for manifest in ("rust-toolchain.toml", "tools/gitlink-coherence/rust-toolchain.toml"):
               pin = tomllib.loads(Path(manifest).read_text(encoding="utf-8"))["toolchain"]
               version = re.match(r"\d+\.\d+\.\d+", pin["channel"])

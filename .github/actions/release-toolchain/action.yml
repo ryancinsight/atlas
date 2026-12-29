@@ -1,0 +1,46 @@
+name: Select and verify the release toolchain
+description: Resolve the requested Rust toolchain and identify the actual Rust and Cargo binaries
+
+inputs:
+  rust-toolchain:
+    description: Exact Rust toolchain requested by the caller
+    required: true
+  expected-identity:
+    description: Compiler and Cargo identity from the preceding validated job, if any
+    required: false
+    default: ""
+
+outputs:
+  name:
+    description: Resolved name to bind as RUSTUP_TOOLCHAIN for all Cargo steps
+    value: ${{ steps.toolchain.outputs.name }}
+  identity:
+    description: SHA-256 of the effective rustc and Cargo version information
+    value: ${{ steps.verify.outputs.identity }}
+
+runs:
+  using: composite
+  steps:
+    - id: toolchain
+      uses: dtolnay/rust-toolchain@4cda84d5c5c54efe2404f9d843567869ab1699d4 # stable
+      with:
+        toolchain: ${{ inputs.rust-toolchain }}
+    - id: verify
+      shell: bash
+      env:
+        # The setup action changes rustup's default, not checkout overrides.
+        RUSTUP_TOOLCHAIN: ${{ steps.toolchain.outputs.name }}
+        EXPECTED_IDENTITY: ${{ inputs.expected-identity }}
+      run: |
+        set -euo pipefail
+        : "${RUSTUP_TOOLCHAIN:?missing resolved Rust toolchain}"
+        rustup show active-toolchain
+        compiler="$(rustc --version --verbose)"
+        driver="$(cargo --version --verbose)"
+        printf '%s\n%s\n' "$compiler" "$driver"
+        identity="$(printf '%s\n%s\n' "$compiler" "$driver" | python3 -c 'import hashlib, sys; print(hashlib.sha256(sys.stdin.buffer.read()).hexdigest())')"
+        if [[ -n "$EXPECTED_IDENTITY" && "$identity" != "$EXPECTED_IDENTITY" ]]; then
+          echo "Rust/Cargo identity differs from the validated job" >&2
+          exit 1
+        fi
+        printf 'identity=%s\n' "$identity" >> "$GITHUB_OUTPUT"
