@@ -1,6 +1,9 @@
 name: Check pending crate identities
 description: Compare literal release cohorts with locked workspace metadata
 inputs:
+  automatic:
+    description: Require the default branch publisher and its trigger
+    default: "false"
   require-explicit:
     description: Reject removal of a previously explicit release boundary
     default: "false"
@@ -10,10 +13,15 @@ runs:
     - shell: bash
       env:
         REQUIRE_EXPLICIT: ${{ inputs.require-explicit }}
+        AUTOMATIC: ${{ inputs.automatic }}
+        DEFAULT_BRANCH: ${{ github.event.repository.default_branch }}
         ACTION_DIR: ${{ github.action_path }}
         CARGO_NET_OFFLINE: "true"
       run: |
         args=()
+        if [[ "$AUTOMATIC" == true ]]; then
+          args+=(--default-branch "${DEFAULT_BRANCH:?}")
+        fi
         case "$REQUIRE_EXPLICIT" in
           true) args+=(--require-explicit) ;;
           false) ;;

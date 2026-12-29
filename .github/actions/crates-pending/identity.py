@@ -21,6 +21,26 @@ class Workflow(yaml.SafeLoader):
         return result
 
 
+def automatic_route(source, branch):
+    """Opt-in check for automatic callers only. Manual and maintenance routes stay separate."""
+    workflow = yaml.load(source, Loader=Workflow)
+    events = workflow.get("on", workflow.get(True, {}))
+    if isinstance(events, str):
+        events = [events]
+    if isinstance(events, list):
+        events = dict.fromkeys(events)
+    if not events.get("schedule"):
+        push = events.get("push") or {}
+        if ("push" not in events or ("tags" in push and "branches" not in push)
+                or branch in push.get("branches-ignore", [])
+                or branch not in push.get("branches", [branch])):
+            raise SystemExit("missing default branch push or scheduled release trigger")
+    if not any(job.get("uses", "").lower().startswith(CALL)
+               and not job.get("with", {}).get("maintenance-branch")
+               for job in workflow["jobs"].values()):
+        raise SystemExit("missing default branch pending publisher")
+
+
 def declarations(source):
     jobs = yaml.load(source, Loader=Workflow)["jobs"]
     for name, job in jobs.items():
@@ -85,9 +105,12 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--diff", action="store_true")
     parser.add_argument("--require-explicit", action="store_true")
+    parser.add_argument("--default-branch")
     args = parser.parse_args()
     path = Path(".github/workflows/rust-release.yml")
     source = path.read_text(encoding="utf-8")
+    if args.default_branch:
+        automatic_route(source, args.default_branch)
     result = check(source, diff=args.diff, require_explicit=args.require_explicit)
     if args.diff:
         sys.stdout.writelines(difflib.unified_diff(

@@ -22,4 +22,5 @@ jobs:
         run: /usr/bin/python3 -I -c 'import yaml' || (sudo apt-get update && sudo apt-get install -y python3-yaml)
       - uses: ryancinsight/atlas/.github/actions/crates-identity@ATLAS_COMMIT
         with:
+          automatic: "true"
           require-explicit: "true"

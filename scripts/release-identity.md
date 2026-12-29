@@ -8,7 +8,10 @@ Require the identity job after seeing it report on a hosted PR. Protect the
 check and workflow sources through repository rules. A workflow alone cannot
 make itself mandatory. Validate both a nested manifest change and a docs PR.
 
-The template assumes explicit callers. For legacy callers, omit the
+Enable automatic only for reviewed default-branch publishers with a literal
+branch or a schedule. This is a structural presence check. It cannot prove
+a job condition or path filter will run. Leave automatic off for manual and
+maintenance-only routes. The template assumes explicit callers. For legacy callers, omit the
 require-explicit input after confirming historical omission. Never delete
 a release map to fix a mismatch. An explicit empty object stays unarmed.
 This check reads every pending job in rust-release.yml. Dynamic cohorts

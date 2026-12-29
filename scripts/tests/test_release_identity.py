@@ -27,6 +27,16 @@ class Identity(unittest.TestCase):
     def metadata(self):
         return {"packages": self.packages}
 
+    def test_automatic_route(self):
+        guard.automatic_route(FIXTURE, "main")
+        with self.assertRaisesRegex(SystemExit, "trigger"):
+            guard.automatic_route(FIXTURE.replace("push:", "workflow_dispatch:"), "main")
+        with self.assertRaisesRegex(SystemExit, "trigger"):
+            guard.automatic_route(FIXTURE, "master")
+        with self.assertRaisesRegex(SystemExit, "publisher"):
+            guard.automatic_route(FIXTURE.replace("crates-publish-pending", "semver-gate"), "main")
+        guard.automatic_route(FIXTURE.replace("  push:", "  schedule: [{cron: '0 2 * * *'}]\n  push:"), "master")
+
     def test_subset(self):
         with patch.object(guard.cp, "select", side_effect=AssertionError):
             self.assertEqual(guard.check(FIXTURE, self.metadata), FIXTURE)
