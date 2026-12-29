@@ -1,4 +1,4 @@
-name: Verify AsterSlice 0.19.1 folder streaming on Windows
+name: Check the published AsterSlice 0.19.1 Windows desktop
 on:
   push:
     branches: ['qualification/asterslice-windows-ab92ce433']
@@ -8,12 +8,12 @@ jobs:
   desktop:
     if: github.repository == 'ryancinsight/atlas' && github.actor == github.repository_owner
     runs-on: [self-hosted, Windows, X64]
-    timeout-minutes: 40
+    timeout-minutes: 15
     defaults:
       run:
         shell: powershell
     env:
-      CARGO_INCREMENTAL: 0
+      EXE_SHA: 2f91566752a902799bcb6f09eb74a4355b5b6d7535b89ae15f7bf9791bd74274
     steps:
       - name: Identify workstation edition and build
         run: |
@@ -30,23 +30,29 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           repository: ryancinsight/ritk
-          ref: c2b32e7c9f2b3ec03dfd424d78a2d38fd7526e5d
+          ref: 4af57602ce98d166de5c79b6a803f60f07dc1b93
           path: ritk
+          sparse-checkout: |
+            scripts/qualify_study
+            test_data/2_head_mri_t2/DICOM
+            test_data/3_head_ct_mridir/DICOM
           persist-credentials: false
-      - name: Build the pinned Windows executable
-        working-directory: ritk
+      - name: Verify the public EXE and its shell icon
         run: |
-          if ((git rev-parse HEAD) -cne 'c2b32e7c9f2b3ec03dfd424d78a2d38fd7526e5d') { throw 'Wrong source revision' }
-          rustc -Vv
           $work = Join-Path $env:RUNNER_TEMP ([guid]::NewGuid().ToString())
           New-Item -ItemType Directory $work | Out-Null
-          "CHECK_DIR=$work" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
-          $env:CARGO_TARGET_DIR = Join-Path $work 'target'
-          cargo build --release --locked --target x86_64-pc-windows-msvc --package ritk-snap --bin asterslice
-          if ($LASTEXITCODE) { throw 'Locked build failed' }
-          $exe = Join-Path $env:CARGO_TARGET_DIR 'x86_64-pc-windows-msvc/release/asterslice.exe'
-          (Get-FileHash $exe -Algorithm SHA256).Hash
+          $exe = Join-Path $work 'AsterSlice-0.19.1-Windows-x64.exe'
+          curl.exe -fLsS --retry 3 -o $exe 'https://github.com/ryancinsight/ritk/releases/download/asterslice-v0.19.1/AsterSlice-0.19.1-Windows-x64.exe'
+          if ($LASTEXITCODE -or (Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant() -cne $env:EXE_SHA) {
+            throw 'Downloaded EXE differs from the qualified package'
+          }
+          Add-Type -AssemblyName System.Drawing
+          $icon = [System.Drawing.Icon]::ExtractAssociatedIcon($exe)
+          if (!$icon) { throw 'No shell icon' }
+          $icon.Dispose()
+          Write-Output "Verified Windows shell icon and SHA-256 $env:EXE_SHA"
           "APP_EXE=$exe" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "CHECK_DIR=$work" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
       - name: Prepare isolated DICOM and native window readers
         run: |
           python -I -m venv "$env:CHECK_DIR/reader"
@@ -68,7 +74,7 @@ jobs:
       - name: Reopen coded phantom CT and MR exports with independent readback
         if: (success() || failure()) && env.READER != ''
         run: '& $env:READER -E -s ritk/scripts/qualify_study/coded.py $env:APP_EXE "$env:CHECK_DIR/coded"'
-      - name: Remove the isolated build and synthetic checks
+      - name: Remove isolated reader and synthetic checks
         if: always() && env.CHECK_DIR != ''
         run: |
           if ((Split-Path -Parent $env:CHECK_DIR) -eq $env:RUNNER_TEMP -and (Split-Path -Leaf $env:CHECK_DIR) -match '^[a-f0-9-]{36}$') {
