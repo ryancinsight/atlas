@@ -458,7 +458,7 @@ def _reachable_index(stores: list[pathlib.Path]) -> dict[str, frozenset[str]]:
         if not names:
             continue
         listed = subprocess.run(
-            ["git", "-C", str(store), "rev-list", *names],
+            ["git", "-C", str(store), "rev-list", *names, "--"],
             capture_output=True, text=True, encoding="utf-8", errors="replace",
             check=False,
         )
