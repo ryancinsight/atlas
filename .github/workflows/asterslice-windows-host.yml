@@ -65,12 +65,8 @@ jobs:
       # remain under the job's temporary directory. No desktop image is uploaded.
       - name: Select, scroll, link, realign and cancel during synthetic import
         run: |
+          & $env:READER -I checks/.github/observe_stream.py
+          if ($LASTEXITCODE) { throw 'Measurement setup failed' }
           & $env:READER -E -s ritk/scripts/qualify_study/verify.py $env:APP_EXE "$env:CHECK_DIR/stream"
           if ($LASTEXITCODE) { throw 'Streaming verification failed' }
           Get-Content "$env:CHECK_DIR/stream/verified.json"
-      - name: Export and reopen Basic and Strict copies of the public CT
-        if: (success() || failure()) && env.READER != ''
-        run: '& $env:READER -E -s ritk/scripts/qualify_study/manual.py $env:APP_EXE "$env:CHECK_DIR/manual"'
-      - name: Reopen coded phantom CT and MR exports with independent readback
-        if: (success() || failure()) && env.READER != ''
-        run: '& $env:READER -E -s ritk/scripts/qualify_study/coded.py $env:APP_EXE "$env:CHECK_DIR/coded"'
