@@ -165,5 +165,18 @@ class PushLockPortabilityTests(unittest.TestCase):
             self.assertFalse((root / 'atlas-push-locks').exists())
 
 
+    def test_unrunnable_python_names_the_interpreter_without_claiming_contention(self):
+        with tempfile.TemporaryDirectory() as directory:
+            root = Path(directory)
+            interpreter = (root / 'absent-python').as_posix()
+            process = self.run_claim(root, python=interpreter)
+            out, err = process.communicate(timeout=10)
+            self.assertNotEqual(process.returncode, 0)
+            self.assertIn('no python interpreter found', err)
+            self.assertIn(interpreter, err)
+            self.assertNotIn('another push', err)
+            self.assertNotIn('ACQUIRED', out)
+            self.assertFalse((root / 'atlas-push-locks').exists())
+
 if __name__ == '__main__':
     unittest.main()

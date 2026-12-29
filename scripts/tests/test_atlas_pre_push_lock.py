@@ -57,6 +57,18 @@ def _push(fixture: GateFixture) -> tuple[int, str]:
 class PushLockReclaimTestCase(unittest.TestCase):
     """A lock is reclaimed only when its owner provably is not running."""
 
+    def test_missing_interpreter_does_not_report_a_competing_push(self) -> None:
+        with tempfile.TemporaryDirectory(prefix="atlas-gate-") as temp:
+            fixture = _stacked_fixture(temp)
+            line = fixture.push_line_new_branch("main").replace("refs/heads/main", REF)
+            code, stderr = fixture.run_hook(
+                line, {"PYTHON": "atlas-nonexistent-python", "SKIP_LOCAL_GATE": "1"},
+            )
+            self.assertEqual(code, 1, stderr)
+            self.assertIn("atlas-nonexistent-python does not run", stderr)
+            self.assertNotIn("already running", stderr)
+            self.assertFalse(_lock_directory(fixture).exists())
+
     def test_a_lock_whose_owner_has_exited_is_reclaimed(self) -> None:
         with tempfile.TemporaryDirectory(prefix="atlas-gate-") as temp:
             fixture = _stacked_fixture(temp)

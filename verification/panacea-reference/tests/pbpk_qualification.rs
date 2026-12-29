@@ -1,5 +1,5 @@
 use aequitas::systems::si::quantities::{
-    Dimensionless, Frequency, MolarConcentration, Time, Volume, VolumetricFlowRate,
+    Dimensionless, FirstOrderRateConstant, MolarConcentration, Time, Volume, VolumetricFlowRate,
 };
 use eunomia::RealField;
 use horae::{
@@ -8,7 +8,7 @@ use horae::{
 };
 use panacea_core::pk::{
     brain_exposure::{BrainBarrier, BrainExposure, CompetitiveEfflux, MolarAmountRate, STATE_LEN},
-    oral_exposure::OralExposure,
+    oral_exposure::{OralExposure, OralRates},
 };
 use tracing::info_span;
 
@@ -47,8 +47,10 @@ fn replay<T: RealField>(case: &str, competitor: T) -> T {
     let (model, mut state, step, mut workspace, expected) = info_span!("arrange").in_scope(|| {
         let (one, zero, two) = (T::ONE, T::ZERO, T::from_integer(2));
         let oral = OralExposure::new(
-            Frequency::from_base(zero),
-            Frequency::from_base(zero),
+            OralRates {
+                absorption: FirstOrderRateConstant::from_base(zero),
+                elimination: FirstOrderRateConstant::from_base(zero),
+            },
             Volume::from_base(two),
             Dimensionless::from_base(one),
         )
