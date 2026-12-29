@@ -30,13 +30,13 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           repository: ryancinsight/ritk
-          ref: 9695cef6d3206ea31d52f3b803ec6119b9ce1dc1
+          ref: c2b32e7c9f2b3ec03dfd424d78a2d38fd7526e5d
           path: ritk
           persist-credentials: false
       - name: Build the pinned Windows executable
         working-directory: ritk
         run: |
-          if ((git rev-parse HEAD) -cne '9695cef6d3206ea31d52f3b803ec6119b9ce1dc1') { throw 'Wrong source revision' }
+          if ((git rev-parse HEAD) -cne 'c2b32e7c9f2b3ec03dfd424d78a2d38fd7526e5d') { throw 'Wrong source revision' }
           rustc -Vv
           $work = Join-Path $env:RUNNER_TEMP ([guid]::NewGuid().ToString())
           New-Item -ItemType Directory $work | Out-Null
