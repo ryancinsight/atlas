@@ -1,0 +1,76 @@
+name: Check the published AsterSlice 0.18.0 Windows desktop
+on:
+  push:
+    branches: ['qualification/asterslice-windows-ab92ce433']
+permissions:
+  contents: read
+jobs:
+  desktop:
+    if: github.repository == 'ryancinsight/atlas' && github.actor == github.repository_owner
+    runs-on: [self-hosted, Windows, X64]
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: powershell
+    env:
+      EXE_SHA: 0f020193912c77d2484fcf5648e0e6314f62c3596aadbf5b25a45a6ebd83555f
+    steps:
+      - name: Identify workstation edition and build
+        run: |
+          $os = Get-CimInstance Win32_OperatingSystem
+          Write-Output "$($os.Caption) $($os.Version)"
+          if ($os.ProductType -ne 1 -or $os.Version -notlike '10.0.*') {
+            throw 'This check requires a Windows 10 or Windows 11 workstation'
+          }
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
+          sparse-checkout: .github
+          path: checks
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          repository: ryancinsight/ritk
+          ref: ab92ce433f1a3be8166f6d846ce6c721d7644920
+          path: ritk
+          sparse-checkout: |
+            scripts/qualify_study
+            test_data/2_head_mri_t2/DICOM
+            test_data/3_head_ct_mridir/DICOM
+          persist-credentials: false
+      - name: Verify the public EXE and its shell icon
+        run: |
+          $work = Join-Path $env:RUNNER_TEMP ([guid]::NewGuid().ToString())
+          New-Item -ItemType Directory $work | Out-Null
+          $exe = Join-Path $work 'AsterSlice-0.18.0-Windows-x64.exe'
+          curl.exe -fLsS --retry 3 -o $exe 'https://github.com/ryancinsight/ritk/releases/download/asterslice-v0.18.0/AsterSlice-0.18.0-Windows-x64.exe'
+          if ($LASTEXITCODE -or (Get-FileHash $exe -Algorithm SHA256).Hash.ToLowerInvariant() -cne $env:EXE_SHA) {
+            throw 'Downloaded EXE differs from the qualified package'
+          }
+          Add-Type -AssemblyName System.Drawing
+          $icon = [System.Drawing.Icon]::ExtractAssociatedIcon($exe)
+          if (!$icon) { throw 'No shell icon' }
+          $icon.Dispose()
+          Write-Output "Verified Windows shell icon and SHA-256 $env:EXE_SHA"
+          "APP_EXE=$exe" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          "CHECK_DIR=$work" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      - name: Prepare isolated DICOM and native window readers
+        run: |
+          python -I -m venv "$env:CHECK_DIR/reader"
+          if ($LASTEXITCODE) { throw 'Could not initialize the isolated reader' }
+          $reader = "$env:CHECK_DIR/reader/Scripts/python.exe"
+          & $reader -I -m pip --isolated install --only-binary=:all: --require-hashes --no-cache-dir --disable-pip-version-check -r checks/.github/asterslice-win-requirements.txt
+          if ($LASTEXITCODE) { throw 'Cannot install the pinned wheels' }
+          "READER=$reader" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+      # The verifier restricts window messages to the launched process. Captures
+      # remain under the job's temporary directory. No desktop image is uploaded.
+      - name: Select, scroll, link, realign and cancel during synthetic import
+        run: |
+          & $env:READER -E -s ritk/scripts/qualify_study/verify.py $env:APP_EXE "$env:CHECK_DIR/stream"
+          if ($LASTEXITCODE) { throw 'Streaming verification failed' }
+          Get-Content "$env:CHECK_DIR/stream/verified.json"
+      - name: Export and reopen Basic and Strict copies of the public CT
+        if: (success() || failure()) && env.READER != ''
+        run: '& $env:READER -E -s ritk/scripts/qualify_study/manual.py $env:APP_EXE "$env:CHECK_DIR/manual"'
+      - name: Reopen coded phantom CT and MR exports with independent readback
+        if: (success() || failure()) && env.READER != ''
+        run: '& $env:READER -E -s ritk/scripts/qualify_study/coded.py $env:APP_EXE "$env:CHECK_DIR/coded"'
