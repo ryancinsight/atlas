@@ -4,9 +4,9 @@ version = 4
 
 [[package]]
 name = "aequitas"
-version = "0.14.0"
+version = "0.14.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c9d3de224411dfa8748443c096de82a673a875611ce6e506381d4e777651bba3"
+checksum = "0758c1093cf406d98af15e28f305f7331c9feafcdef86f74790773aab30234c1"
 dependencies = [
  "eunomia",
  "typenum",
@@ -38,9 +38,9 @@ checksum = "4e7648175b45a9a48536d676f68d918270699102aa8dab5496df06904c914600"
 
 [[package]]
 name = "eunomia"
-version = "0.13.14"
+version = "0.13.18"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "c31ecb243261222e3acf01255799ff85832456db44a1e7471b664825d1ef4acd"
+checksum = "66b927aee7e1ebe3a99fe9de2bce11520de8fe940a06a486f8f7331e01534608"
 dependencies = [
  "bytemuck",
  "libm",
@@ -48,9 +48,9 @@ dependencies = [
 
 [[package]]
 name = "horae-time"
-version = "0.10.0"
+version = "0.10.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "3010b3971a40ce623d7e36f3e42d53fe36cf54026349602cf1d0a712693822d1"
+checksum = "f9261cb2ccf655cd301d07c2408ae1e3c13c267f7567f42fc4ce1025a5ddfdaf"
 dependencies = [
  "aequitas",
  "eunomia",
@@ -82,7 +82,7 @@ checksum = "4566d79b1fa17cb1520b5ec00f8d8865b2121b8e2e27a6ebbac504f45d86eb36"
 
 [[package]]
 name = "panacea-core"
-version = "0.7.0-alpha.21"
+version = "0.7.0-alpha.22"
 dependencies = [
  "aequitas",
  "eunomia",
@@ -101,9 +101,9 @@ checksum = "f120c8d5021b34abd2f2ffd7ee96687cbcd6c54a3e68d86b6169f4a5cd480ffe"
 
 [[package]]
 name = "proc-macro2"
-version = "1.0.107"
+version = "1.0.113"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "985e7ec9bb745e6ce6535b544d84d6cd6f7ad8bd711c398938ae983b91a766d9"
+checksum = "00f528c9ee4b908f08eb962dc889d0131b4f10de6eecd9e83c18fbaee1bef229"
 dependencies = [
  "unicode-ident",
 ]
@@ -171,9 +171,9 @@ dependencies = [
 
 [[package]]
 name = "syn"
-version = "3.0.10"
+version = "3.0.12"
 source = "registry+https://github.com/rust-lang/crates.io-index"
-checksum = "4ae9ccbea3a7b0b09443036490c8f34a8b1b760fd345e5c0dae0aac718faea79"
+checksum = "b72eeaa69e2cd64084ba427a92c2838858189ee7942021345e2e5cedf20f3ae5"
 dependencies = [
  "proc-macro2",
  "quote",
