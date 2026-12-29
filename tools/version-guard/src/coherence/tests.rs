@@ -13,6 +13,8 @@ fn non_unicode_unscanned_path_emits_one_complete_json_error() {
         package_count: 1,
         requirement_count: 0,
         findings: Vec::new(),
+        baselined_count: 0,
+        stale_baseline_count: 0,
         stale: Vec::new(),
         unscanned: vec![UnreadableDir {
             path: PathBuf::from(OsStr::from_bytes(b"invalid-\xff")),

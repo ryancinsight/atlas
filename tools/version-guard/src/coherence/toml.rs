@@ -99,6 +99,7 @@ fn dependency(key: &str, value: &str) -> DependencySpec {
         version: parse_string(value).map(str::to_owned),
         path: None,
         git: None,
+        registry: None,
         workspace: dotted_workspace,
     };
     if let Some(inner) = value
@@ -111,6 +112,7 @@ fn dependency(key: &str, value: &str) -> DependencySpec {
                 "version" => &mut spec.version,
                 "path" => &mut spec.path,
                 "git" => &mut spec.git,
+                "registry" => &mut spec.registry,
                 "workspace" => {
                     spec.workspace = dotted_workspace || value == "true";
                     continue;

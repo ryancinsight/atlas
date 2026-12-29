@@ -27,17 +27,17 @@ mod staleness;
 mod staleness_tests;
 mod toml;
 
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::fs;
 use std::io::{self, Write};
 use std::path::Path;
 
-use serde::Serialize;
+use serde::{Deserialize, Serialize};
 
 use crate::error::Error;
 use crate::report::{Format, render_to_string};
 
-use audit::check_requirements;
+use audit::{build_registry_index, check_requirements};
 use manifest::{package_index, parse_manifest, workspace_index};
 use member::{UnreadableDir, collect_manifests, normalize_lexically, registered_members};
 use source::ProviderCatalog;
@@ -61,6 +61,48 @@ pub enum View {
     Remotes,
 }
 
+/// Declaration source of a checked first-party dependency edge.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum DependencySource {
+    /// Local filesystem `path = "..."` dependency.
+    Path,
+    /// Git repository `git = "..."` dependency.
+    Git,
+    /// Default crates.io registry dependency matching a unique publishable first-party crate.
+    Registry,
+}
+
+/// Optional controls for [`scan_atlas_with_options`].
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct CoherenceOptions {
+    /// When `true`, also check default-registry dependencies matching unique publishable
+    /// first-party packages.
+    pub include_registry: bool,
+}
+
+/// One baselined registry coherence mismatch tracked in the ratchet file.
+#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Serialize, Deserialize)]
+pub struct BaselineEntry {
+    /// Registered repository containing the consumer manifest.
+    pub consumer: String,
+    /// Manifest path relative to the Atlas root.
+    pub manifest: String,
+    /// Dependency key as written by the consumer.
+    pub dependency: String,
+    /// Resolved first-party package name (`package =` aliases included).
+    pub package: String,
+    /// Cargo requirement recorded when the baseline entry was captured.
+    pub required: String,
+}
+
+/// Ratchet baseline suppressing only known first-party registry coherence debt.
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+pub struct CoherenceBaseline {
+    /// Baselined registry mismatches.
+    pub entries: Vec<BaselineEntry>,
+}
+
 /// One first-party requirement that does not accept the current package version.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
 pub struct CoherenceFinding {
@@ -76,6 +118,8 @@ pub struct CoherenceFinding {
     pub required: String,
     /// Current version found in the allowlisted package index.
     pub actual: String,
+    /// How the dependency declares its source.
+    pub source: DependencySource,
     /// Short explanation of the mismatch.
     pub reason: String,
 }
@@ -91,6 +135,10 @@ pub struct CoherenceReport {
     pub requirement_count: usize,
     /// Version requirement mismatches.
     pub findings: Vec<CoherenceFinding>,
+    /// Number of registry findings suppressed by a ratchet baseline.
+    pub baselined_count: usize,
+    /// Number of baseline entries no longer present in the scan results.
+    pub stale_baseline_count: usize,
     /// Members whose working tree is behind the branch it tracks. This is
     /// informational in [`View::Worktree`]: the scan still measures the
     /// member manifests materialized on disk.
@@ -166,6 +214,13 @@ impl CoherenceReport {
                 "{member}: no remote default tip could be resolved; its published manifests went unmeasured"
             )?;
         }
+        if self.baselined_count > 0 || self.stale_baseline_count > 0 {
+            writeln!(
+                out,
+                "version-guard coherence: {} registry finding(s) baselined, {} stale baseline entr(ies)",
+                self.baselined_count, self.stale_baseline_count
+            )?;
+        }
         if self.findings.is_empty()
             && self.stale.is_empty()
             && self.unscanned.is_empty()
@@ -204,6 +259,8 @@ impl CoherenceReport {
             package_count: usize,
             requirement_count: usize,
             defect_count: usize,
+            baselined_count: usize,
+            stale_baseline_count: usize,
             findings: &'a [CoherenceFinding],
             stale: &'a [StaleMember],
             unscanned: &'a [UnreadableDir],
@@ -224,6 +281,8 @@ impl CoherenceReport {
             package_count: self.package_count,
             requirement_count: self.requirement_count,
             defect_count: self.findings.len(),
+            baselined_count: self.baselined_count,
+            stale_baseline_count: self.stale_baseline_count,
             findings: &self.findings,
             stale: &self.stale,
             unscanned: &self.unscanned,
@@ -233,21 +292,64 @@ impl CoherenceReport {
     }
 }
 
+/// Apply a registry ratchet baseline to a [`CoherenceReport`].
+///
+/// Only [`DependencySource::Registry`] findings matching an exact entry key
+/// `(consumer, manifest, dependency, package, required)` are suppressed.
+/// [`DependencySource::Path`] and [`DependencySource::Git`] findings always
+/// remain defects. Entries that no longer match any finding are counted in
+/// `report.stale_baseline_count`.
+pub fn apply_baseline(report: &mut CoherenceReport, baseline: &CoherenceBaseline) {
+    let known: BTreeMap<(&str, &str, &str, &str, &str), usize> = baseline
+        .entries
+        .iter()
+        .enumerate()
+        .map(|(index, entry)| {
+            (
+                (
+                    entry.consumer.as_str(),
+                    entry.manifest.as_str(),
+                    entry.dependency.as_str(),
+                    entry.package.as_str(),
+                    entry.required.as_str(),
+                ),
+                index,
+            )
+        })
+        .collect();
+    let mut matched: BTreeSet<usize> = BTreeSet::new();
+    let mut kept = Vec::with_capacity(report.findings.len());
+    let mut baselined = 0usize;
+    for finding in std::mem::take(&mut report.findings) {
+        let hit = (finding.source == DependencySource::Registry)
+            .then(|| {
+                let key = (
+                    finding.consumer.as_str(),
+                    finding.manifest.as_str(),
+                    finding.dependency.as_str(),
+                    finding.package.as_str(),
+                    finding.required.as_str(),
+                );
+                known.get(&key).copied()
+            })
+            .flatten();
+        if let Some(index) = hit {
+            matched.insert(index);
+            baselined += 1;
+        } else {
+            kept.push(finding);
+        }
+    }
+    report.findings = kept;
+    report.baselined_count = baselined;
+    report.stale_baseline_count = known.len().saturating_sub(matched.len());
+}
+
 /// Scan first-party manifests under registered Atlas members and report every
 /// requirement the current stack does not satisfy.
 ///
-/// `view` selects which state of the stack is measured; see [`View`]. The scan
-/// is read-only with respect to the members' histories. A requirement is
-/// checked only when its dependency key or explicit `package =` target names an
-/// indexed package within the dependency's registered provider, the dependency
-/// names a first-party source (a `path` or `git` target, so a same-named
-/// third-party crate is not confused with a member), and the requirement
-/// contains a `version =` value. Path-only
-/// dependencies are valid Cargo declarations but carry no version assertion for
-/// this particular guard to evaluate. Independent providers may use the same
-/// package name and different versions; conflicting versions of one package
-/// within a canonical provider remain an error. Inherited paths resolve from
-/// the nearest workspace declaration, not the inheriting crate's directory.
+/// Equivalent to calling [`scan_atlas_with_options`] with
+/// [`CoherenceOptions::default()`].
 ///
 /// # Errors
 ///
@@ -255,6 +357,25 @@ impl CoherenceReport {
 /// checked-in manifest cannot be read. [`Error::Git`] reports failed Git tree
 /// or blob commands when scanning [`View::Remotes`].
 pub fn scan_atlas(atlas_root: &Path, view: View) -> Result<CoherenceReport, Error> {
+    scan_atlas_with_options(atlas_root, view, CoherenceOptions::default())
+}
+
+/// Scan first-party manifests under registered Atlas members with explicit options.
+///
+/// When `options.include_registry` is `true`, default-registry dependencies
+/// matching a unique publishable first-party package are checked alongside
+/// `path` and `git` dependencies.
+///
+/// # Errors
+///
+/// Returns [`Error::Manifest`] when the member index, a member directory, or a
+/// checked-in manifest cannot be read. [`Error::Git`] reports failed Git tree
+/// or blob commands when scanning [`View::Remotes`].
+pub fn scan_atlas_with_options(
+    atlas_root: &Path,
+    view: View,
+    options: CoherenceOptions,
+) -> Result<CoherenceReport, Error> {
     let members = registered_members(atlas_root)?;
     let mut unscanned: Vec<UnreadableDir> = Vec::new();
     let mut unmeasured: Vec<String> = Vec::new();
@@ -301,12 +422,33 @@ pub fn scan_atlas(atlas_root: &Path, view: View) -> Result<CoherenceReport, Erro
     let lexical = catalog.roots(|path| Some(normalize_lexically(path)));
     let workspaces = workspace_index(&parsed);
     let packages = package_index(&parsed, &workspaces, &lexical)?;
+    let registry_index = if options.include_registry {
+        Some(build_registry_index(&parsed, &workspaces, &lexical)?)
+    } else {
+        None
+    };
     let (requirement_count, findings) = match view {
         View::Worktree => {
             let canonical = catalog.roots(|path| fs::canonicalize(path).ok());
-            check_requirements(&parsed, &packages, &workspaces, &catalog, &canonical)?
+            check_requirements(
+                &parsed,
+                &packages,
+                &workspaces,
+                &catalog,
+                &canonical,
+                registry_index.as_ref(),
+                options,
+            )?
         }
-        View::Remotes => check_requirements(&parsed, &packages, &workspaces, &catalog, &lexical)?,
+        View::Remotes => check_requirements(
+            &parsed,
+            &packages,
+            &workspaces,
+            &catalog,
+            &lexical,
+            registry_index.as_ref(),
+            options,
+        )?,
     };
 
     Ok(CoherenceReport {
@@ -314,6 +456,8 @@ pub fn scan_atlas(atlas_root: &Path, view: View) -> Result<CoherenceReport, Erro
         package_count: packages.values().map(BTreeMap::len).sum(),
         requirement_count,
         findings,
+        baselined_count: 0,
+        stale_baseline_count: 0,
         stale,
         unscanned,
         unmeasured,
