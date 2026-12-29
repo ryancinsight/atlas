@@ -17,6 +17,7 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+import tomllib
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
@@ -25,6 +26,70 @@ from typing import TypedDict, cast
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 from atlas_stack import ROOT, registered_member_names
 from lockfile import locked_package_records
+
+SKIP_DIRS = frozenset({"target", ".git", "worktrees", "node_modules"})
+
+
+def first_party_package_names(root: Path) -> set[str]:
+    """Return every ``[package].name`` declared under registered ``repos/*``."""
+    names: set[str] = set()
+    try:
+        members = registered_member_names(root)
+    except OSError:
+        return names
+    for member in members:
+        member_dir = root / "repos" / member
+        if not member_dir.is_dir():
+            continue
+        for manifest in member_dir.rglob("Cargo.toml"):
+            if SKIP_DIRS.intersection(manifest.parts):
+                continue
+            try:
+                data = tomllib.loads(manifest.read_text(encoding="utf-8"))
+            except (OSError, tomllib.TOMLDecodeError):
+                continue
+            package = data.get("package")
+            if isinstance(package, dict) and isinstance(package.get("name"), str):
+                names.add(package["name"])
+    return names
+
+
+def load_baseline(path: Path) -> dict[str, set[str]]:
+    """Load a duplicate-crate ratchet baseline mapping crate name -> allowed versions."""
+    payload = json.loads(path.read_text(encoding="utf-8"))
+    raw = payload.get("crates")
+    if not isinstance(raw, dict):
+        raise ValueError(f"{path}: baseline JSON must contain a 'crates' object")
+    baseline: dict[str, set[str]] = {}
+    for name, versions in raw.items():
+        if not isinstance(name, str) or not isinstance(versions, list) or not all(
+            isinstance(version, str) for version in versions
+        ):
+            raise ValueError(f"{path}: baseline entry for {name!r} must map to a list of version strings")
+        baseline[name] = set(versions)
+    return baseline
+
+
+def apply_stack_baseline(
+    duplicates: list[StackDuplicate],
+    baseline: dict[str, set[str]],
+) -> tuple[list[StackDuplicate], int, int]:
+    """Filter duplicates covered by ``baseline``; return (regressions, baselined, resolved)."""
+    regressions: list[StackDuplicate] = []
+    seen: set[str] = set()
+    baselined = 0
+    for row in duplicates:
+        name = row["name"]
+        versions = {pin["version"] for pin in row["pins"]}
+        allowed = baseline.get(name)
+        if allowed is not None:
+            seen.add(name)
+            if versions <= allowed:
+                baselined += 1
+                continue
+        regressions.append(row)
+    resolved = len(set(baseline) - seen)
+    return regressions, baselined, resolved
 
 
 @dataclass(frozen=True)
@@ -98,7 +163,7 @@ def render_json(rows: list[DuplicateRow]) -> str:
     return json.dumps({"duplicates": payload}, indent=2)
 
 
-def audit_stack(root: Path) -> StackAudit:
+def audit_stack(root: Path, *, first_party_only: bool = False) -> StackAudit:
     """Scan registered worktree locks in order, retaining pin provenance."""
     result: StackAudit = {
         "members_audited": [],
@@ -111,6 +176,7 @@ def audit_stack(root: Path) -> StackAudit:
     except OSError as error:
         result["errors"].append(f"{root / '.gitmodules'}: {error}")
         return result
+    allowed_names = first_party_package_names(root) if first_party_only else None
     member_bits = [(member, 1 << index) for index, member in enumerate(members)]
     # One integer per distinct pin tracks its registered members.
     usage: dict[str, dict[tuple[str, str | None], int]] = {}
@@ -118,6 +184,8 @@ def audit_stack(root: Path) -> StackAudit:
         lock = root / "repos" / member / "Cargo.lock"
         try:
             for name, version, source in _package_identities(lock.read_text(encoding="utf-8")):
+                if allowed_names is not None and name not in allowed_names:
+                    continue
                 pins = usage.get(name)
                 if pins is None:
                     pins = usage[name] = {}
@@ -170,24 +238,50 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("lockfile", nargs="?", type=Path, help="path to a Cargo.lock file")
     parser.add_argument("--stack", action="store_true", help="compare registered members' root locks")
     parser.add_argument("--atlas-root", type=Path, help="Atlas checkout to scan in stack mode")
+    parser.add_argument("--first-party-only", action="store_true",
+                        help="report only crates declared under registered repos/*")
+    parser.add_argument("--baseline", type=Path,
+                        help="JSON ratchet baseline ({'crates': {name: [versions...]}})")
     parser.add_argument("--fail-on-duplicates", action="store_true", help="exit 2 on stack findings")
     parser.add_argument("--json", action="store_true", help="emit JSON rows")
     args = parser.parse_args(argv)
+    root = args.atlas_root or ROOT
     if args.stack:
         if args.lockfile is not None:
             parser.error("choose one lockfile or --stack")
-        result = audit_stack(args.atlas_root or ROOT)
+        result = audit_stack(root, first_party_only=args.first_party_only)
+        regressions = result["duplicates"]
+        baselined = resolved = 0
+        if args.baseline is not None:
+            try:
+                baseline = load_baseline(args.baseline)
+            except (OSError, ValueError) as error:
+                print(f"{args.baseline}: {error}", file=sys.stderr)
+                return 1
+            regressions, baselined, resolved = apply_stack_baseline(result["duplicates"], baseline)
+            result["duplicates"] = regressions
+            if not args.json:
+                print(f"baseline: {baselined} duplicate crate(s) covered, {resolved} baseline entry(ies) resolved")
         print(json.dumps(result, indent=2) if args.json else render_stack(result))
         if result["errors"]:
             return 1
-        return 2 if args.fail_on_duplicates and result["duplicates"] else 0
+        return 2 if args.fail_on_duplicates and regressions else 0
 
     if args.lockfile is None:
         parser.error("provide a lockfile or use --stack")
-    if args.atlas_root is not None or args.fail_on_duplicates:
-        parser.error("--atlas-root and --fail-on-duplicates require --stack")
+    if args.fail_on_duplicates:
+        parser.error("--fail-on-duplicates requires --stack")
     try:
         rows = find_duplicates(parse_lockfile(args.lockfile.read_text(encoding="utf-8")))
+        if args.first_party_only:
+            allowed = first_party_package_names(root)
+            rows = [row for row in rows if row.name in allowed]
+        if args.baseline is not None:
+            baseline = load_baseline(args.baseline)
+            rows = [
+                row for row in rows
+                if row.name not in baseline or not (set(row.versions) <= baseline[row.name])
+            ]
     except (OSError, ValueError) as error:
         print(f"{args.lockfile}: {error}", file=sys.stderr)
         return 1
