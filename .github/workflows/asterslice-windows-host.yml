@@ -1,4 +1,4 @@
-name: Measure ordered file opening on the Windows workstation
+name: Verify AsterSlice 0.19.1 folder streaming on Windows
 on:
   push:
     branches: ['qualification/asterslice-windows-ab92ce433']
@@ -30,14 +30,23 @@ jobs:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
         with:
           repository: ryancinsight/ritk
-          ref: 03fc1ce87b5f1987d78041c24018fd3b870b54aa
+          ref: 9695cef6d3206ea31d52f3b803ec6119b9ce1dc1
           path: ritk
           persist-credentials: false
-      - name: Isolate the benchmark
+      - name: Build the pinned Windows executable
+        working-directory: ritk
         run: |
+          if ((git rev-parse HEAD) -cne '9695cef6d3206ea31d52f3b803ec6119b9ce1dc1') { throw 'Wrong source revision' }
+          rustc -Vv
           $work = Join-Path $env:RUNNER_TEMP ([guid]::NewGuid().ToString())
           New-Item -ItemType Directory $work | Out-Null
           "CHECK_DIR=$work" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
+          $env:CARGO_TARGET_DIR = Join-Path $work 'target'
+          cargo build --release --locked --target x86_64-pc-windows-msvc --package ritk-snap --bin asterslice
+          if ($LASTEXITCODE) { throw 'Locked build failed' }
+          $exe = Join-Path $env:CARGO_TARGET_DIR 'x86_64-pc-windows-msvc/release/asterslice.exe'
+          (Get-FileHash $exe -Algorithm SHA256).Hash
+          "APP_EXE=$exe" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
       - name: Prepare isolated DICOM and native window readers
         run: |
           python -I -m venv "$env:CHECK_DIR/reader"
@@ -48,8 +57,17 @@ jobs:
           "READER=$reader" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
       # The verifier restricts window messages to the launched process. Captures
       # remain under the job's temporary directory. No desktop image is uploaded.
-      - name: Overlap file opens and consume the original bytes on the reader
-        run: '& $env:READER -E -s checks/.github/desktop_open.py'
+      - name: Select, scroll, link, realign and cancel during synthetic import
+        run: |
+          & $env:READER -E -s ritk/scripts/qualify_study/verify.py $env:APP_EXE "$env:CHECK_DIR/stream"
+          if ($LASTEXITCODE) { throw 'Streaming verification failed' }
+          Get-Content "$env:CHECK_DIR/stream/verified.json"
+      - name: Export and reopen Basic and Strict copies of the public CT
+        if: (success() || failure()) && env.READER != ''
+        run: '& $env:READER -E -s ritk/scripts/qualify_study/manual.py $env:APP_EXE "$env:CHECK_DIR/manual"'
+      - name: Reopen coded phantom CT and MR exports with independent readback
+        if: (success() || failure()) && env.READER != ''
+        run: '& $env:READER -E -s ritk/scripts/qualify_study/coded.py $env:APP_EXE "$env:CHECK_DIR/coded"'
       - name: Remove the isolated build and synthetic checks
         if: always() && env.CHECK_DIR != ''
         run: |
