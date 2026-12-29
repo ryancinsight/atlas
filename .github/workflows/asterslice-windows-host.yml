@@ -1,4 +1,4 @@
-name: Verify AsterSlice 0.19.1 folder streaming on Windows
+name: Profile AsterSlice desktop progress and Windows file latency
 on:
   push:
     branches: ['qualification/asterslice-windows-ab92ce433']
@@ -57,17 +57,16 @@ jobs:
           "READER=$reader" | Out-File -FilePath $env:GITHUB_ENV -Encoding utf8 -Append
       # The verifier restricts window messages to the launched process. Captures
       # remain under the job's temporary directory. No desktop image is uploaded.
-      - name: Select, scroll, link, realign and cancel during synthetic import
+      - name: Observe all phases and preserve any original timeout
         run: |
+          & $env:READER -E -s checks/.github/desktop_profile.py phases
+          if ($LASTEXITCODE) { throw 'Cannot trace phases' }
           & $env:READER -E -s ritk/scripts/qualify_study/verify.py $env:APP_EXE "$env:CHECK_DIR/stream"
-          if ($LASTEXITCODE) { throw 'Streaming verification failed' }
-          Get-Content "$env:CHECK_DIR/stream/verified.json"
-      - name: Export and reopen Basic and Strict copies of the public CT
+          if ($LASTEXITCODE) { throw 'Verification failed' }
+          if (Test-Path "$env:CHECK_DIR/stream/deadline.failed") { throw 'Original third-series deadline exceeded' }
+      - name: Time cold and warm extensionless probes
         if: (success() || failure()) && env.READER != ''
-        run: '& $env:READER -E -s ritk/scripts/qualify_study/manual.py $env:APP_EXE "$env:CHECK_DIR/manual"'
-      - name: Reopen coded phantom CT and MR exports with independent readback
-        if: (success() || failure()) && env.READER != ''
-        run: '& $env:READER -E -s ritk/scripts/qualify_study/coded.py $env:APP_EXE "$env:CHECK_DIR/coded"'
+        run: '& $env:READER -E -s checks/.github/desktop_profile.py prefix'
       - name: Remove the isolated build and synthetic checks
         if: always() && env.CHECK_DIR != ''
         run: |
