@@ -37,6 +37,102 @@ jobs:
     permissions:
       contents: read
 
+  member-workflow-lint:
+    name: Member workflow analyzers (mnemosyne, melinoe, moirai)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Checkout atlas workflow analyzers
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          path: _atlas
+          persist-credentials: false
+
+      - name: Checkout mnemosyne
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ryancinsight/mnemosyne
+          ref: ${{ inputs.mnemosyne_ref || 'ci/windows-rust-verification' }}
+          path: mnemosyne
+          persist-credentials: false
+
+      - name: Checkout melinoe
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ryancinsight/melinoe
+          ref: ${{ inputs.melinoe_ref || 'ci/cross-platform-verification' }}
+          path: melinoe
+          persist-credentials: false
+
+      - name: Checkout Moirai
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ryancinsight/Moirai
+          ref: ${{ inputs.moirai_ref || 'ci/windows-rust-verification' }}
+          path: moirai
+          persist-credentials: false
+
+      - name: Install pinned workflow analyzers
+        shell: bash
+        env:
+          ACTIONLINT_VERSION: "1.7.12"
+          ACTIONLINT_SHA256: 8aca8db96f1b94770f1b0d72b6dddcb1ebb8123cb3712530b08cc387b349a3d8
+          SHELLCHECK_VERSION: "0.11.0"
+          SHELLCHECK_SHA256: 8c3be12b05d5c177a04c29e3c78ce89ac86f1595681cab149b65b97c4e227198
+        run: |
+          set -euo pipefail
+          tools="$RUNNER_TEMP/workflow-lint-tools"
+          python="$RUNNER_TEMP/workflow-lint-python"
+          mkdir -p "$tools"
+
+          actionlint_archive="actionlint_${ACTIONLINT_VERSION}_linux_amd64.tar.gz"
+          curl --fail --silent --show-error --location \
+            --output "$tools/$actionlint_archive" \
+            "https://github.com/rhysd/actionlint/releases/download/v${ACTIONLINT_VERSION}/${actionlint_archive}"
+          printf '%s  %s\n' "$ACTIONLINT_SHA256" "$tools/$actionlint_archive" \
+            | sha256sum --check --strict
+          tar --extract --gzip --directory "$tools" \
+            --file "$tools/$actionlint_archive" actionlint
+
+          shellcheck_archive="shellcheck-v${SHELLCHECK_VERSION}.linux.x86_64.tar.xz"
+          curl --fail --silent --show-error --location \
+            --output "$tools/$shellcheck_archive" \
+            "https://github.com/koalaman/shellcheck/releases/download/v${SHELLCHECK_VERSION}/${shellcheck_archive}"
+          printf '%s  %s\n' "$SHELLCHECK_SHA256" "$tools/$shellcheck_archive" \
+            | sha256sum --check --strict
+          tar --extract --xz --directory "$tools" --file "$tools/$shellcheck_archive"
+
+          python3 -m venv "$python"
+          "$python/bin/python" -m pip install --disable-pip-version-check --no-input \
+            "PyYAML==6.0.3" "pyflakes==4.0.0"
+
+      - name: Lint mnemosyne, melinoe, and Moirai workflows
+        shell: bash
+        env:
+          ACTIONLINT: ${{ runner.temp }}/workflow-lint-tools/actionlint
+          SHELLCHECK: ${{ runner.temp }}/workflow-lint-tools/shellcheck-v0.11.0/shellcheck
+          PYFLAKES: ${{ runner.temp }}/workflow-lint-python/bin/pyflakes
+          PYTHON: ${{ runner.temp }}/workflow-lint-python/bin/python
+        run: |
+          set -euo pipefail
+          ws_root="$(pwd)"
+          scripts="${ws_root}/_atlas/scripts"
+          for repo in mnemosyne melinoe moirai; do
+            candidate="$(git -C "${ws_root}/${repo}" rev-parse HEAD)"
+            printf 'Linting %s @ %s\n' "$repo" "$candidate"
+            "$PYTHON" -I "$scripts/python_source_loader.py" \
+              --module "workflow_checkout_prefix=$scripts/workflow_checkout_prefix.py" \
+              --module "process_tree=$scripts/process_tree.py" \
+              --module "windows_process=$scripts/windows_process.py" \
+              --module "darwin_process=$scripts/darwin_process.py" \
+              "$scripts/atlas_workflow_lint.py" \
+              --root "${ws_root}/${repo}" \
+              --candidate "$candidate" \
+              --actionlint "$ACTIONLINT" \
+              --shellcheck "$SHELLCHECK" \
+              --pyflakes "$PYFLAKES"
+          done
+
   linux-hosted:
     name: Cross-platform cohort (ubuntu-latest)
     runs-on: ubuntu-latest
@@ -120,13 +216,23 @@ jobs:
             --config "patch.crates-io.melinoe.path=\"${ws_root}/melinoe\""
           )
           cd moirai
+          python3 scripts/check_core_dumps.py
           cargo fmt --all -- --check
           python3 scripts/safety_ratchet.py check
           cargo clippy "${patch_args[@]}" --workspace --exclude moirai-python --all-features --all-targets -- -D warnings
           cargo clippy "${patch_args[@]}" --workspace --exclude moirai-python --all-features --lib --bins --no-deps -- -D clippy::undocumented_unsafe_blocks
+          cargo check "${patch_args[@]}" -p moirai-core --no-default-features
+          cargo check "${patch_args[@]}" -p moirai-core --no-default-features --features no-std
+          cargo check "${patch_args[@]}" -p moirai-core --no-default-features --features std
+          cargo check "${patch_args[@]}" -p moirai-core --no-default-features --features mnemosyne
+          cargo check "${patch_args[@]}" -p moirai-utils --no-default-features
           cargo nextest run "${patch_args[@]}" -p moirai-core -p moirai-transport -p moirai-pal --all-features
+          cargo nextest run "${patch_args[@]}" -p moirai-runtime --test quic
+          cargo nextest run "${patch_args[@]}" -p moirai-runtime --no-default-features --test quic
           cargo nextest run "${patch_args[@]}" --workspace --exclude moirai-python --all-features
           cargo test "${patch_args[@]}" --workspace --exclude moirai-python --all-features --doc
+          RUSTDOCFLAGS="-D warnings" cargo doc "${patch_args[@]}" --workspace --exclude moirai-python --all-features --no-deps
+          RUSTDOCFLAGS="-D warnings" cargo doc "${patch_args[@]}" --workspace --exclude moirai-python --all-features --no-deps --document-private-items
 
       - name: Run Moirai Loom models against cohort branches (Linux)
         shell: bash
@@ -150,6 +256,79 @@ jobs:
             -p moirai-scheduler --test loom_chase_lev --test loom_chase_lev_deque --test loom_chase_lev_resize_gate --test loom_chase_lev_slot_claim \
             -p moirai-executor --test loom_async_future_state --test loom_async_retention --test loom_wake_handshake --test loom_join_quiescence --test loom_join_snapshot --test loom_scope_completion --test loom_task_waiters --test loom_lifo_slot --test loom_queue_handoff --test loom_shutdown_admission --test loom_multi_worker_wake \
             --release
+          cargo nextest run "${patch_args[@]}" -p moirai-pal loom_timer_ --release
+
+  moirai-miri:
+    name: Moirai Miri cohort gate (Linux)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      RUSTUP_TOOLCHAIN: nightly-2026-08-01
+    steps:
+      - name: Checkout mnemosyne
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ryancinsight/mnemosyne
+          ref: ${{ inputs.mnemosyne_ref || 'ci/windows-rust-verification' }}
+          path: mnemosyne
+          persist-credentials: false
+
+      - name: Checkout melinoe
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ryancinsight/melinoe
+          ref: ${{ inputs.melinoe_ref || 'ci/cross-platform-verification' }}
+          path: melinoe
+          persist-credentials: false
+
+      - name: Checkout Moirai
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ryancinsight/Moirai
+          ref: ${{ inputs.moirai_ref || 'ci/windows-rust-verification' }}
+          path: moirai
+          persist-credentials: false
+
+      - name: Set up pinned nightly Rust with Miri
+        uses: dtolnay/rust-toolchain@4cda84d5c5c54efe2404f9d843567869ab1699d4
+        with:
+          toolchain: nightly-2026-08-01
+          components: miri, rust-src
+
+      - name: Run Moirai Miri (PR foundation slice + async executor stacked & tree borrows)
+        shell: bash
+        run: |
+          set -euo pipefail
+          ws_root="$(pwd)"
+          patch_args=(
+            --config "patch.crates-io.mnemosyne-memory.path=\"${ws_root}/mnemosyne/crates/mnemosyne\""
+            --config "patch.crates-io.mnemosyne-memory-core.path=\"${ws_root}/mnemosyne/crates/mnemosyne-core\""
+            --config "patch.crates-io.melinoe.path=\"${ws_root}/melinoe\""
+          )
+          cd moirai
+          rustc --version
+          cargo miri --version
+          MIRIFLAGS="-Zmiri-seed=1 -Zmiri-disable-isolation" \
+            cargo miri test "${patch_args[@]}" -p moirai-async --lib -- \
+            executor:: -Zunstable-options --report-time --test-threads=1
+          MIRIFLAGS="-Zmiri-seed=1 -Zmiri-disable-isolation -Zmiri-tree-borrows" \
+            cargo miri test "${patch_args[@]}" -p moirai-async --lib -- \
+            executor:: -Zunstable-options --report-time --test-threads=1
+          MIRIFLAGS="-Zmiri-seed=1 -Zmiri-disable-isolation" \
+            cargo miri test "${patch_args[@]}" -p moirai-utils --lib -- \
+            -Zunstable-options --report-time --test-threads=1
+          MIRIFLAGS="-Zmiri-seed=1 -Zmiri-disable-isolation" \
+            cargo miri test "${patch_args[@]}" -p moirai-scheduler --lib -- \
+            -Zunstable-options --report-time --test-threads=1
+          MIRIFLAGS="-Zmiri-seed=1 -Zmiri-disable-isolation" \
+            cargo miri test "${patch_args[@]}" -p moirai-core --lib -- \
+            --skip ipc:: -Zunstable-options --report-time --test-threads=1
+          MIRIFLAGS="-Zmiri-seed=1 -Zmiri-disable-isolation" \
+            cargo miri test "${patch_args[@]}" -p moirai-iter --lib -- \
+            stream::slots parallel::adapters \
+            parallel::sorting::tests::merge_interleaves_two_sorted_runs_stably \
+            async_iter::async_iter_tests::collect_ \
+            -Zunstable-options --report-time --test-threads=1
 
   windows-hosted:
     name: Cross-platform cohort (windows-latest)
@@ -334,7 +513,7 @@ jobs:
   verdict:
     name: Cross-platform cohort verdict
     if: always()
-    needs: [workflow-lint, linux-hosted, windows-hosted, windows-aurora]
+    needs: [workflow-lint, member-workflow-lint, linux-hosted, moirai-miri, windows-hosted, windows-aurora]
     runs-on: ubuntu-latest
     timeout-minutes: 5
     permissions: {}
