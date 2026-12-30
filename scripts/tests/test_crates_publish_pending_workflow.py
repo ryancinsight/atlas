@@ -26,7 +26,11 @@ RELEASE_WORKFLOW = ROOT / ".github" / "workflows" / "crates-publish.yml"
 
 PLAN_IF = "github.event_name == 'schedule' || (github.event_name == 'push' && !github.event.deleted\n    && (github.ref == format('refs/heads/{0}', github.event.repository.default_branch)\n        || (inputs.maintenance-branch != '' && startsWith(github.ref, 'refs/heads/release/')\n            && github.ref == format('refs/heads/{0}', inputs.maintenance-branch))))"
 CHECKOUT = {"uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1", "with": {"persist-credentials": False}}
-TOOLCHAIN = {"uses": "dtolnay/rust-toolchain@4cda84d5c5c54efe2404f9d843567869ab1699d4", "with": {"toolchain": "${{ inputs.rust-toolchain }}"}}
+TOOLCHAIN = {"uses": "$/.github/actions/release-toolchain", "id": "toolchain",
+             "with": {"rust-toolchain": "${{ inputs.rust-toolchain }}"}}
+TOOLCHAIN_ENV = {"RUSTUP_TOOLCHAIN": "${{ steps.toolchain.outputs.name }}"}
+TOOLCHAIN_OUTPUTS = {"toolchain": "${{ steps.toolchain.outputs.name }}",
+                     "toolchain-identity": "${{ steps.toolchain.outputs.identity }}"}
 PENDING = "ryancinsight/atlas/.github/actions/crates-pending"
 # Every step's wiring: which action or script it runs and every id, if, env, and with it carries.
 # Any change to how an input, output, token, or outcome flows between steps changes this table.
@@ -42,18 +46,20 @@ EXPECTED_STEPS = {
         {"if": "inputs.maintenance-branch != ''",
          "env": {"BRANCH": "${{ inputs.maintenance-branch }}", "COHORT": "${{ inputs.cohort-json }}"},
          "run": "<maintenance guard>"},
-        {"uses": PENDING, "id": "plan", "with": {"command": "plan", "owner": "${{ inputs.owner }}",
+        {"uses": PENDING, "id": "plan", "env": TOOLCHAIN_ENV, "with": {"command": "plan", "owner": "${{ inputs.owner }}",
                                                 "cohort-json": "${{ inputs.cohort-json }}"}},
     ],
     "publish": [
         CHECKOUT,
-        TOOLCHAIN,
+        dict(TOOLCHAIN, **{"with": {
+            "rust-toolchain": "${{ needs.plan.outputs.toolchain || 'missing' }}",
+            "expected-identity": "${{ needs.plan.outputs.toolchain-identity || 'missing' }}"}}),
         {"uses": "rust-lang/crates-io-auth-action@c6f97d42243bad5fab37ca0427f495c86d5b1a18", "id": "auth"},
-        {"uses": PENDING, "id": "publish", "env": {"CARGO_REGISTRY_TOKEN": "${{ steps.auth.outputs.token }}"},
+        {"uses": PENDING, "id": "publish", "env": {**TOOLCHAIN_ENV, "CARGO_REGISTRY_TOKEN": "${{ steps.auth.outputs.token }}"},
          "with": {"command": "publish", "packages": "${{ needs.plan.outputs.packages }}",
                   "cohort-json": "${{ inputs.cohort-json }}"}},
         {"uses": PENDING, "if": "${{ !cancelled() && steps.auth.outcome == 'success' }}",
-         "with": {"command": "tag", "packages": "${{ needs.plan.outputs.packages }}", "cohort-json": "${{ inputs.cohort-json }}",
+         "env": TOOLCHAIN_ENV, "with": {"command": "tag", "packages": "${{ needs.plan.outputs.packages }}", "cohort-json": "${{ inputs.cohort-json }}",
                   "tag-prefix": "${{ inputs.tag-prefix }}", "publish-outcome": "${{ steps.publish.outcome }}"}},
     ],
 }
@@ -61,15 +67,15 @@ EXPECTED_JOBS = {
     "plan": {"if": PLAN_IF, "runs-on": "ubuntu-latest", "timeout-minutes": 45,
              "permissions": {"contents": "read"},
              "outputs": {"packages": "${{ steps.plan.outputs.packages }}",
-                         "count": "${{ steps.plan.outputs.count }}"}},
+                         "count": "${{ steps.plan.outputs.count }}", **TOOLCHAIN_OUTPUTS}},
     "semver": {"needs": "plan", "if": "needs.plan.outputs.count != '0'",
                "uses": "ryancinsight/atlas/.github/workflows/semver-gate.yml",
                "permissions": {"contents": "read"},
                "with": {"release-gate": True, "package": "${{ needs.plan.outputs.packages }}",
                         "baseline-source": "${{ inputs.semver-baseline-source }}",
-                        "rust-toolchain": "${{ inputs.semver-toolchain || inputs.rust-toolchain }}",
+                        "rust-toolchain": "${{ inputs.semver-toolchain || needs.plan.outputs.toolchain }}",
                         "apt-packages": "${{ inputs.apt-packages }}",
-                        "atlas-ref": "616a118991c3b833d8bd0c7abc0db4f6fbf82c15"}},
+                        "atlas-ref": "c4ffaffe2b4dcebdfc95359c29caf3bb9c8f5e91"}},
     "publish": {"needs": ["plan", "semver"], "if": "needs.plan.outputs.count != '0'",
                 "runs-on": "ubuntu-latest", "timeout-minutes": 30,
                 "concurrency": {"group": "crates-publish-pending-${{ github.repository }}",
@@ -186,7 +192,7 @@ class PendingWorkflowTests(unittest.TestCase):
         self.assertEqual(self.step("publish", "Publish what is still pending")["with"],
                          {"command": "publish", "packages": "${{ needs.plan.outputs.packages }}", "cohort-json": "${{ inputs.cohort-json }}"})
         self.assertEqual(self.jobs["plan"]["outputs"], {
-            "packages": "${{ steps.plan.outputs.packages }}", "count": "${{ steps.plan.outputs.count }}"})
+            "packages": "${{ steps.plan.outputs.packages }}", "count": "${{ steps.plan.outputs.count }}", **TOOLCHAIN_OUTPUTS})
 
     def test_shared_action_and_gate_pin_one_full_revision(self) -> None:
         text = WORKFLOW.read_text(encoding="utf-8")
@@ -205,7 +211,8 @@ class PendingWorkflowTests(unittest.TestCase):
                                capture_output=True)
         if probe.returncode:
             self.skipTest(f"pinned revision {pin} is not in this checkout (an export or shallow clone)")
-        for path in (".github/actions/crates-pending/action.yml",
+        for path in (".github/actions/release-toolchain/action.yml",
+                     ".github/actions/crates-pending/action.yml",
                      ".github/actions/crates-pending/crates_pending.py",
                      "scripts/atlas_crate_requirements.py",
                      ".github/workflows/semver-gate.yml",

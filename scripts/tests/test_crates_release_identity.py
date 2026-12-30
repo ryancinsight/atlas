@@ -422,18 +422,40 @@ def test_workflow_preserves_validation_interface_permissions_and_upload_command(
     base_iface = yaml.safe_load(yaml.safe_dump(base_iface))
     base_iface[True]["workflow_call"]["inputs"]["tag-prefix"]["default"] = ""
     assert current_iface == base_iface
-    # The resolve step's dual-form behavior is executed by value in
-    # test_crates_publish_pending_workflow.ReleaseTagResolutionTests, which
-    # runs the workflow's own script; every other validate step is preserved.
-    resolve = "Resolve and validate release identity"
-    assert ([s for s in current["jobs"]["validate"]["steps"] if s.get("name") != resolve]
-            == [s for s in base["jobs"]["validate"]["steps"] if s.get("name") != resolve])
+    # The package scripts and permissions are unchanged outside the targeted
+    # toolchain wiring. The release verifier must precede identity and auth.
+    old_validate, new_validate = base["jobs"]["validate"], current["jobs"]["validate"]
     old, new = base["jobs"]["publish"], current["jobs"]["publish"]
+    bindings = {"RUSTUP_TOOLCHAIN": "${{ steps.toolchain.outputs.name }}"}
+    assert new_validate["outputs"] == {**old_validate["outputs"],
+        "toolchain": "${{ steps.toolchain.outputs.name }}",
+        "toolchain-identity": "${{ steps.toolchain.outputs.identity }}"}
+    for job, expected in ((new_validate, {"rust-toolchain": "${{ inputs.rust-toolchain }}"}),
+                          (new, {"rust-toolchain": "${{ needs.validate.outputs.toolchain || 'missing' }}",
+                                 "expected-identity": "${{ needs.validate.outputs.toolchain-identity || 'missing' }}"})):
+        verify = next(s for s in job["steps"] if s.get("id") == "toolchain")
+        assert verify == {"name": "Select and verify the release toolchain", "id": "toolchain",
+                          "uses": "$/.github/actions/release-toolchain", "with": expected}
+        assert job["steps"].index(verify) < next(i for i,s in enumerate(job["steps"])
+            if s.get("name") in {"Resolve and validate release identity", "Verify exact release publication identity"})
+    for job, names in ((new_validate, {"Resolve and validate release identity", "Package and verify without publishing"}),
+                       (new, {"Verify exact release publication identity", "Publish the validated package"})):
+        for name in names:
+            step = next(s for s in job["steps"] if s.get("name") == name)
+            assert step["env"]["RUSTUP_TOOLCHAIN"] == bindings["RUSTUP_TOOLCHAIN"]
+    def non_toolchain(step):
+        step = dict(step)
+        if "env" in step:
+            step["env"] = {key: val for key, val in step["env"].items() if key not in bindings}
+        return step
+    resolve = "Resolve and validate release identity"
+    assert ([non_toolchain(s) for s in new_validate["steps"] if s.get("name") != resolve and s.get("id") != "toolchain"]
+            == [s for s in old_validate["steps"] if s.get("name") not in {resolve, "Install the pinned Rust toolchain"}])
     assert {k: v for k, v in new.items() if k != "steps"} == {k: v for k, v in old.items() if k != "steps"}
     added = {"Verify exact release publication identity", "Require a complete publication decision"}
-    preserved = [{k: v for k, v in step.items() if k != "if"} if step.get("id") == "auth" or step.get("name") == "Publish the validated package" else step
-                 for step in new["steps"] if step.get("name") not in added]
-    assert preserved == old["steps"]
+    preserved = [non_toolchain({k: v for k, v in step.items() if k != "if"}) if step.get("id") == "auth" or step.get("name") == "Publish the validated package" else step
+                 for step in new["steps"] if step.get("name") not in added and step.get("id") != "toolchain"]
+    assert preserved == [s for s in old["steps"] if s.get("name") != "Install the pinned Rust toolchain"]
     assert new["needs"] == "validate"
     assert new["if"] == "github.event_name == 'release'"
 
@@ -444,6 +466,7 @@ def test_workflow_uses_exact_helper_commit_and_correct_action_output(history):
     match = re.fullmatch(r"ryancinsight/atlas/\.github/actions/crate-release-identity@([0-9a-f]{40})", guard["uses"])
     assert match is not None
     assert match.group(1) == "8df6f30d7fb6d65d6ac639c5323ddac1c1897d75"
+    assert guard["env"] == {"RUSTUP_TOOLCHAIN": "${{ steps.toolchain.outputs.name }}"}
     assert guard["with"] == {"package": "${{ needs.validate.outputs.package }}",
                             "version": "${{ needs.validate.outputs.version }}",
                             "expected-commit": "${{ github.sha }}"}

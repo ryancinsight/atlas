@@ -63,10 +63,14 @@ RELEASE_STEPS = [
     {"uses": "actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1",
      "with": {"repository": "ryancinsight/atlas", "ref": "${{ inputs.atlas-ref }}",
               "path": "_atlas", "persist-credentials": False}},
+    {"id": "toolchain", "uses": "$/.github/actions/release-toolchain",
+     "with": {"rust-toolchain": "${{ inputs.rust-toolchain }}"}},
     {"env": {"PACKAGE": "${{ inputs.package }}",
-             "MANIFEST_PATH": "${{ inputs.manifest-path }}"}},
+             "MANIFEST_PATH": "${{ inputs.manifest-path }}",
+             "RUSTUP_TOOLCHAIN": "${{ steps.toolchain.outputs.name }}"}},
     {"id": "checkable",
-     "env": {"PACKAGE": "${{ inputs.package }}", "MANIFEST": "${{ inputs.manifest-path }}"}},
+     "env": {"PACKAGE": "${{ inputs.package }}", "MANIFEST": "${{ inputs.manifest-path }}",
+             "RUSTUP_TOOLCHAIN": "${{ steps.toolchain.outputs.name }}"}},
     {"if": "inputs.apt-packages != ''"},
     {"if": "inputs.baseline-source == 'locked-registry' && steps.checkable.outputs.packages != ''",
      "uses": "taiki-e/install-action@a6b2e2dcd845ddd7f509ce4f3ed3d922b80cc5d9",
@@ -75,7 +79,7 @@ RELEASE_STEPS = [
      "env": {"PACKAGE": "${{ steps.checkable.outputs.packages }}",
              "MANIFEST": "${{ inputs.manifest-path }}",
              "RUSTDOC_TOOLCHAIN": "${{ inputs.rustdoc-toolchain }}",
-             "RUSTUP_TOOLCHAIN": "${{ inputs.rust-toolchain }}"}},
+             "RUSTUP_TOOLCHAIN": "${{ steps.toolchain.outputs.name }}"}},
     {"id": "baseline-exists", "if": "inputs.baseline-source == 'registry'",
      "env": {"PACKAGE": "${{ steps.checkable.outputs.packages }}"}},
     {"id": "baseline", "if": "inputs.baseline-source == 'tag'"},
@@ -92,7 +96,7 @@ RELEASE_STEPS = [
          "package": "${{ inputs.baseline-source == 'registry' && steps.baseline-exists.outputs.packages "
                     "|| steps.checkable.outputs.packages }}",
          "manifest-path": "${{ inputs.manifest-path }}",
-         "rust-toolchain": "${{ inputs.rust-toolchain }}",
+         "rust-toolchain": "${{ steps.toolchain.outputs.name }}",
          "baseline-rev": "${{ inputs.baseline-source == 'tag' && steps.baseline.outputs.baseline || '' }}",
          "verbose": True,
      }},
@@ -100,14 +104,14 @@ RELEASE_STEPS = [
      "if": "steps.semver.outcome == 'failure' && inputs.baseline-source == 'registry' "
            "&& steps.baseline-exists.outputs.published == 'true'",
      "env": {"PACKAGE": "${{ steps.baseline-exists.outputs.packages }}",
-             "RUST_TOOLCHAIN": "${{ inputs.rust-toolchain }}"}},
+             "RUSTUP_TOOLCHAIN": "${{ steps.toolchain.outputs.name }}"}},
     {"id": "semver-retry", "continue-on-error": True,
      "uses": "obi1kenobi/cargo-semver-checks-action@6b69fcf40e9b5fb17adeb57e4b6ecd020649a239",
      "if": "steps.baseline-probe.outputs.rotted != '' && steps.baseline-probe.outputs.others != ''",
      "with": {
          "package": "${{ steps.baseline-probe.outputs.others }}",
          "manifest-path": "${{ inputs.manifest-path }}",
-         "rust-toolchain": "${{ inputs.rust-toolchain }}",
+         "rust-toolchain": "${{ steps.toolchain.outputs.name }}",
          "baseline-rev": "",
          "verbose": True,
      }},
@@ -386,12 +390,12 @@ class LibraryTargetSelectionTests(unittest.TestCase):
         self.assertEqual(self.steps["semver-pr"]["run"], self.steps["semver-release"]["run"])
 
 
-# cargo [+toolchain] new --lib DIR makes the probe project; cargo add NAME and
+# cargo new --lib DIR makes the probe project; cargo add NAME and
 # cargo doc -p NAME --no-deps fail for any name listed in $STUB_DIR/rot, which
 # stands for a published baseline that no longer compiles from a fresh resolution.
 STUB_CARGO_PROBE = """\
 #!/usr/bin/env bash
-[[ "${1:-}" == +* ]] && shift
+[[ "${RUSTUP_TOOLCHAIN:-}" == "1.97.0" ]] || exit 99
 case "${1:-}" in
   new)
     mkdir -p "${@: -1}"
@@ -453,7 +457,7 @@ class BaselineProbeTests(unittest.TestCase):
             env = dict(os.environ, PATH=f"{root / 'bin'}{os.pathsep}{os.environ['PATH']}",
                        STUB_DIR=str(root), GITHUB_OUTPUT=str(output),
                        GITHUB_STEP_SUMMARY=str(root / "summary"), RUNNER_TEMP=str(root / "temp"),
-                       PACKAGE=package, RUST_TOOLCHAIN="1.97.0")
+                       PACKAGE=package, RUSTUP_TOOLCHAIN="1.97.0")
             proc = subprocess.run(["bash", str(script)], env=env, capture_output=True, text=True)
             outputs = dict(l.split("=", 1) for l in output.read_text().splitlines()) if output.exists() else {}
             return proc, outputs

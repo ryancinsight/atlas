@@ -21,7 +21,7 @@ CANONICAL_ACTIONS: dict[str, tuple[str, str]] = {
     "actions/cache": ("55cc8345863c7cc4c66a329aec7e433d2d1c52a9", "v6"),
     "Swatinem/rust-cache": ("d1527c8f67ef9af357290475d4af4b0fab8f12e0", "v2.9.3"),
 }
-REQUIRED_GUARDS = ("lockfile-guard.yml", "semver-gate.yml", "crates-publish-pending.yml", "adr-index-guard.yml")
+REQUIRED_GUARDS = ("lockfile-guard.yml", "semver-gate.yml", "adr-index-guard.yml")
 PRIMARY_CI_NAMES = frozenset({"ci.yml", "ci.yaml", "rust-ci.yml", "rust-ci.yaml", "rust.yml", "rust.yaml"})
 CACHE_MARKERS = ("Swatinem/rust-cache", "mozilla-actions/sccache-action", "actions/cache")
 SHARED_WF_RE = re.compile(r"(ryancinsight/atlas/\.github/workflows/([A-Za-z0-9._-]+)@)([0-9a-f]{40})")
@@ -146,15 +146,24 @@ def audit_member(name: str, workflows: dict[str, str], latest_map: dict[str, str
             missing_save_if.append(wf_name)
         if PR_TRIGGER_RE.search(text) and not TOP_CONCURRENCY_RE.search(text):
             missing_conc.append(wf_name)
+    missing = [g for g in REQUIRED_GUARDS if g not in seen_guards]
+    if "crates-publish-pending.yml" in seen_guards and not any(
+        "ryancinsight/atlas/.github/actions/crates-identity@" in text
+        for text in workflows.values()
+    ):
+        missing.append("release-identity.yml")
     return {
         "member": name, "stale_shared_workflows": sorted(set(stale_shared)),
-        "missing_guard_workflows": [g for g in REQUIRED_GUARDS if g not in seen_guards],
+        "missing_guard_workflows": missing,
         "outdated_actions": sorted(set(outdated_actions)), "uncached_cargo_ci": sorted(set(uncached_ci)),
         "rust_cache_missing_save_if": sorted(set(missing_save_if)), "missing_concurrency": sorted(set(missing_conc)),
     }
 
 
 def _rewrite_one(name: str, wf_name: str, text: str, args: argparse.Namespace, latest_map: dict[str, str]) -> str:
+    # Keep release credentials, routing and shared pins out of general CI sync.
+    if wf_name in {"rust-release.yml", "rust-release.yaml", "release-identity.yml"}:
+        return text
     if args.include_shared_workflows:
         text = rewrite_shared_workflow_pins(text, latest_map)
     if args.include_actions:
