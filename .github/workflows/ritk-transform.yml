@@ -1,0 +1,12 @@
+name: Qualify pinned RITK transforms
+on:
+  push:
+    branches: ['qualification/ritk-transform-d7dd9638d5ff3d7be6e0609de116d1edeee281fd']
+permissions:
+  contents: read
+jobs:
+  transform:
+    if: github.repository == 'ryancinsight/atlas' && github.actor == github.repository_owner
+    uses: ryancinsight/ritk/.github/workflows/transform-qualification.yml@d7dd9638d5ff3d7be6e0609de116d1edeee281fd
+    with:
+      revision: 'd7dd9638d5ff3d7be6e0609de116d1edeee281fd'
