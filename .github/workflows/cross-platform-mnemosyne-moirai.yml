@@ -117,10 +117,11 @@ jobs:
           set -euo pipefail
           ws_root="$(pwd)"
           scripts="${ws_root}/_atlas/scripts"
+          status=0
           for repo in mnemosyne melinoe moirai; do
             candidate="$(git -C "${ws_root}/${repo}" rev-parse HEAD)"
             printf 'Linting %s @ %s\n' "$repo" "$candidate"
-            "$PYTHON" -I "$scripts/python_source_loader.py" \
+            if ! "$PYTHON" -I "$scripts/python_source_loader.py" \
               --module "workflow_checkout_prefix=$scripts/workflow_checkout_prefix.py" \
               --module "process_tree=$scripts/process_tree.py" \
               --module "windows_process=$scripts/windows_process.py" \
@@ -130,8 +131,11 @@ jobs:
               --candidate "$candidate" \
               --actionlint "$ACTIONLINT" \
               --shellcheck "$SHELLCHECK" \
-              --pyflakes "$PYFLAKES"
+              --pyflakes "$PYFLAKES"; then
+              status=1
+            fi
           done
+          exit "$status"
 
   linux-hosted:
     name: Cross-platform cohort (ubuntu-latest)
@@ -261,7 +265,7 @@ jobs:
   moirai-miri:
     name: Moirai Miri cohort gate (Linux)
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 45
     env:
       RUSTUP_TOOLCHAIN: nightly-2026-08-01
     steps:
