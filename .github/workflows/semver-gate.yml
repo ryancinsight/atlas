@@ -319,10 +319,16 @@ jobs:
           ref: ${{ inputs.atlas-ref }}
           path: _atlas
           persist-credentials: false
+      - name: Select and verify the release toolchain
+        id: toolchain
+        uses: $/.github/actions/release-toolchain
+        with:
+          rust-toolchain: ${{ inputs.rust-toolchain }}
       - name: Block release when a published artifact drifted
         env:
           PACKAGE: ${{ inputs.package }}
           MANIFEST_PATH: ${{ inputs.manifest-path }}
+          RUSTUP_TOOLCHAIN: ${{ steps.toolchain.outputs.name }}
         run: |
           set -euo pipefail
           python3 _atlas/scripts/atlas-bump-guard.py --release --repo . --head HEAD \
@@ -332,6 +338,7 @@ jobs:
         env:
           PACKAGE: ${{ inputs.package }}
           MANIFEST: ${{ inputs.manifest-path }}
+          RUSTUP_TOOLCHAIN: ${{ steps.toolchain.outputs.name }}
         run: |
           # The library-bearing subset of the selection, by the same rule
           # cargo-semver-checks applies when it skips a crate with no
@@ -376,7 +383,7 @@ jobs:
           PACKAGE: ${{ steps.checkable.outputs.packages }}
           MANIFEST: ${{ inputs.manifest-path }}
           RUSTDOC_TOOLCHAIN: ${{ inputs.rustdoc-toolchain }}
-          RUSTUP_TOOLCHAIN: ${{ inputs.rust-toolchain }}
+          RUSTUP_TOOLCHAIN: ${{ steps.toolchain.outputs.name }}
         run: |
           set -euo pipefail
           rustup toolchain install "$RUSTDOC_TOOLCHAIN" --profile minimal
@@ -465,7 +472,7 @@ jobs:
         with:
           package: ${{ inputs.baseline-source == 'registry' && steps.baseline-exists.outputs.packages || steps.checkable.outputs.packages }}
           manifest-path: ${{ inputs.manifest-path }}
-          rust-toolchain: ${{ inputs.rust-toolchain }}
+          rust-toolchain: ${{ steps.toolchain.outputs.name }}
           # Empty for the registry baseline: cargo-semver-checks then compares
           # against the latest published version of each package.
           baseline-rev: ${{ inputs.baseline-source == 'tag' && steps.baseline.outputs.baseline || '' }}
@@ -481,7 +488,7 @@ jobs:
           && steps.baseline-exists.outputs.published == 'true'
         env:
           PACKAGE: ${{ steps.baseline-exists.outputs.packages }}
-          RUST_TOOLCHAIN: ${{ inputs.rust-toolchain }}
+          RUSTUP_TOOLCHAIN: ${{ steps.toolchain.outputs.name }}
         run: |
           # One probe project per crate, depending on the published name at
           # its latest version: exactly the resolution the comparison's
@@ -498,7 +505,7 @@ jobs:
             probe="$RUNNER_TEMP/baseline-probe-$name"
             log="$RUNNER_TEMP/baseline-probe-$name.log"
             rm -rf "$probe"
-            cargo "+$RUST_TOOLCHAIN" new --lib "$probe" >/dev/null 2>&1
+            cargo new --lib "$probe" >/dev/null 2>&1
             if ( cd "$probe" \
               && cargo add "$name" >/dev/null 2>&1 \
               && cargo doc -p "$name" --no-deps >"$log" 2>&1 ); then
@@ -524,7 +531,7 @@ jobs:
         with:
           package: ${{ steps.baseline-probe.outputs.others }}
           manifest-path: ${{ inputs.manifest-path }}
-          rust-toolchain: ${{ inputs.rust-toolchain }}
+          rust-toolchain: ${{ steps.toolchain.outputs.name }}
           # The registry baseline, like the comparison above.
           baseline-rev: ''
           verbose: true

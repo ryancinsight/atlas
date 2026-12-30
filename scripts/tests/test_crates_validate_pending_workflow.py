@@ -79,13 +79,13 @@ class PendingValidationTests(unittest.TestCase):
         self.assertEqual(self.manual["jobs"]["semver"], dict(auto_gate, **{"with": {
             "release-gate": True, "baseline-source": "locked-registry",
             "package": "${{ needs.plan.outputs.packages }}",
-            "rust-toolchain": "${{ inputs.rust-toolchain }}",
+            "rust-toolchain": "${{ needs.plan.outputs.toolchain }}",
             "atlas-ref": auto_gate["with"]["atlas-ref"],
         }}))
 
     def test_planner_requests_the_release_toolchain(self) -> None:
         self.assertEqual(self.selection["env"], {
-            "RUSTUP_TOOLCHAIN": "${{ inputs.rust-toolchain }}"})
+            "RUSTUP_TOOLCHAIN": "${{ steps.toolchain.outputs.name }}"})
 
     @unittest.skipUnless(shutil.which("rustup"), "needs rustup")
     def test_requested_toolchain_overrides_a_different_repository_pin(self) -> None:
@@ -109,7 +109,7 @@ class PendingValidationTests(unittest.TestCase):
 
             self.assertEqual(active_toolchain(env), repository_pin)
             selection_env = {
-                key: requested if value == "${{ inputs.rust-toolchain }}" else value
+                key: requested if value == "${{ steps.toolchain.outputs.name }}" else value
                 for key, value in self.selection.get("env", {}).items()}
             self.assertEqual(active_toolchain(dict(env, **selection_env)), requested)
 
