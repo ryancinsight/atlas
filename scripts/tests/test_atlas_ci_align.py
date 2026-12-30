@@ -85,11 +85,19 @@ class AuditAndSyncTests(unittest.TestCase):
         }
         row = align.audit_member("demo", workflows, {"lockfile-guard.yml": new})
         self.assertEqual(row["stale_shared_workflows"], [f"ci.yml->lockfile-guard.yml@{old[:8]}"])
-        self.assertEqual(row["missing_guard_workflows"], ["semver-gate.yml", "crates-publish-pending.yml", "adr-index-guard.yml"])
+        self.assertEqual(row["missing_guard_workflows"], ["semver-gate.yml", "adr-index-guard.yml"])
         self.assertEqual(row["outdated_actions"], ["ci.yml:actions/checkout@11bd7190"])
         self.assertEqual(row["uncached_cargo_ci"], ["ci.yml"])
         self.assertEqual(row["rust_cache_missing_save_if"], ["extra.yml"])
         self.assertEqual(row["missing_concurrency"], ["ci.yml"])
+
+    def test_release_is_not_a_required_guard(self):
+        source = "uses: ryancinsight/atlas/.github/workflows/crates-publish-pending.yml@" + "a" * 40
+        files = {"rust-release.yml": source}
+        self.assertIn("release-identity.yml", align.audit_member("demo", files, {})["missing_guard_workflows"])
+        self.assertEqual(align._rewrite_one("demo", "rust-release.yml", source, None, {}), source)
+        files["release-identity.yml"] = "uses: ryancinsight/atlas/.github/actions/crates-identity@" + "b" * 40
+        self.assertNotIn("release-identity.yml", align.audit_member("demo", files, {})["missing_guard_workflows"])
 
     def test_sync_dry_run_does_not_modify_files(self) -> None:
         with tempfile.TemporaryDirectory() as td:
