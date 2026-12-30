@@ -1,0 +1,351 @@
+name: Cross-platform Mnemosyne + Melinoe + Moirai verification
+
+on:
+  push:
+    branches: ["ci/cross-platform-mnemosyne-moirai"]
+  workflow_dispatch:
+    inputs:
+      mnemosyne_ref:
+        description: "Branch or commit of ryancinsight/mnemosyne"
+        type: string
+        default: "ci/windows-rust-verification"
+      melinoe_ref:
+        description: "Branch or commit of ryancinsight/melinoe"
+        type: string
+        default: "ci/cross-platform-verification"
+      moirai_ref:
+        description: "Branch or commit of ryancinsight/Moirai"
+        type: string
+        default: "ci/windows-rust-verification"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: cross-platform-mnemosyne-moirai-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_INCREMENTAL: "0"
+  CARGO_TERM_COLOR: always
+  RUST_TOOLCHAIN: "1.97.0"
+
+jobs:
+  workflow-lint:
+    name: Workflow analyzers
+    uses: ./.github/workflows/workflow-lint.yml
+    permissions:
+      contents: read
+
+  linux-hosted:
+    name: Cross-platform cohort (ubuntu-latest)
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout mnemosyne
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ryancinsight/mnemosyne
+          ref: ${{ inputs.mnemosyne_ref || 'ci/windows-rust-verification' }}
+          path: mnemosyne
+          persist-credentials: false
+
+      - name: Checkout melinoe
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ryancinsight/melinoe
+          ref: ${{ inputs.melinoe_ref || 'ci/cross-platform-verification' }}
+          path: melinoe
+          persist-credentials: false
+
+      - name: Checkout Moirai
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ryancinsight/Moirai
+          ref: ${{ inputs.moirai_ref || 'ci/windows-rust-verification' }}
+          path: moirai
+          persist-credentials: false
+
+      - name: Set up Rust 1.97.0
+        uses: dtolnay/rust-toolchain@4cda84d5c5c54efe2404f9d843567869ab1699d4
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+          components: clippy, rustfmt
+
+      - name: Install cargo-nextest
+        uses: taiki-e/install-action@a6b2e2dcd845ddd7f509ce4f3ed3d922b80cc5d9 # v2.84.0
+        with:
+          tool: nextest@0.9.140
+          checksum: true
+
+      - name: Record checked-out revisions
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf 'mnemosyne: %s\n' "$(git -C mnemosyne rev-parse HEAD)"
+          printf 'melinoe:   %s\n' "$(git -C melinoe rev-parse HEAD)"
+          printf 'moirai:    %s\n' "$(git -C moirai rev-parse HEAD)"
+
+      - name: Verify mnemosyne (Linux)
+        shell: bash
+        working-directory: mnemosyne
+        run: |
+          set -euo pipefail
+          cargo fmt --all -- --check
+          python3 scripts/safety_ratchet.py check
+          cargo clippy --locked --workspace --all-targets -- -D warnings
+          cargo clippy --locked -p mnemosyne-memory --features allocation-attempts,counting-process,counting-sizes,counting-ledger --all-targets -- -D warnings
+          cargo nextest run --locked --workspace
+          cargo nextest run --locked -p mnemosyne-memory --features allocation-attempts,counting-process,counting-sizes,counting-ledger
+          cargo test --locked --workspace --doc
+
+      - name: Verify melinoe (Linux)
+        shell: bash
+        working-directory: melinoe
+        run: |
+          set -euo pipefail
+          cargo fmt --all -- --check
+          cargo clippy --locked --all-targets --all-features -- -D warnings
+          cargo nextest run --locked --all-features
+          cargo test --locked --doc --all-features
+
+      - name: Verify Moirai against cohort branches (Linux)
+        shell: bash
+        run: |
+          set -euo pipefail
+          ws_root="$(pwd)"
+          patch_args=(
+            --config "patch.crates-io.mnemosyne-memory.path=\"${ws_root}/mnemosyne/crates/mnemosyne\""
+            --config "patch.crates-io.mnemosyne-memory-core.path=\"${ws_root}/mnemosyne/crates/mnemosyne-core\""
+            --config "patch.crates-io.melinoe.path=\"${ws_root}/melinoe\""
+          )
+          cd moirai
+          cargo fmt --all -- --check
+          python3 scripts/safety_ratchet.py check
+          cargo clippy "${patch_args[@]}" --workspace --exclude moirai-python --all-features --all-targets -- -D warnings
+          cargo clippy "${patch_args[@]}" --workspace --exclude moirai-python --all-features --lib --bins --no-deps -- -D clippy::undocumented_unsafe_blocks
+          cargo nextest run "${patch_args[@]}" -p moirai-core -p moirai-transport -p moirai-pal --all-features
+          cargo nextest run "${patch_args[@]}" --workspace --exclude moirai-python --all-features
+          cargo test "${patch_args[@]}" --workspace --exclude moirai-python --all-features --doc
+
+      - name: Run Moirai Loom models against cohort branches (Linux)
+        shell: bash
+        env:
+          RUSTFLAGS: --cfg loom
+        run: |
+          set -euo pipefail
+          ws_root="$(pwd)"
+          patch_args=(
+            --config "patch.crates-io.mnemosyne-memory.path=\"${ws_root}/mnemosyne/crates/mnemosyne\""
+            --config "patch.crates-io.mnemosyne-memory-core.path=\"${ws_root}/mnemosyne/crates/mnemosyne-core\""
+            --config "patch.crates-io.melinoe.path=\"${ws_root}/melinoe\""
+          )
+          cd moirai
+          cargo nextest run "${patch_args[@]}" \
+            -p moirai-core --test loom_mpmc_waiter --test loom_spsc_ring --test loom_lock_free_stack --test loom_unified_channel \
+            -p moirai-sync --test loom_resource_pool \
+            -p moirai-async --test loom_async_mutex --test loom_oneshot --test loom_result_slot --test loom_wake_dedup --test loom_connection_pool \
+            -p moirai-iter --test loom_retained_ready_set \
+            -p moirai-utils --test loom_mpmc_queue \
+            -p moirai-scheduler --test loom_chase_lev --test loom_chase_lev_deque --test loom_chase_lev_resize_gate --test loom_chase_lev_slot_claim \
+            -p moirai-executor --test loom_async_future_state --test loom_async_retention --test loom_wake_handshake --test loom_join_quiescence --test loom_join_snapshot --test loom_scope_completion --test loom_task_waiters --test loom_lifo_slot --test loom_queue_handoff --test loom_shutdown_admission --test loom_multi_worker_wake \
+            --release
+
+  windows-hosted:
+    name: Cross-platform cohort (windows-latest)
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout mnemosyne
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ryancinsight/mnemosyne
+          ref: ${{ inputs.mnemosyne_ref || 'ci/windows-rust-verification' }}
+          path: mnemosyne
+          persist-credentials: false
+
+      - name: Checkout melinoe
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ryancinsight/melinoe
+          ref: ${{ inputs.melinoe_ref || 'ci/cross-platform-verification' }}
+          path: melinoe
+          persist-credentials: false
+
+      - name: Checkout Moirai
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ryancinsight/Moirai
+          ref: ${{ inputs.moirai_ref || 'ci/windows-rust-verification' }}
+          path: moirai
+          persist-credentials: false
+
+      - name: Set up Rust 1.97.0
+        uses: dtolnay/rust-toolchain@4cda84d5c5c54efe2404f9d843567869ab1699d4
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+          components: clippy, rustfmt
+
+      - name: Install cargo-nextest
+        uses: taiki-e/install-action@a6b2e2dcd845ddd7f509ce4f3ed3d922b80cc5d9 # v2.84.0
+        with:
+          tool: nextest@0.9.140
+          checksum: true
+
+      - name: Record checked-out revisions
+        shell: bash
+        run: |
+          set -euo pipefail
+          printf 'mnemosyne: %s\n' "$(git -C mnemosyne rev-parse HEAD)"
+          printf 'melinoe:   %s\n' "$(git -C melinoe rev-parse HEAD)"
+          printf 'moirai:    %s\n' "$(git -C moirai rev-parse HEAD)"
+
+      - name: Verify mnemosyne (Windows hosted)
+        shell: bash
+        working-directory: mnemosyne
+        run: |
+          set -euo pipefail
+          cargo clippy --locked --workspace --all-targets -- -D warnings
+          cargo clippy --locked -p mnemosyne-memory --features allocation-attempts,counting-process,counting-sizes,counting-ledger --all-targets -- -D warnings
+          cargo nextest run --locked -p mnemosyne-arena -p mnemosyne-backend -p mnemosyne-memory
+          cargo nextest run --locked -p mnemosyne-memory --features allocation-attempts,counting-process,counting-sizes,counting-ledger
+          cargo nextest run --locked --workspace
+          cargo test --locked --workspace --doc
+
+      - name: Verify melinoe (Windows hosted)
+        shell: bash
+        working-directory: melinoe
+        run: |
+          set -euo pipefail
+          cargo clippy --locked --all-targets --all-features -- -D warnings
+          cargo nextest run --locked --all-features
+          cargo test --locked --doc --all-features
+
+      - name: Verify Moirai against cohort branches (Windows hosted)
+        shell: bash
+        run: |
+          set -euo pipefail
+          ws_root="$(cygpath -m "$(pwd)")"
+          patch_args=(
+            --config "patch.crates-io.mnemosyne-memory.path=\"${ws_root}/mnemosyne/crates/mnemosyne\""
+            --config "patch.crates-io.mnemosyne-memory-core.path=\"${ws_root}/mnemosyne/crates/mnemosyne-core\""
+            --config "patch.crates-io.melinoe.path=\"${ws_root}/melinoe\""
+          )
+          cd moirai
+          cargo clippy "${patch_args[@]}" --workspace --exclude moirai-python --all-features --all-targets -- -D warnings
+          cargo clippy "${patch_args[@]}" --workspace --exclude moirai-python --all-features --lib --bins --no-deps -- -D clippy::undocumented_unsafe_blocks
+          cargo nextest run "${patch_args[@]}" -p moirai-core -p moirai-transport -p moirai-pal --all-features
+          cargo nextest run "${patch_args[@]}" --workspace --exclude moirai-python --all-features
+          cargo test "${patch_args[@]}" --workspace --exclude moirai-python --all-features --doc
+
+  windows-aurora:
+    name: Cross-platform cohort (SON-RC-AURORA Windows X64)
+    if: github.repository == 'ryancinsight/atlas' && github.actor == github.repository_owner
+    runs-on: [self-hosted, Windows, X64]
+    timeout-minutes: 45
+    env:
+      CARGO_TARGET_DIR: ${{ github.workspace }}/target-aurora
+    steps:
+      - name: Checkout mnemosyne
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ryancinsight/mnemosyne
+          ref: ${{ inputs.mnemosyne_ref || 'ci/windows-rust-verification' }}
+          path: mnemosyne
+          persist-credentials: false
+
+      - name: Checkout melinoe
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ryancinsight/melinoe
+          ref: ${{ inputs.melinoe_ref || 'ci/cross-platform-verification' }}
+          path: melinoe
+          persist-credentials: false
+
+      - name: Checkout Moirai
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: ryancinsight/Moirai
+          ref: ${{ inputs.moirai_ref || 'ci/windows-rust-verification' }}
+          path: moirai
+          persist-credentials: false
+
+      - name: Set up Rust 1.97.0
+        uses: dtolnay/rust-toolchain@4cda84d5c5c54efe2404f9d843567869ab1699d4
+        with:
+          toolchain: ${{ env.RUST_TOOLCHAIN }}
+          components: clippy, rustfmt
+
+      - name: Install cargo-nextest
+        uses: taiki-e/install-action@a6b2e2dcd845ddd7f509ce4f3ed3d922b80cc5d9 # v2.84.0
+        with:
+          tool: nextest@0.9.140
+          checksum: true
+
+      - name: Record host and checked-out revisions
+        shell: bash
+        run: |
+          set -euo pipefail
+          hostname || true
+          rustc --version
+          cargo --version
+          printf 'mnemosyne: %s\n' "$(git -C mnemosyne rev-parse HEAD)"
+          printf 'melinoe:   %s\n' "$(git -C melinoe rev-parse HEAD)"
+          printf 'moirai:    %s\n' "$(git -C moirai rev-parse HEAD)"
+
+      - name: Verify mnemosyne (SON-RC-AURORA)
+        shell: bash
+        working-directory: mnemosyne
+        run: |
+          set -euo pipefail
+          cargo clippy --locked --workspace --all-targets -- -D warnings
+          cargo clippy --locked -p mnemosyne-memory --features allocation-attempts,counting-process,counting-sizes,counting-ledger --all-targets -- -D warnings
+          cargo nextest run --locked -p mnemosyne-arena -p mnemosyne-backend -p mnemosyne-memory
+          cargo nextest run --locked -p mnemosyne-memory --features allocation-attempts,counting-process,counting-sizes,counting-ledger
+          cargo nextest run --locked --workspace
+          cargo test --locked --workspace --doc
+
+      - name: Verify melinoe (SON-RC-AURORA)
+        shell: bash
+        working-directory: melinoe
+        run: |
+          set -euo pipefail
+          cargo clippy --locked --all-targets --all-features -- -D warnings
+          cargo nextest run --locked --all-features
+          cargo test --locked --doc --all-features
+
+      - name: Verify Moirai against cohort branches (SON-RC-AURORA)
+        shell: bash
+        run: |
+          set -euo pipefail
+          ws_root="$(cygpath -m "$(pwd)")"
+          patch_args=(
+            --config "patch.crates-io.mnemosyne-memory.path=\"${ws_root}/mnemosyne/crates/mnemosyne\""
+            --config "patch.crates-io.mnemosyne-memory-core.path=\"${ws_root}/mnemosyne/crates/mnemosyne-core\""
+            --config "patch.crates-io.melinoe.path=\"${ws_root}/melinoe\""
+          )
+          cd moirai
+          cargo clippy "${patch_args[@]}" --workspace --exclude moirai-python --all-features --all-targets -- -D warnings
+          cargo clippy "${patch_args[@]}" --workspace --exclude moirai-python --all-features --lib --bins --no-deps -- -D clippy::undocumented_unsafe_blocks
+          cargo nextest run "${patch_args[@]}" -p moirai-core -p moirai-transport -p moirai-pal --all-features
+          cargo nextest run "${patch_args[@]}" --workspace --exclude moirai-python --all-features
+          cargo test "${patch_args[@]}" --workspace --exclude moirai-python --all-features --doc
+
+  verdict:
+    name: Cross-platform cohort verdict
+    if: always()
+    needs: [workflow-lint, linux-hosted, windows-hosted, windows-aurora]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    steps:
+      - name: Require all cross-platform runners to pass
+        shell: bash
+        env:
+          NEEDS: ${{ toJSON(needs) }}
+        run: |
+          set -euo pipefail
+          if ! jq -e '[.[].result] | all(. == "success")' <<<"$NEEDS" >/dev/null; then
+            jq -r 'to_entries[] | select(.value.result != "success") | "\(.key): \(.value.result)"' <<<"$NEEDS" >&2
+            exit 1
+          fi
