@@ -33,6 +33,8 @@ on:
       # it checks. Naming only some meant a shellcheck finding in another
       # (`semver-gate.yml`) could not be seen until something else landed.
       - '.github/workflows/**'
+      - '.github/actions/crate-release-identity/strict_checkout.py'
+      - '.github/actions/crate-release-identity/test_strict_checkout.py'
       - 'backlog.md'
       - 'gap_audit.md'
   # For the `pin-drift` job only. Drift is a function of what the *members*
