@@ -161,56 +161,84 @@ class SourceIdentity(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "independent Git directory"):
             strict_checkout(worktree, self.revision)
 
-    def test_same_inode_symlink_swap_after_layout_rejected(self):
+    def _assert_same_inode_swap_rejected(self, *, directory):
         import strict_checkout as provider
-        file = self.root / "Cargo.toml"
+        path = self.root / (".cargo" if directory else "Cargo.toml")
         outside = self.outer / "moved"
+        before = path.stat()
         original = provider._layout
+        mutated = False
 
         def swapped(root, files):
+            nonlocal mutated
+            self.assertFalse(mutated, "fixture must mutate only once")
             result = original(root, files)
-            file.rename(outside)
-            file.symlink_to(outside)
+            # A failed fixture setup is not evidence that the provider rejected
+            # an alias. Assertions must escape the provider-error expectation.
+            try:
+                path.rename(outside)
+                path.symlink_to(outside, target_is_directory=directory)
+                self.assertTrue(path.is_symlink(), "fixture did not create an alias")
+                self.assertTrue(os.path.samestat(before, outside.stat()))
+                self.assertTrue(os.path.samestat(before, path.stat()))
+            except OSError as error:
+                self.fail(f"same-inode swap fixture setup failed: {error}")
+            mutated = True
             return result
 
-        with patch("strict_checkout._layout", side_effect=swapped):
+        with patch("strict_checkout._layout", side_effect=swapped) as layout:
             with self.assertRaises((ValueError, OSError)):
                 self.check()
+            self.assertTrue(mutated, "provider failed before fixture mutation")
+            self.assertEqual(layout.call_count, 1)
+
+    def test_same_inode_symlink_swap_after_layout_rejected(self):
+        self._assert_same_inode_swap_rejected(directory=False)
 
     def test_same_inode_directory_reparse_swap_after_layout_rejected(self):
-        import strict_checkout as provider
-        directory = self.root / ".cargo"
-        outside = self.outer / "moved"
-        original = provider._layout
+        self._assert_same_inode_swap_rejected(directory=True)
 
-        def swapped(root, files):
-            result = original(root, files)
-            directory.rename(outside)
-            directory.symlink_to(outside, target_is_directory=True)
-            return result
-
-        with patch("strict_checkout._layout", side_effect=swapped):
-            with self.assertRaises((ValueError, OSError)):
-                self.check()
+    def test_swap_fixture_setup_failure_is_not_provider_success(self):
+        # Exercise the real test oracle with two independently injected setup
+        # failures; both must surface as assertion failures, never guard passes.
+        for directory in (False, True):
+            for operation in ("rename", "symlink_to"):
+                with self.subTest(directory=directory, operation=operation):
+                    with patch.object(Path, operation, side_effect=OSError("fixture setup denied")):
+                        with self.assertRaisesRegex(AssertionError, "swap fixture setup failed"):
+                            self._assert_same_inode_swap_rejected(directory=directory)
+                    if operation == "symlink_to":
+                        path = self.root / (".cargo" if directory else "Cargo.toml")
+                        self.assertFalse(path.exists())
+                        (self.outer / "moved").rename(path)
+                    self.check()
 
     def test_native_file_and_ancestor_handles(self):
         import strict_checkout as provider
-        file = self.root / "Cargo.toml"
-        expected = file.read_bytes()
-        with provider._safe_file(self.root, "Cargo.toml") as source:
-            self.assertEqual(source.read(), expected)
-            if os.name == "nt":
-                # Win32 acquisition holds the actual file without delete sharing.
-                with self.assertRaises(OSError):
-                    file.rename(self.outer / "moved-file")
-                self.assertTrue(file.is_file())
-        with provider._safe_file(self.root, ".cargo/config.toml") as source:
-            self.assertEqual(source.read(), b"[net]\noffline = true\n")
-            if os.name == "nt":
-                # The checked ancestor remains non-delete-shared as well.
-                with self.assertRaises(OSError):
-                    (self.root / ".cargo").rename(self.outer / "moved-directory")
-                self.assertTrue((self.root / ".cargo").is_dir())
+        for relative, path in (("Cargo.toml", self.root / "Cargo.toml"),
+                               (".cargo/config.toml", self.root / ".cargo")):
+            with self.subTest(relative=relative):
+                destination = self.outer / "moved"
+                before = path.stat()
+                expected = (self.root / relative).read_bytes()
+                with provider._safe_file(self.root, relative) as source:
+                    self.assertEqual(source.read(), expected)
+                    if os.name == "nt":
+                        # Hold both the checked leaf and its ancestor without
+                        # delete sharing. No ACL or privilege changes are made.
+                        with self.assertRaises(OSError):
+                            path.rename(destination)
+                        self.assertTrue(os.path.samestat(before, path.stat()))
+                        self.assertFalse(destination.exists())
+                # Positive control: identical rename/restore must succeed
+                # after handles close, excluding an ACL or path restriction.
+                path.rename(destination)
+                self.assertFalse(path.exists())
+                self.assertTrue(os.path.samestat(before, destination.stat()))
+                destination.rename(path)
+                self.assertTrue(os.path.samestat(before, path.stat()))
+                self.assertFalse(destination.exists())
+                self.assertEqual((self.root / relative).read_bytes(), expected)
 
     def test_native_file_alias_handle(self):
         import strict_checkout as provider

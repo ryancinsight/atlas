@@ -294,7 +294,7 @@ jobs:
                   pattern="test_strict_checkout.py",
               )
               count = suite.countTestCases()
-              if count < 21:
+              if count < 22:
                   raise SystemExit(f"incomplete release identity suite: {count}")
               result = unittest.TextTestRunner(verbosity=2).run(suite)
               if not result.wasSuccessful() or result.skipped or result.testsRun != count:
