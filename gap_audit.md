@@ -1,5 +1,9 @@
 # atlas — cross-repository integration gap audit
 
+## Migration token coverage
+
+On the same two-token probe Kwavers 588074a5 reported zero and Helios b87a8ec8 reported two. The [shared policy](tools/xtask-policy/README.md) yields two in both trials. Five clean reports match their original bytes after removing a misleading Kwavers example alias. Pin adoption remains open.
+
 ## Pin verification deadlines
 
 Atlas v0.1.10 addresses ATLAS-PIN-COMPILE-STEP-BOUND. The old five-minute drift and six-minute compile steps could cancel the gate before it reported an unavailable measurement. The drift bound now accounts for three setup calls and four waves of up to five Git calls for 29 registered members, including process-tree cleanup on each call. The compile gate resolves one Atlas commit and reads its pin snapshot once. The process budgets are 690 seconds for drift and 460 seconds for compile, against hosted step limits of 720 and 480 seconds. The 30-minute enclosing job reserves seven minutes beyond its bounded steps.
