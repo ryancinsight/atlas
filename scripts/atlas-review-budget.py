@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Review budget (git_discipline: Cadence): changed lines per commit and per pull request.
+"""Review budget (git_discipline: Cadence): source file size, changed lines per commit, and pull request guidance.
 
     atlas-review-budget.py --rev REV [--base REF] [--default REF] [--scope commits|pr] [--labels CSV]
 
@@ -14,6 +14,14 @@ change is exempt, as is a `rescue/` push. Diffs run in an empty repository over
 the real objects, so user configuration and attribute files steer neither git's
 binary detection nor the count; output is read as bytes and files are named by
 NUL-delimited lists, never by patch headers.
+
+Source files must have fewer than 400 physical lines; existing oversized paths
+may shrink or stay the same, but not grow. Only changed regular source paths
+are examined against the merge base, not unmodified historical debt. Trusted
+base-generated sources retain their existing exclusion. This final-tree
+ratchet is separate from the review count and is not waived by Transform.
+Commit counts must be below 2,000; pull request counts at or above 10,000
+produce review guidance, not an alternative to correctness gates.
 
 A non-merge commit with a `Transform:` trailer (read, never run) on the
 first-parent line of REV is exempt when the pull request's LABELS
@@ -33,11 +41,29 @@ import re
 import subprocess
 import sys
 import tempfile
+import threading
 from collections.abc import Iterator
 from contextlib import contextmanager, suppress
 from pathlib import Path
 
-REVIEW_BUDGET = 400
+SOURCE_FILE_LIMIT = 400
+COMMIT_LIMIT = 2000
+PR_REVIEW_TARGET = 10000
+SOURCE_SUFFIXES = frozenset({
+    b".rs", b".py", b".pyi", b".sh", b".bash", b".zsh", b".fish", b".ps1", b".psm1", b".bat", b".cmd",
+    b".c", b".h", b".cc", b".cpp", b".cxx", b".hpp", b".hxx", b".cu", b".cuh",
+    b".m", b".mm", b".s", b".asm", b".f", b".f90", b".f95", b".cl",
+    b".js", b".jsx", b".mjs", b".cjs", b".ts", b".tsx", b".swift", b".kt",
+    b".kts", b".java", b".go", b".cs", b".fs", b".fsx", b".vb", b".scala",
+    b".wgsl", b".metal", b".glsl", b".vert", b".frag", b".comp", b".geom",
+    b".tesc", b".tese", b".hlsl", b".slang", b".sql",
+    b".jl", b".r", b".rb", b".php", b".lua", b".zig", b".nim", b".dart", b".pl", b".pm", b".tcl",
+    b".cmake", b".mk", b".mak", b".make", b".ninja", b".bazel", b".bzl", b".gradle", b".gni", b".gn",
+})
+BUILD_NAMES = frozenset({b"makefile", b"gnumakefile", b"cmakelists.txt", b"meson.build",
+                         b"meson_options.txt", b"build.ninja", b"build", b"workspace",
+                         b"dockerfile", b"containerfile"
+})
 EXEMPT_LABEL = "judge-required"
 LOCKFILE_NAMES = frozenset({b"package-lock.json", b"pnpm-lock.yaml", b"go.sum"})
 _CONFIG = (
@@ -195,12 +221,14 @@ def _runs(root: Path, bare: Path, source: str, chain: list[str], exempt: set[str
 
 def review_failures(root: Path, rev: str, base: str = "", default: str = "", scope: str = "commits",
                     ref: str = "", labels: tuple[str, ...] | None = None, notes: list[str] | None = None,
-                    budget: int = REVIEW_BUDGET) -> list[str]:
+                    budget: int | None = None) -> list[str]:
     """The commits (`scope="commits"`) or the pull request (`"pr"`) over `budget`.
 
     `labels` is the pull request's label set, `None` where no label source exists; `notes` collects
     what a caller should see besides failures.
     """
+    if budget is None:
+        budget = (COMMIT_LIMIT if scope == "commits" else PR_REVIEW_TARGET) - 1
     if scope == "commits" and ref.removeprefix("refs/heads/").startswith("rescue/"):
         return []
     tip = _words(root, "rev-parse", "--verify", f"{rev}^{{commit}}")[0]
@@ -224,11 +252,105 @@ def review_failures(root: Path, rev: str, base: str = "", default: str = "", sco
     return [f"pull request: {total} changed lines"] if total > budget else []
 
 
-def _default_budget(root: Path, default: str) -> int | None:
+def _physical_lines(root: Path, blob: bytes) -> int:
+    text = _git(root, "cat-file", "blob", blob.decode("ascii"))
+    return text.count(b"\n") + int(bool(text) and not text.endswith(b"\n"))
+
+
+def _has_shebang(root: Path, blob: bytes) -> bool:
+    """Inspect at most two bytes with a bounded wait, including on Windows."""
+    command = ["git", "-C", str(root), "--no-replace-objects", "cat-file", "blob", blob.decode("ascii")]
+    child = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL, env=_ENV, bufsize=0)
+    assert child.stdout is not None
+    result = []
+    def read_prefix() -> None:
+        prefix = b""
+        while len(prefix) < 2:
+            chunk = child.stdout.read(2 - len(prefix))
+            if not chunk:
+                break
+            prefix += chunk
+        result.append(prefix)
+    reader = threading.Thread(target=read_prefix, daemon=True)
+    try:
+        reader.start()
+        reader.join(30)
+        if not result:
+            raise RuntimeError("cannot inspect committed source prefix")
+        if (child.wait(timeout=10) if len(result[0]) < 2 else child.poll()) not in (None, 0):
+            raise RuntimeError("cannot inspect committed source prefix")
+        return result[0] == b"#!"
+    finally:
+        status = child.poll()
+        if status is None:
+            child.terminate()
+            try:
+                child.wait(timeout=5)
+            except subprocess.TimeoutExpired:
+                child.kill()
+                child.wait(timeout=5)
+        reader.join(5)
+        if reader.is_alive():
+            raise RuntimeError("source prefix reader did not retire")
+        child.stdout.close()
+        if status not in (None, 0):
+            raise RuntimeError("cannot inspect committed source prefix")
+
+
+def _source_path(root: Path, path: bytes, blob: bytes) -> bool:
+    name = path.lower().rsplit(b"/", 1)[-1]
+    if (os.path.splitext(name)[1] in SOURCE_SUFFIXES or name in BUILD_NAMES
+            or name.startswith((b"dockerfile.", b"containerfile.", b"makefile."))
+            or path.startswith((b".githooks/", b"scripts/git-hooks/"))):
+        return True
+    # Unknown names and non-executable scripts also use the bounded prefix.
+    return _has_shebang(root, blob)
+
+
+def file_size_failures(root: Path, rev: str, base: str = "", default: str = "") -> list[str]:
+    """Changed regular source paths may not introduce or grow oversized files."""
+    tip = _words(root, "rev-parse", "--verify", f"{rev}^{{commit}}")[0]
+    source = _words(root, "merge-base", default or base, tip)[0] if default or base else ""
+    # Read committed blobs, using an empty tree when no base exists.
+    if source:
+        raw = _git(root, *_DIFF, "--raw", "-z", source, tip).split(b"\0")
+        changes = [(p, *k[1:].split()[:4]) for p, k in zip(raw[1:-1:2], raw[0:-1:2])]
+    else:
+        changes = []
+        for item in _git(root, "ls-tree", "-r", "-z", tip).split(b"\0")[:-1]:
+            meta, path = item.split(b"\t", 1)
+            mode, _, blob = meta.split()
+            changes.append((path, b"000000", mode, b"", blob))
+    regular = {b"100644", b"100755"}
+    selected = [(p, old_mode, new_mode, old, new) for p, old_mode, new_mode, old, new in changes
+                if new_mode in regular]
+    if not selected:
+        return []
+    with _empty_repository(root) as bare:
+        generated = _generated(root, bare, source, [p for p, *_ in selected])
+    failures = []
+    for path, old_mode, _, old, new in selected:
+        if path in generated or not _source_path(root, path, new):
+            continue
+        count = _physical_lines(root, new)
+        if count < SOURCE_FILE_LIMIT:
+            continue
+        previous = _physical_lines(root, old) if old_mode in regular else 0
+        if count > max(previous, SOURCE_FILE_LIMIT - 1):
+            failures.append(f"{os.fsdecode(path)!r}: {previous} -> {count} physical source lines "
+                            f"(new files <{SOURCE_FILE_LIMIT}; existing debt may not grow)")
+    return failures
+
+
+def _default_budget(root: Path, default: str, scope: str) -> int | None:
     shown = subprocess.run(["git", "-C", str(root), "show", f"{default}:scripts/atlas-review-budget.py"],
                            capture_output=True, env=_ENV)
-    found = re.search(rb"^REVIEW_BUDGET = (\d+)$", shown.stdout, re.M)
-    return int(found.group(1)) if found else None
+    name = b"COMMIT_LIMIT" if scope == "commits" else b"PR_REVIEW_TARGET"
+    found = re.search(rb"^" + name + rb" = (\d+)$", shown.stdout, re.M)
+    if found:
+        return int(found.group(1))
+    legacy = re.search(rb"^REVIEW_BUDGET = (\d+)$", shown.stdout, re.M)
+    return int(legacy.group(1)) + 1 if legacy else None
 
 
 def main() -> int:
@@ -248,18 +370,28 @@ def main() -> int:
     try:
         failures = review_failures(args.root.resolve(), args.rev, args.base, args.default, args.scope, args.ref,
                                    labels, notes)
-    except (subprocess.CalledProcessError, RuntimeError) as error:
+        # Hooks retain the historical rescue convention; PRs never bypass sizing.
+        rescue = args.scope == "commits" and args.ref.removeprefix("refs/heads/").startswith("rescue/")
+        files = [] if rescue else file_size_failures(args.root.resolve(), args.rev, args.base, args.default)
+    except (subprocess.SubprocessError, RuntimeError) as error:
         print(f"review-budget: cannot count {args.rev}: {getattr(error, 'stderr', b'') or error}", file=sys.stderr)
         return 2
-    inherited = _default_budget(args.root, args.default) if args.default else None
-    if inherited not in (None, REVIEW_BUDGET):
-        print(f"review-budget: this copy's budget is {REVIEW_BUDGET}; the default branch's is {inherited}",
+    limit = COMMIT_LIMIT if args.scope == "commits" else PR_REVIEW_TARGET
+    inherited = _default_budget(args.root, args.default, args.scope) if args.default else None
+    if inherited not in (None, limit):
+        print(f"review-budget: this copy's exclusive limit is {limit}; the default branch's is {inherited}",
               file=sys.stderr)
     for note in notes:
         print(f"review-budget: {note}", file=sys.stderr)
+    for line in files:
+        print(f"review-budget: FAIL {line}")
     for line in failures:
-        print(f"review-budget: FAIL {line}, over the {REVIEW_BUDGET}-line review budget")
-    return 1 if failures else 0
+        if args.scope == "pr":
+            print(f"review-budget: ADVISORY {line}; review target <{PR_REVIEW_TARGET}, "
+                  "split into coherent PRs when practical")
+        else:
+            print(f"review-budget: FAIL {line}; commit limit <{COMMIT_LIMIT}")
+    return 1 if files or (failures and args.scope == "commits") else 0
 
 
 if __name__ == "__main__":
