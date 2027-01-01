@@ -1,6 +1,7 @@
 """Source-only controls for the hosted fixture qualification, never Cargo execution."""
 from pathlib import Path
 import subprocess
+import os
 from types import SimpleNamespace
 import sys
 import unittest
@@ -74,18 +75,46 @@ class Fixture(unittest.TestCase):
         self.assertIn("testpaths = scripts/tests", (ROOT / "pytest.ini").read_text())
         self.assertFalse((ROOT / "scripts/tests/test_atlas_release_checkout.py").exists())
 
+    def test_native_fixture_does_not_leak_forbidden_git_config_into_strict_checkout(self):
+        from scripts.native_tests import test_atlas_release_checkout as native
+        # Exercise the real isolated Git fixture and actual unmodified strict
+        # provider before its Cargo setup. No Cargo subprocess is involved.
+        case = native.Checkout()
+        with patch.dict(os.environ, {"GIT_CONFIG_GLOBAL": "/synthetic-global",
+                                     "GIT_CONFIG_NOSYSTEM": "1", "GIT_CONFIG_COUNT": "1",
+                                     "GIT_CONFIG_KEY_0": "core.hooksPath",
+                                     "GIT_CONFIG_VALUE_0": "/synthetic-hooks"}):
+            try:
+                case.prepare_repository()
+                self.assertFalse(any(key.startswith("GIT_") for key in os.environ))
+                self.assertEqual(case.run_git("config", "--local", "core.hooksPath"),
+                                 str(case.root.parent / "empty-hooks"))
+                (case.root / "Cargo.lock").write_bytes(b"version = 4\n")
+                current = case.commit()
+                native.tool.ensure_checkout(case.root, "ryancinsight/fixture", current)
+                # The guard must continue rejecting precisely these overrides
+                # if introduced into the actual qualification process.
+                with patch.dict(os.environ, {"GIT_CONFIG_GLOBAL": "/synthetic-global"}):
+                    with self.assertRaisesRegex(ValueError, "exact independent Git"):
+                        native.tool.ensure_checkout(case.root, "ryancinsight/fixture", current)
+            finally:
+                case.doCleanups()
+
     def test_outer_process_tree_deadline_and_status_are_preserved(self):
-        from process_tree import PROCESS_TREE_CLEANUP_SECONDS, OutputMode
-        self.assertEqual(tool.SUITE_DEADLINE_SECONDS + PROCESS_TREE_CLEANUP_SECONDS, 310)
+        # Other pytest modules may reload the module with the same Enum
+        # names. Compare the exact enum used by the callable, not a second
+        # independently loaded process_tree module.
+        self.assertEqual(tool.SUITE_DEADLINE_SECONDS + tool.process_tree.PROCESS_TREE_CLEANUP_SECONDS, 310)
         for status in (0, 3):
             with patch.object(sys, "argv", ["qualification"]), \
+                    patch.dict(sys.modules, {"process_tree": SimpleNamespace(OutputMode=object())}), \
                     patch.object(tool.process_tree, "run", return_value=SimpleNamespace(returncode=status)) as run:
                 with self.assertRaises(SystemExit) as raised:
                     tool.main()
                 self.assertEqual(raised.exception.code, status)
                 args, options = run.call_args
                 self.assertEqual(args[0][-1], "--fixtures")
-                self.assertEqual(options, {"timeout": 300, "output_mode": OutputMode.INHERIT})
+                self.assertEqual(options, {"timeout": 300, "output_mode": tool.process_tree.OutputMode.INHERIT})
 
 
 if __name__ == "__main__":

@@ -19,7 +19,8 @@ from atlas_git_process import clean_process_env
 
 @unittest.skipUnless(shutil.which("git") and shutil.which("cargo"), "needs Git and Cargo")
 class Checkout(unittest.TestCase):
-    def setUp(self):
+    def prepare_repository(self):
+        """Build the real private Git workspace before any Cargo invocation."""
         self.temp = tempfile.TemporaryDirectory(prefix="atlas-receipt-fixture-")
         self.addCleanup(self.temp.cleanup)
         private = Path(self.temp.name).resolve()
@@ -30,14 +31,14 @@ class Checkout(unittest.TestCase):
         global_config.touch()
         hooks = private / "empty-hooks"
         hooks.mkdir()
-        environment = clean_process_env()
-        for name in tuple(environment):
-            if (name in ("GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT", "GIT_TEMPLATE_DIR")
-                    or name.startswith(("GIT_CONFIG_KEY_", "GIT_CONFIG_VALUE_"))):
-                environment.pop(name)
+        # The production strict-checkout contract rejects all Git config
+        # overrides. Isolate configuration only in our fixture Git commands;
+        # never carry these administrative overrides into qualification.
+        self.git_config = {"GIT_CONFIG_GLOBAL": str(global_config), "GIT_CONFIG_NOSYSTEM": "1"}
+        environment = {key: value for key, value in clean_process_env().items()
+                       if not key.startswith("GIT_")}
         environment.update({
             "CARGO_HOME": str(private / "cargo-home"), "CARGO_NET_OFFLINE": "true",
-            "GIT_CONFIG_GLOBAL": str(global_config), "GIT_CONFIG_NOSYSTEM": "1",
         })
         fixture_env = patch.dict(os.environ, environment, clear=True)
         fixture_env.start()
@@ -59,6 +60,9 @@ class Checkout(unittest.TestCase):
                 newline="\n")
             (member / "src/lib.rs").write_text("pub fn x() -> u32 { 1 }\n", newline="\n")
         self.package = self.root / "crates/receipt-fixture"
+
+    def setUp(self):
+        self.prepare_repository()
         subprocess.run(["cargo", "generate-lockfile", "--offline"], cwd=self.root, check=True,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
         self.a = self.commit()
@@ -79,7 +83,9 @@ class Checkout(unittest.TestCase):
         self.addCleanup(patcher.stop)
 
     def run_git(self, *args):
-        return subprocess.check_output(["git", "-C", str(self.root), *args], stderr=subprocess.DEVNULL).decode().strip()
+        return subprocess.check_output(["git", "-C", str(self.root), *args],
+                                       env={**os.environ, **self.git_config},
+                                       stderr=subprocess.DEVNULL).decode().strip()
 
     def commit(self, *, staged=False):
         if not staged:
