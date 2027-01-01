@@ -1311,6 +1311,10 @@ change that creates it.
 
 ## Publication
 
+For a trusted local crate, [rehearse its integration tests](docs/local-archive-tests.md)
+with isolated Cargo outputs and a reviewed list of expected tests before
+using the result as local evidence.
+
 Where a package has an external audience it publishes a crate to crates.io, and
 a wheel to PyPI when it carries a PyO3 binding surface. Ten packages have a
 binding crate today: `apollo`, `CFDrs`, `coeus`, `consus`, `helios`,

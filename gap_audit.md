@@ -1,5 +1,16 @@
 # atlas — cross-repository integration gap audit
 
+## Local package test identity (#1042)
+
+Two Gaia Mesh 0.18.1 archives shared a target directory. The second contained
+seven tests, yet Cargo ran the first binary with six. The archive at
+`a60c7777` passes all seven with isolated target and build directories.
+The local [rehearsal](docs/local-archive-tests.md) checks names as well as
+counts. The nested Kwavers Solver 8.0.2 archive at `f2c0bc3c` also passes
+all five expected face-measurement tests. Existing receipt verification already uses private outputs and
+compares committed sources. Release authorization and registry consumer
+checks remain separate.
+
 ## Pin verification deadlines
 
 Atlas v0.1.10 addresses ATLAS-PIN-COMPILE-STEP-BOUND. The old five-minute drift and six-minute compile steps could cancel the gate before it reported an unavailable measurement. The drift bound now accounts for three setup calls and four waves of up to five Git calls for 29 registered members, including process-tree cleanup on each call. The compile gate resolves one Atlas commit and reads its pin snapshot once. The process budgets are 690 seconds for drift and 460 seconds for compile, against hosted step limits of 720 and 480 seconds. The 30-minute enclosing job reserves seven minutes beyond its bounded steps.
