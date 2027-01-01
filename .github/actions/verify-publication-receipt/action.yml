@@ -1,0 +1,31 @@
+name: Verify a previously qualified crate
+description: Verify a reviewed receipt against the current committed package and registry
+inputs:
+  package:
+    description: Exact Cargo package name
+    required: true
+  version:
+    description: Exact Cargo package version
+    required: true
+  ledger:
+    description: Committed repository-relative receipt ledger
+    required: true
+outputs:
+  verified:
+    description: Exact qualified current package at the checked-out revision
+    value: ${{ steps.verify.outputs.verified }}
+runs:
+  using: composite
+  steps:
+    - id: verify
+      shell: bash
+      env:
+        PACKAGE: ${{ inputs.package }}
+        VERSION: ${{ inputs.version }}
+        LEDGER: ${{ inputs.ledger }}
+      run: |
+        set -euo pipefail
+        python3 -B "$GITHUB_ACTION_PATH/../../../scripts/atlas_release_checkout.py" \
+          --repository "$GITHUB_REPOSITORY" --package "$PACKAGE" --version "$VERSION" \
+          --ledger "$LEDGER" --current "$GITHUB_SHA" --checkout "$GITHUB_WORKSPACE"
+        printf 'verified=%s@%s:%s\n' "$PACKAGE" "$VERSION" "$GITHUB_SHA" >> "$GITHUB_OUTPUT"

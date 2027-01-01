@@ -119,6 +119,11 @@ crates_pending = load_sibling(
     "crates_pending",
     SCRIPTS.parent / ".github" / "actions" / "crates-pending" / "crates_pending.py",
 )
+# Use the release identity provider's strict JSON decoder for registry evidence.
+release_identity = load_sibling(
+    "atlas_drift_release_identity",
+    SCRIPTS.parent / ".github" / "actions" / "crate-release-identity" / "release_identity.py",
+)
 # The member universe and the published-default read are the pin-drift guard's.
 pin_drift = load_sibling("atlas_pin_drift", SCRIPTS / "atlas-pin-drift.py")
 
@@ -223,7 +228,7 @@ def index_versions(name: str, fetch: Fetch) -> dict[str, IndexVersion] | None:
         for line in io.BytesIO(body):
             if not line.strip():
                 continue
-            row = json.loads(line)
+            row = release_identity.parse_json(line)
             if not isinstance(row, dict):
                 raise RegistryError(f"invalid sparse-index row for {name}")
             version, checksum, yanked = row.get("vers"), row.get("cksum"), row.get("yanked")
@@ -233,7 +238,7 @@ def index_versions(name: str, fetch: Fetch) -> dict[str, IndexVersion] | None:
                     or not isinstance(row.get("name"), str) or row["name"].lower() != name.lower()):
                 raise RegistryError(f"invalid or duplicate sparse-index release for {name}")
             versions[version] = IndexVersion(checksum, yanked)
-    except (UnicodeError, json.JSONDecodeError) as error:
+    except (UnicodeError, json.JSONDecodeError, release_identity.IdentityError) as error:
         raise RegistryError(f"unreadable sparse index for {name}: {error}") from error
     if not versions:
         raise RegistryError(f"empty sparse index for {name}")
@@ -245,6 +250,11 @@ def crate_owners(name: str, fetch: Fetch) -> list[str]:
 
     def text(url: str) -> tuple[int, str]:
         status, body = fetch(url)
+        if status == 200:
+            try:
+                release_identity.parse_json(body)
+            except (UnicodeError, ValueError) as error:
+                raise RegistryError("unreadable crates.io owner evidence") from error
         return status, body.decode("utf-8")
 
     return crates_pending.owners(name, text)
