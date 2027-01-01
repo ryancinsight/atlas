@@ -2,10 +2,11 @@
 
 import importlib.util
 import io
+import itertools
 import json
 import tempfile
 import unittest
-from contextlib import redirect_stdout
+from contextlib import redirect_stderr, redirect_stdout
 from pathlib import Path
 
 
@@ -116,6 +117,84 @@ class StackTests(unittest.TestCase):
             lock = self.root / "repos" / name / "Cargo.lock"
             lock.parent.mkdir(parents=True)
             lock.write_text(text, encoding="utf-8")
+
+    def test_mask_matches_exhaustive_member_counts(self) -> None:
+        # All assignments of three distinct pins to four members.
+        for masks in itertools.product(range(16), repeat=3):
+            expected = sum(
+                bit for bit in (1, 2, 4, 8)
+                if sum(bool(bit & pin) for pin in masks) >= 2
+            )
+            self.assertEqual(_mod._colliding_members(iter(masks)), expected, masks)
+
+    def test_one_version_from_two_sources_is_a_local_collision(self) -> None:
+        record = '[[package]]\nname = "engine"\nversion = "1.0.0"\n'
+        self.member("alpha", record + record + 'source = "git+https://example.org/engine#abc"\n')
+        self.assertEqual(_mod.audit_stack(self.root)["duplicates"], [])
+        output = io.StringIO()
+        with redirect_stdout(output):
+            code = _mod.main(["--stack", "--within-member", "--atlas-root", str(self.root)])
+        self.assertEqual(code, 0)
+        self.assertIn("1.0.0 [<workspace>] <- alpha", output.getvalue())
+        self.assertIn("1.0.0 [git+https://example.org/engine#abc] <- alpha", output.getvalue())
+
+    def test_within_member_reports_only_colliding_identities(self) -> None:
+        local = '[[package]]\nname = "engine"\nversion = "1.0.0"\n'
+        registry = local + 'source = "registry+https://github.com/rust-lang/crates.io-index"\n'
+        git = local + 'source = "git+https://example.org/engine#abc"\n'
+        newer = local.replace("1.0.0", "1.1.0")
+        self.member("alpha", git + registry)
+        self.member("beta", registry + newer)
+        self.member("gamma", local + git + newer)
+        self.member("single", registry * 2)
+        self.member("different", local.replace("1.0.0", "2.0.0"))
+        self.member("missing", None)
+        self.member("unregistered", local + registry, registered=False)
+        # Exercise membership masks beyond one machine word.
+        for index in range(65):
+            self.member(f"single-{index}", git)
+        self.member("zeta", git + local)
+        output = io.StringIO()
+        with redirect_stdout(output):
+            code = _mod.main([
+                "--stack", "--within-member", "--atlas-root", str(self.root),
+                "--json", "--fail-on-duplicates",
+            ])
+        self.assertEqual(code, 2)
+        report = json.loads(output.getvalue())
+        self.assertEqual(report["members_skipped"], ["missing"])
+        self.assertEqual(report["duplicates"], [{
+            "name": "engine",
+            "pins": [
+                {"version": "1.0.0", "source": None, "members": ["gamma", "zeta"]},
+                {"version": "1.0.0", "source": "git+https://example.org/engine#abc",
+                 "members": ["alpha", "gamma", "zeta"]},
+                {"version": "1.0.0", "source": "registry+https://github.com/rust-lang/crates.io-index",
+                 "members": ["alpha", "beta"]},
+                {"version": "1.1.0", "source": None, "members": ["beta", "gamma"]},
+            ],
+        }])
+
+    def test_within_member_excludes_cross_workspace_differences(self) -> None:
+        record = '[[package]]\nname = "engine"\nversion = "1.0.0"\n'
+        self.member("alpha", record)
+        self.member("beta", record.replace("1.0.0", "2.0.0"))
+        args = ["--stack", "--within-member", "--atlas-root", str(self.root)]
+        output = io.StringIO()
+        with redirect_stdout(output):
+            self.assertEqual(_mod.main([*args, "--fail-on-duplicates"]), 0)
+        self.assertIn("no duplicate crate identities", output.getvalue())
+        self.member("broken", record + '[[package]]\nname = "engine"\n')
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(_mod.main(args), 1)
+
+    def test_within_member_rejects_version_baselines_and_single_lock_mode(self) -> None:
+        for args in (["--stack", "--baseline", "versions.json"], ["Cargo.lock"]):
+            with self.subTest(args=args), redirect_stderr(io.StringIO()) as error:
+                with self.assertRaises(SystemExit) as failure:
+                    _mod.main(["--within-member", *args])
+                self.assertEqual(failure.exception.code, 2)
+                self.assertNotIn("unrecognized arguments", error.getvalue())
 
     def test_stack_keeps_version_source_and_member_together(self) -> None:
         local = '[[package]]\nname = "serde"\nversion = "1.0.0"\n'

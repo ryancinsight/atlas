@@ -238,3 +238,133 @@ jobs:
           python -m unittest discover -s scripts/tests -p test_atlas_push_lock.py -v || status=1
           python -m unittest discover -s scripts/tests -p test_atlas_stale_reclaim.py -v || status=1
           exit "$status"
+
+  strict-checkout-native:
+    name: Native release checkout identity (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    # Longest native matrix leg (Windows), first successful qualification.
+    # bound: 26 s (run 53047618926) -> 5 min = 11.538x
+    timeout-minutes: 5
+    steps:
+      - name: Checkout without member repositories
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+          submodules: false
+          lfs: false
+
+      - name: Setup native Python 3.11
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: '3.11'
+
+      - name: Exercise actual filesystem and Git release identity contracts
+        shell: bash
+        env:
+          PYTHONDONTWRITEBYTECODE: "1"
+        run: |
+          python -B - <<'PYTHON'
+          import os
+          from pathlib import Path
+          import subprocess
+          import sys
+          import tempfile
+          import unittest
+
+          platform = {"Linux": "linux", "macOS": "darwin", "Windows": "win32"}
+          if sys.platform != platform[os.environ["RUNNER_OS"]]:
+              raise SystemExit(f"expected native runner Python, got {sys.platform}")
+          subprocess.run(["git", "--version"], check=True)
+          workspace = Path(os.environ["GITHUB_WORKSPACE"]).resolve(strict=True)
+          parent = Path(os.environ["RUNNER_TEMP"]).resolve(strict=True)
+          if parent.is_relative_to(workspace) or workspace.is_relative_to(parent):
+              raise SystemExit("fixture parent must be independent of source checkout")
+          # Every fixture is a dedicated, external Git checkout. No Atlas
+          # member checkout or Rust dependency/toolchain is needed.
+          with tempfile.TemporaryDirectory(prefix="atlas-strict-", dir=parent) as directory:
+              for name in ("TMPDIR", "TEMP", "TMP"):
+                  os.environ[name] = directory
+              tempfile.tempdir = None
+              if Path(tempfile.gettempdir()).resolve() != Path(directory).resolve():
+                  raise SystemExit("fixtures are not using the dedicated external directory")
+              suite = unittest.defaultTestLoader.discover(
+                  str(workspace / ".github/actions/crate-release-identity"),
+                  pattern="test_strict_checkout.py",
+              )
+              count = suite.countTestCases()
+              if count < 22:
+                  raise SystemExit(f"incomplete release identity suite: {count}")
+              result = unittest.TextTestRunner(verbosity=2).run(suite)
+              if not result.wasSuccessful() or result.skipped or result.testsRun != count:
+                  raise SystemExit("Native release identity qualification incomplete")
+          PYTHON
+
+  strict-checkout-complete:
+    name: Complete native release checkout identity qualification
+    if: always()
+    needs: strict-checkout-native
+    runs-on: ubuntu-latest
+    # First successful aggregate job; excludes queue time.
+    # bound: 2 s (run 53047618926) -> 1 min = 30.000x
+    timeout-minutes: 1
+    steps:
+      - name: Reject failed, skipped or cancelled native qualification
+        shell: bash
+        env:
+          NATIVE_RESULT: ${{ needs.strict-checkout-native.result }}
+        run: test "$NATIVE_RESULT" = success
+
+  receipt-checkout-native:
+    name: Native publication receipt qualification (${{ matrix.os }})
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    # Source deadline plus shared tree retirement; remaining 290 s is setup.
+    # bound: 300 + 10 s (scripts/atlas_receipt_native_qualification.py) -> 10 min = 1.935x
+    timeout-minutes: 10
+    env:
+      RUSTUP_TOOLCHAIN: 1.97.0
+      CARGO_NET_OFFLINE: "true"
+      PYTHONDONTWRITEBYTECODE: "1"
+    steps:
+      - name: Checkout only the Atlas receipt provider
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683 # v4.2.2
+        with:
+          persist-credentials: false
+          submodules: false
+          lfs: false
+
+      - name: Setup native Python 3.11
+        uses: actions/setup-python@a26af69be951a213d495a4c3e4e4022e16d87065 # v5.6.0
+        with:
+          python-version: '3.11'
+
+      - name: Provision the recorded native Rust toolchain
+        shell: bash
+        run: rustup toolchain install 1.97.0 --profile minimal
+
+      - name: Exercise actual offline Cargo package and Git source receipts
+        shell: bash
+        run: python -B scripts/atlas_receipt_native_qualification.py
+
+  receipt-checkout-complete:
+    name: Complete native publication receipt qualification
+    if: always()
+    needs: receipt-checkout-native
+    runs-on: ubuntu-latest
+    # The same one-command aggregate as strict-checkout-complete (2 s).
+    # This is its observed analogue, not a measured receipt run yet.
+    # bound: 2 s (run 53047618926) -> 1 min = 30.000x
+    timeout-minutes: 1
+    steps:
+      - name: Reject failed skipped or cancelled native qualification
+        shell: bash
+        env:
+          NATIVE_RESULT: ${{ needs.receipt-checkout-native.result }}
+        run: test "$NATIVE_RESULT" = success

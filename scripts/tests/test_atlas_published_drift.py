@@ -262,6 +262,14 @@ class MeasureCrateTestCase(unittest.TestCase):
         with self.assertRaisesRegex(tool.RegistryError, "duplicate sparse-index release"):
             tool.measure_crate("demo", "0.1.0", "Cargo.toml", self.package, [], registry)
 
+    def test_conflicting_duplicate_registry_json_rejected(self):
+        base = b'{"name":"demo","vers":"0.1.0","cksum":"' + b"a" * 64 + b'",'
+        for suffix in (b'"yanked":true,"yanked":false}', b'"yanked":false,"unknown":NaN}'):
+            with self.assertRaisesRegex(tool.RegistryError, "unreadable sparse index"):
+                tool.index_versions("demo", lambda _url: (200, base + suffix))
+        with self.assertRaisesRegex(tool.RegistryError, "unreadable crates.io owner"):
+            tool.crate_owners("demo", lambda _url: (200, b'{"users":[],"users":[{"login":"ryancinsight"}]}'))
+
     def test_chunk_bound_preserves_split_crlf_and_final_cr(self) -> None:
         size = tool.DIGEST_CHUNK_BYTES
         data = b"x" * (size - 1) + b"\r\n" + b"y" * size + b"\r"

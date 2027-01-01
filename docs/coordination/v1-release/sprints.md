@@ -6,6 +6,8 @@ Each row has one checkable exit. Record the owner, candidate revision, command o
 
 After any v0.y.9, use v0.y.10 and later for compatible repairs or reruns that still belong to that minor. Add a separate row for each extra patch, record its exact entry issue and evidence, and rerun the affected handoffs. Promote to the next minor when its stated entry is met and the previous milestone exits are resolved. Actual package versions follow their own history and release channels.
 
+- [x] [patch] Verify the [shared migration inventory](../../../tools/xtask-policy/README.md) on three isolated member revisions and compare the five reports.
+
 ## v0.1.x · Establish the scope, exact baseline and owners
 
 - [ ] **v0.1.0** Inventory all current Atlas gitlinks, including Electra, and name maintainers for each release handoff.
@@ -72,6 +74,7 @@ rejecting the runtime-only candidates under the public-scope policy.
 
 ## v0.2.x · Freeze the first provider contracts
 
+- [x] [minor] **v0.2.0** Verify the [within-member identity report](../../../gap_audit.md#within-member-package-identities) against the pinned locks before attributing duplicate dependencies to a consumer.
 - [ ] **v0.2.0** Complete WP-003/004 semantic mapping and provider decisions for the [first consumer slice](../../parity/execution.md#wp-003004-first-consumer-slice).
 - [ ] **v0.2.1** Qualify Eunomia subnormal integer powers and scalar layout at the Rust floor (F01).
 - [ ] **v0.2.2** Qualify Aequitas native dimension algebra and affine boundary conversions (F02).

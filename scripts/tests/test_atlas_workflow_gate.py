@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+import subprocess
 import unittest
 
 import yaml
@@ -45,7 +46,10 @@ class AtlasWorkflowGateTests(unittest.TestCase):
             "pytest-slow": "python - python -m pytest -v -m slow",
         }
         jobs = self.python_tests["jobs"]
-        self.assertEqual(set(jobs), set(expected) | {"windows-lock-protocol"})
+        self.assertEqual(set(jobs), set(expected) | {
+            "windows-lock-protocol", "strict-checkout-native", "strict-checkout-complete",
+            "receipt-checkout-native", "receipt-checkout-complete",
+        })
         for job_name, command in expected.items():
             with self.subTest(job=job_name):
                 step_name = "Run pytest (fast)" if job_name == "pytest-fast" else "Run pytest (slow)"
@@ -107,6 +111,57 @@ class AtlasWorkflowGateTests(unittest.TestCase):
         self.assertEqual(result["steps"][0]["env"]["SCRIPT_TESTS_RESULT"],
                          "${{ needs.script-tests.result }}")
 
+    def test_strict_checkout_qualification_is_native_and_required(self) -> None:
+        jobs = self.python_tests["jobs"]
+        native = jobs["strict-checkout-native"]
+        self.assertEqual(native["runs-on"], "${{ matrix.os }}")
+        self.assertEqual(native["strategy"], {
+            "fail-fast": "false",
+            "matrix": {"os": ["ubuntu-latest", "macos-latest", "windows-latest"]},
+        })
+        self.assertEqual(native["timeout-minutes"], "5")
+        for key in ("if", "continue-on-error", "permissions"):
+            self.assertNotIn(key, native)
+        for step in native["steps"]:
+            self.assertNotIn("if", step)
+            self.assertNotIn("continue-on-error", step)
+        checkout, setup, execute = native["steps"]
+        self.assertEqual(checkout["with"], {
+            "persist-credentials": "false", "submodules": "false", "lfs": "false",
+        })
+        self.assertEqual(setup["with"]["python-version"], "3.11")
+        self.assertEqual(execute["shell"], "bash")
+        self.assertEqual(execute["env"].get("PYTHONDONTWRITEBYTECODE"), "1")
+        for contract in (
+            'sys.platform != platform[os.environ["RUNNER_OS"]]',
+            'parent.is_relative_to(workspace) or workspace.is_relative_to(parent)',
+            'pattern="test_strict_checkout.py"',
+            'if count < 22:',
+            'not result.wasSuccessful() or result.skipped or result.testsRun != count',
+        ):
+            self.assertIn(contract, execute["run"])
+
+        complete = jobs["strict-checkout-complete"]
+        self.assertEqual(complete["if"], "always()")
+        self.assertEqual(complete["needs"], "strict-checkout-native")
+        self.assertEqual(complete["timeout-minutes"], "1")
+        self.assertNotIn("continue-on-error", complete)
+        self.assertNotIn("permissions", complete)
+        self.assertEqual(len(complete["steps"]), 1)
+        step = complete["steps"][0]
+        self.assertNotIn("if", step)
+        self.assertNotIn("continue-on-error", step)
+        self.assertEqual(step["env"], {
+            "NATIVE_RESULT": "${{ needs.strict-checkout-native.result }}",
+        })
+        for result in ("success", "failure", "skipped", "cancelled", ""):
+            with self.subTest(result=result):
+                verdict = subprocess.run(
+                    ["bash", "-c", step["run"]], env={"NATIVE_RESULT": result},
+                    check=False, capture_output=True, timeout=5,
+                )
+                self.assertEqual(verdict.returncode == 0, result == "success")
+
     def test_conformance_calls_script_suite_once(self) -> None:
         jobs = self.conformance["jobs"]
         calls = [
@@ -146,11 +201,13 @@ class AtlasWorkflowGateTests(unittest.TestCase):
         self.assertNotIn("paths", triggers["pull_request"])
         self.assertEqual(
             set(triggers["pull_request"]["types"]),
-            {"opened", "synchronize", "reopened", "ready_for_review"},
+            {"opened", "synchronize", "reopened", "ready_for_review", "labeled", "unlabeled"},
         )
         push_paths = set(triggers["push"]["paths"])
         self.assertIn("scripts/**", push_paths)
         self.assertIn(".github/workflows/**", push_paths)
+        self.assertIn(".github/actions/crate-release-identity/strict_checkout.py", push_paths)
+        self.assertIn(".github/actions/crate-release-identity/test_strict_checkout.py", push_paths)
         self.assertEqual(set(triggers["schedule"][0]), {"cron"})
 
     def test_schedule_excludes_every_job_except_pin_drift(self) -> None:
