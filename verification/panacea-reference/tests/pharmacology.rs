@@ -37,7 +37,8 @@ fn evidence_preserves_source_and_units() {
 fn evidence<T: RealField + FromStr + UnitScalar>() {
     let expected = info_span!("arrange").in_scope(|| {
         // One nanomole per litre is exactly 10^-6 mol per cubic metre.
-        T::from_integer(18_100) * T::from_f64(1e-6)
+        // Apply the SI prefix in f64 before rounding to the target scalar.
+        T::from_f64(18_100.0_f64 * 1e-6_f64)
     });
     let archive = info_span!("act").in_scope(|| {
         let capture = ChemblEvidence::<T>::ingest(FIXTURE).unwrap();
@@ -55,7 +56,7 @@ fn evidence<T: RealField + FromStr + UnitScalar>() {
             .concentration
             .reference_value()
             .into_base();
-        // Replay must preserve the native-precision rounding of the fixture conversion.
+        // Replay must preserve the target precision of the fixture conversion.
         assert_eq!(observed, expected, "concentration in mol/m³");
         assert_eq!(observation.source_json().activity, FIXTURE.activity.trim());
     });

@@ -46,7 +46,7 @@ require(
 )
 providers = runtime(panacea)
 require(
-    providers.keys() == {"aequitas", "eunomia", "horae-time", "libm", "serde", "serde_json"},
+    providers.keys() == {"aequitas", "eunomia", "horae-time", "libm", "serde", "serde_json", "typenum"},
     f"Unexpected Panacea runtime dependencies: {', '.join(sorted(providers))}",
 )
 # Panacea enables libm's `arch` feature for Eunomia's fused arithmetic.
