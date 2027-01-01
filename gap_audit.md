@@ -1,5 +1,11 @@
 # atlas — cross-repository integration gap audit
 
+## Resolved tensor packages
+
+The member commands at the reviewed revisions of [CFDrs #885](https://github.com/ryancinsight/CFDrs/pull/885/commits/0ccc852fd5d830257857521c21a6a428a90ca481),
+[helios #314](https://github.com/ryancinsight/helios/pull/314/commits/a4d1b4a639ee234a382dd8aa20f0c9ab7217a6e0),
+[kwavers #2363](https://github.com/ryancinsight/kwavers/pull/2363/commits/4db011a38c794b598be9aa6bfebed2d247743873) and RITK 14e9d987e passed with a transitive registry burn-std 0.21.0 dependency behind an optional WebAssembly edge. The shared [metadata check](tools/xtask-policy/README.md#resolved-tensor-packages) rejects all four probes. The unchanged graphs have 411, 465, 638 and 865 reachable IDs respectively. The all-target, all-feature tree display omitted 12, 14, 11 and 20 distinct name and version pairs compared with the metadata inventory. Verify again when the member pins advance.
+
 ## Book figure verification
 
 CFDrs 49a889bb and Helios b87a8ec8 both passed with a missing top-level figure. Helios recorded 2,643 bytes for a 2,654-byte schematic. The [shared check](tools/xtask-figures/README.md) rejects missing and extra SVGs and stale manifests. Recheck member snapshots at pin adoption.
