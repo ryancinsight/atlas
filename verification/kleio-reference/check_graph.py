@@ -15,6 +15,9 @@ REGISTRY = "registry+https://github.com/rust-lang/crates.io-index"
 DIRECT = {
     "async-trait",
     "consus-compression",
+    # Atlas's SIMD member, for the vector similarity dot product. Compute only:
+    # it brings no runtime, client or server.
+    "hermes-simd",
     "moirai-crypto",
     "rand",
     "serde",

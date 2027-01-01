@@ -376,6 +376,23 @@ class HashReferenceTestCase(GitStackFixture):
         )
         self.assertEqual(_lint.count_unresolved(self.root, stores), 4)
 
+    def test_a_worktree_file_named_like_a_ref_does_not_stop_the_walk(self) -> None:
+        """A path named `refs/heads/main` in a store's worktree is not a revision.
+
+        Horae once committed its git directory at the repository root, so
+        `refs/heads/main` was both a file and a branch; the walk must still
+        resolve hashes rather than stop on git's ambiguity error.
+        """
+        member = self.root / "repos" / "member"
+        decoy = member / "refs" / "heads" / "main"
+        decoy.parent.mkdir(parents=True)
+        decoy.write_text(f"{self.member_hash}\n", encoding="utf-8")
+        (self.root / "backlog.md").write_text(
+            f"- landed in {self.member_hash[:9]}\n", encoding="utf-8"
+        )
+        stores = _lint.object_stores(self.root)
+        self.assertEqual(_lint.count_unresolved(self.root, stores), 0)
+
     def test_snapshot_without_object_store_still_counts_by_content(self) -> None:
         snapshot = self.root / "snapshot"
         (snapshot / "backlog").mkdir(parents=True)
