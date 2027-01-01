@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import os
 import sys
 import tomllib
 from collections.abc import Iterator
@@ -34,27 +35,41 @@ from lockfile import locked_package_records
 SKIP_DIRS = frozenset({"target", ".git", "worktrees", "node_modules"})
 
 
-def first_party_package_names(root: Path) -> set[str]:
-    """Return every ``[package].name`` declared under registered ``repos/*``."""
+def first_party_package_names(root: Path, members: list[str], errors: list[str]) -> set[str]:
+    """Keep known owners while recording any gaps in checked-out manifests."""
     names: set[str] = set()
-    try:
-        members = registered_member_names(root)
-    except OSError:
-        return names
+
+    def walk_error(error: OSError) -> None:
+        # Absent submodules have no worktree to scan. A disappearing nested
+        # directory, on the other hand, makes the census incomplete.
+        if isinstance(error, FileNotFoundError) and error.filename == str(member_dir):
+            return
+        errors.append(f"{member_dir}: {error}")
+
     for member in members:
         member_dir = root / "repos" / member
-        if not member_dir.is_dir():
-            continue
-        for manifest in member_dir.rglob("Cargo.toml"):
-            if SKIP_DIRS.intersection(manifest.parts):
+        found_root = False
+        for directory, children, files in os.walk(member_dir, onerror=walk_error):
+            children[:] = sorted(name for name in children if name not in SKIP_DIRS)
+            if "Cargo.toml" not in files:
                 continue
+            manifest = Path(directory) / "Cargo.toml"
+            found_root |= manifest.parent == member_dir
             try:
                 data = tomllib.loads(manifest.read_text(encoding="utf-8"))
-            except (OSError, tomllib.TOMLDecodeError):
-                continue
-            package = data.get("package")
-            if isinstance(package, dict) and isinstance(package.get("name"), str):
-                names.add(package["name"])
+                if "package" not in data and isinstance(data.get("workspace"), dict):
+                    continue
+                package = data.get("package")
+                name = package.get("name") if isinstance(package, dict) else None
+                if not isinstance(name, str) or not name.strip():
+                    raise ValueError("expected [package].name or a virtual workspace")
+                names.add(name)
+            except (OSError, ValueError) as error:
+                errors.append(f"{manifest}: {error}")
+        if not found_root and (member_dir / "Cargo.lock").is_file():
+            errors.append(f"{member_dir}: root Cargo.lock without a root Cargo.toml")
+    if not names:
+        errors.append(f"{root}: no first-party packages found in registered members")
     return names
 
 
@@ -193,7 +208,7 @@ def audit_stack(
     except OSError as error:
         result["errors"].append(f"{root / '.gitmodules'}: {error}")
         return result
-    allowed_names = first_party_package_names(root) if first_party_only else None
+    allowed_names = first_party_package_names(root, members, result["errors"]) if first_party_only else None
     member_bits = [(member, 1 << index) for index, member in enumerate(members)]
     # One integer per distinct pin tracks its registered members.
     usage: dict[str, dict[tuple[str, str | None], int]] = {}
@@ -251,6 +266,8 @@ def render_stack(result: StackAudit, *, within_member: bool = False) -> str:
     lines.extend(f"error: {error}" for error in result["errors"])
     rows = result["duplicates"]
     empty = "no duplicate crate identities" if within_member else "no duplicate crate versions"
+    if result["errors"]:
+        empty = "incomplete audit"
     lines.append(f"{len(rows)} duplicate crate(s)" if rows else empty)
     for row in rows:
         lines.append(f"{row['name']}:")
@@ -295,7 +312,7 @@ def main(argv: list[str] | None = None) -> int:
                 return 1
             regressions, baselined, resolved = apply_stack_baseline(result["duplicates"], baseline)
             result["duplicates"] = regressions
-            if not args.json:
+            if not args.json and not result["errors"]:
                 print(f"baseline: {baselined} duplicate crate(s) covered, {resolved} baseline entry(ies) resolved")
         if args.json:
             print(json.dumps(result, indent=2))
@@ -312,7 +329,10 @@ def main(argv: list[str] | None = None) -> int:
     try:
         rows = find_duplicates(parse_lockfile(args.lockfile.read_text(encoding="utf-8")))
         if args.first_party_only:
-            allowed = first_party_package_names(root)
+            errors: list[str] = []
+            allowed = first_party_package_names(root, sorted(registered_member_names(root)), errors)
+            if errors:
+                raise ValueError("\n".join(errors))
             rows = [row for row in rows if row.name in allowed]
         if args.baseline is not None:
             baseline = load_baseline(args.baseline)

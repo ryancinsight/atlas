@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [patch] First-party lock audits report incomplete manifest discovery and scan checkouts under directories named `worktrees`.
+
 - [minor] Atlas 0.2.0 adds `--within-member` to the stack lockfile audit. Report same-version source splits and show only affected members ([#1030](https://github.com/ryancinsight/atlas/issues/1030)).
 
 - [arch] Register Kleio for relational records and admit its transactional profile. An Atlas reference compares every answer with a model of a keyed table and with SQLite, kills a writer inside a transaction, cuts a commit short in the log, and checks the dependency boundary. [ADR 0078](docs/adr/0078-kleio-relational-storage-admission.md)
