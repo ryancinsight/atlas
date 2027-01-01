@@ -14,6 +14,7 @@ The [crate inventory](packages.tsv) names every package and its local required d
 | [CFDrs](#cfdrs) | 0.3.x → 0.4.x | F02, F04, F07, F08, F09, F10, F11, F12, F13, F14, F15, F16, F20, F22 | F23 | Typed network, solver recovery, coupled 2D and native 3D lanes |
 | [coeus](#coeus) | Pinned 0.15.x, default CPU 0.16.x, backend lines separately | F01, F02, F03, F04, F06, F08, F09 | F10 | CPU core/tensor/ops/autograd, physical AD, DSP and backend parity |
 | [consus](#consus) | HDF5/Zarr 0.6.x, Raster and IO 0.5.x | F04, F09 | F11 | Archive/filter semantics, bounded decode and file/format readback |
+| [daedalus](#daedalus) | 0.1.0 | F01; publication approval | Kwavers migration and deletion | L-BFGS slice and external objective driver parity |
 | [electra](#electra) | 0.9.4 → next verified 0.9.x → v1 prereleases | F02, F06, F07, F16, F17 | F20 | Typed network and board artifact closure, field and manufacturing readback |
 | [eunomia](#eunomia) | 0.12.x → 0.13.x | Independent entry | F01 | Scalar, FP and derive invariants |
 | [gaia](#gaia) | 0.8.x → 0.9.x | F01, F02, F03, F04, F06, F11 | F12 | Geometry, topology and mesh feature choices |
@@ -132,6 +133,15 @@ Atlas pin [`a16d8b97`](https://github.com/ryancinsight/consus/commit/a16d8b9759a
 - [ ] **Stable candidate.** Record the selected artifacts and versions, test the full supported product paths and SemVer/format migrations, then repeat the handoffs at beta and RC.
 
 [Backlog](https://github.com/ryancinsight/consus/blob/a16d8b9759a95398d9cb1283c6250d392e4f1fb3/backlog.md) · [checklist.md](https://github.com/ryancinsight/consus/blob/a16d8b9759a95398d9cb1283c6250d392e4f1fb3/checklist.md) · [docs/adr/0008-release-scope-1-0.md](https://github.com/ryancinsight/consus/blob/a16d8b9759a95398d9cb1283c6250d392e4f1fb3/docs/adr/0008-release-scope-1-0.md)
+
+## daedalus
+
+Atlas founding pin records `daedalus-optim` 0.1.0; its only first-party required dependency is Eunomia. No downstream manifest edge has moved yet.
+
+- [ ] Verify founding package publication with explicit approval and fresh registry consumer.
+- [ ] Qualify the acoustic and elastic FWI migrations and remove superseded Leto and Coeus L-BFGS implementations; preserve Coeus neural-network training rules.
+
+[ADR 0079](../../adr/0079-optimization-ownership-daedalus.md)
 
 ## electra
 

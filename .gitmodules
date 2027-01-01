@@ -127,3 +127,7 @@
 	path = repos/kleio
 	url = https://github.com/ryancinsight/kleio.git
 	active = true
+[submodule "repos/daedalus"]
+	path = repos/daedalus
+	url = https://github.com/ryancinsight/daedalus
+	active = true

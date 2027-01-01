@@ -38,7 +38,8 @@ provider-first implementation/release gates without changing package versions.
 | Host arrays, layouts, views, linear algebra | `leto` | `ndarray` and its linear-algebra satellites |
 | Accelerator devices, buffers, kernels | `hephaestus` | direct `wgpu`/CUDA orchestration in domain code |
 | Transforms (Fourier, spectral, wavelet, NTT) | `apollo` | `rustfft` and FFTW-family bindings |
-| Tensors, autodiff, neural networks, optimizers | `coeus` | `burn`, JAX, PyTorch, and MLX |
+| Tensors, autodiff, neural networks and training rules | `coeus` | `burn`, JAX, PyTorch, and MLX |
+| Nonlinear objective optimization | `daedalus` | Duplicated simulation-stack optimizer implementations (staged migration) |
 | Medical image formats, processing, registration | `ritk` | VTK, ITK, MITK, and SimpleITK |
 
 `leto` and `hephaestus` are not alternatives to each other. They are the CPU and
@@ -124,7 +125,7 @@ finding or malformed waiver takes precedence.
 
 ## Current stack
 
-At this revision, [`.gitmodules`](.gitmodules) records 31 packages.
+At this revision, [`.gitmodules`](.gitmodules) records 32 packages.
 
 | Layer | Repository | Canonical role |
 | --- | --- | --- |
@@ -137,8 +138,9 @@ At this revision, [`.gitmodules`](.gitmodules) records 31 packages.
 | Domain | [`ares`](repos/ares) | Solid momentum balance: small-strain kinematics, stress, equilibrium, and the Dirichlet and Neumann conditions that close them, over a Proteus closure and an Athena solve. |
 | Domain | [`asclepius`](repos/asclepius) | Biological-response, tissue-effect, treatment-response, and therapy-outcome laws over Aequitas quantities and Eunomia scalars, with a one-way Coeus adapter. |
 | Domain | [`athena`](repos/athena) | Backend-neutral PCG and restarted GMRES over Leto CPU and Hephaestus WGPU execution. |
-| Domain | [`coeus`](repos/coeus) | Strided tensors, automatic differentiation, neural networks, optimization, and sparse operations over the Leto CPU and Hephaestus accelerator backends, with Apollo transforms differentiated in place. |
+| Domain | [`coeus`](repos/coeus) | Strided tensors, automatic differentiation, neural networks, training rules, and sparse operations over the Leto CPU and Hephaestus accelerator backends, with Apollo transforms differentiated in place. |
 | Domain | [`consus`](repos/consus) | Native scientific storage formats, bounded raster codecs, compression, and data transport. |
+| Domain | [`daedalus`](repos/daedalus) | Nonlinear objective optimization, line searches, convergence and termination contracts. Founding L-BFGS slice; consumer migration pending. |
 | Domain | [`gaia`](repos/gaia) | Geometry predicates, topology, watertight meshes, and mesh generation. |
 | Domain | [`harmonia`](repos/harmonia) | Transactional partitioned multiphysics coupling, interface transfer, relaxation, and heterogeneous subcycling. |
 | Domain | [`hyperion`](repos/hyperion) | Validated photon and optical interaction coefficients, optical depth, Beer-Lambert transmission, derived transport laws, and bounded attenuation reference data. |
@@ -178,6 +180,7 @@ flowchart TB
         asclepius
         coeus
         consus
+        daedalus
         gaia
         harmonia
         hyperion
@@ -216,6 +219,7 @@ flowchart TB
     Domains --> Compute
     Compute --> Foundation
     aequitas --> eunomia
+    daedalus --> eunomia
     horae --> aequitas
     athena --> leto
     athena --> hephaestus
@@ -274,7 +278,8 @@ parallel. `consus-raster` uses `apollo-dctdst-core` for JPEG inverse DCT.
 | Photon and optical transport | `hyperion` | Owns validated interaction coefficients, optical depth, Beer-Lambert transmission, derived diffusion and attenuation laws, and bounded reference data; material identity, spatial solvers, dose, acoustics, and workflow policy remain with their existing owners. |
 | Spectral transforms | `apollo` | Owns transform mathematics, plans, and the CUDA/WGSL transform kernels (ADR 0076); device buffers, dispatch, and submission mechanics remain in Hephaestus. |
 | Spherical harmonic transforms | `apollo-sht` | Owns spherical harmonic transforms, sampling metadata, coefficient storage, Gauss–Legendre quadrature, kernels, and plans; a standalone plain-Legendre / Gauss–Legendre surface is a recorded gap (apollo #814). |
-| Tensors and autodiff | `coeus` | Owns tensor semantics, differentiation, neural-network operations, and optimizers. Differentiation of any component is Coeus's layer; forward implementations stay with their owners (Apollo implements the FFT using Leto; Coeus differentiates it). Optimizer ownership note: the `leto-ops` optimization module claims simulation-stack SSOT for its L-BFGS, which conflicts with this row; this table's assignment stands until an ADR settles the claim (atlas SOC/SSOT audit 2026-12-26, draft C10). |
+| Tensors and autodiff | `coeus` | Owns tensor semantics, differentiation, neural-network operations, and training-side first-order update rules. Differentiation of any component is Coeus's layer; forward implementations stay with their owners (Apollo implements the FFT using Leto; Coeus differentiates it). |
+| Nonlinear objective optimization | `daedalus` | Proposed owner of optimizers, line searches and convergence contracts, including nonlinear least-squares fitting. Athena retains posed equation and linear least-squares solves; Leto supplies dense linear algebra; Coeus supplies autodiff and training rules. L-BFGS migration from Leto and Coeus is staged under [ADR 0079](docs/adr/0079-optimization-ownership-daedalus.md). |
 | Geometry and meshes | `gaia` | Owns geometric predicates, topology, mesh generation, and reusable Cartesian grid geometry (`gaia-cartesian`, ADR 0075); mesh construction and explicit topology remain in `gaia-mesh`. |
 | Scientific persistence | `consus` | Owns storage formats, bounded raster codecs, compression, and persistent scientific data exchange. The raster scope is the shared JPEG byte decoder and bounded EXIF interpreter (`consus-raster`, ADR 0063); clinical formats and modality interpretation remain with RITK. |
 | Relational records | `kleio` | Owns schema, keys, queries, transactions and recovery of keyed records through its transactional profile. Consus owns scientific formats and compression, and consumers own the meaning of their rows. |
@@ -330,6 +335,7 @@ Classical names describe bounded contexts rather than implementation variants.
 | `athena` | Athena, goddess of wisdom and strategy | Iterative solver policy over CPU and accelerator providers. |
 | `coeus` | Coeus, Titan associated with intellect and inquiry | Tensor computation and learning systems. |
 | `consus` | Consus, Roman god associated with stored grain | Scientific storage and persistence. |
+| `daedalus` | Daedalus, the archetypal craftsman and designer | Nonlinear objective optimization. |
 | `eunomia` | Eunomia, goddess of good order | Datatype laws and conversion order. |
 | `gaia` | Gaia, personification of Earth | Geometry, topology, and meshes. |
 | `harmonia` | Harmonia, goddess of harmony and concord | Multiphysics coupling mechanics. |
@@ -368,7 +374,6 @@ its Phase 0 on 2026-09-06 and joins it.
 | Provisional | Classical reference | Bounded context | Gate state |
 | --- | --- | --- | --- |
 | `astrape` | Astrape, personification of lightning | Electromagnetic field balance beyond optical interaction. | Not a candidate; no consumer. |
-| `daedalus` | Daedalus, the archetypal craftsman and designer | Parametric solid modelling: B-rep solids, booleans, sketch constraints, feature history. | Not a candidate; separate product line, starts as a `gaia` extension. |
 
 Ares is force, Prometheus is transformation. A proposal that assigns
 structural mechanics to Prometheus has misread the axis, not found a gap.
@@ -386,6 +391,8 @@ Kleio's first Atlas consumer is the
 [ADR 0078](docs/adr/0078-kleio-relational-storage-admission.md) admits its
 transactional profile and nothing else. Its open issues cover batched log
 writes, and negative numbers and apostrophes in SQL text.
+
+Daedalus ports both Atlas L-BFGS contracts. [ADR 0079](docs/adr/0079-optimization-ownership-daedalus.md) proposes staged ownership; the first publication and downstream FWI migration precede removal of Leto and Coeus copies.
 
 The roadmap optimizes ownership, not package count. A new repository is an
 outcome of consolidation only when it replaces code in existing packages and
@@ -411,7 +418,8 @@ keeps gaps tracked rather than rediscovered by each audit.
 | Linear solvers | `athena` | present |
 | Time integration and subcycling | `horae` | present |
 | Multiphysics coupling | `harmonia` | present |
-| Uncertainty, sensitivity, optimization | `tyche`, `coeus` | present |
+| Uncertainty and sensitivity | `tyche` | present |
+| Nonlinear objective optimization | `daedalus` | founding L-BFGS slice; migration and publication pending ([ADR 0079](docs/adr/0079-optimization-ownership-daedalus.md)) |
 | Solid mechanics | `ares` | present, Phase 0 ([ADR 0057](docs/adr/0057-ares-phase-0-charter.md)): small-strain linear elastostatics |
 | Chemical species and reactions | `prometheus` | present, Phase 0 ([ADR 0058](docs/adr/0058-prometheus-phase-0-charter.md)) |
 | Electromagnetics beyond optical | none | absent, no candidate |
@@ -435,7 +443,7 @@ predicates, orientation, and adjacency. Absent is the authoring half — trimmed
 faces, shells and solids, boolean operations on B-rep solids, a sketch
 constraint solver, a feature history tree, assembly mates, and drawing
 generation. That is a multi-year body of work, not a package extraction.
-Provisional name `daedalus`. It is not a roadmap candidate under the current
+The prior provisional name Daedalus now denotes optimization (ADR 0079). Parametric modelling is not a roadmap candidate under the current
 gate, because the gate requires extracting duplicated code from two consumers
 and no consumer implements parametric modelling. If pursued it starts as a
 `gaia` extension for solid B-rep and booleans, where the NURBS and half-edge

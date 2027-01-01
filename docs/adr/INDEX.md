@@ -74,6 +74,7 @@
 | <a id="ADR-0076"></a>**0076** | Apollo owns accelerator FFT planning and kernels over Hephaestus dispatch | Accepted | 2026-12-10 | `[arch]` | apollo / hephaestus / kwavers | gpu-substrate |
 | <a id="ADR-0077"></a>**0077** | Iris, Gaia, Hephaestus, Métis, Moirai and Consus each own one layer of rendering and presentation; Moirai exposes a UI-thread wake hook | Accepted | 2026-12-19 | `[arch]` | moirai / metis / hephaestus / gaia / iris / ritk | presentation |
 | <a id="ADR-0078"></a>**0078** | Kleio is the relational storage owner; only its transactional profile is admitted, qualified against a model of a keyed table, SQLite, a synthetic catalog, a torn log and a killed writer | Accepted | 2026-12-24 | `[arch]` | kleio / consus / moirai / ritk | domain-promotion |
+| <a id="ADR-0079"></a>**0079** | Daedalus is the proposed nonlinear optimization owner; port L-BFGS from Leto and Coeus, keep equation solvers in Athena and training rules in Coeus | Proposed | 2026-12-27 | `[arch]` | daedalus / leto / coeus / athena / kwavers | optimization-ownership |
 
 The [generated ADR index](README.md) lists the current authored sequence and statuses.
 
