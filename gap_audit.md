@@ -1,13 +1,5 @@
 # atlas — cross-repository integration gap audit
 
-## SemVer output isolation
-
-[Atlas #1045](https://github.com/ryancinsight/atlas/issues/1045) tracks a false baseline pass and an incorrect API version pair with reused Cargo outputs. The PR checker on cf6af620 separately names its final targets but writes intermediates to an inherited build directory. It also accepts a changed manifest after metadata collection. Its same-version API verdicts were correct in the reproduction.
-
-Atlas v0.1.11 binds both outputs to each comparison side in the shared rustdoc builder. The pinned JSON header gives the version without loading the item graph. Other layouts use the JSON parser. A version match cannot identify distinct commits of the same version, so isolation is required independently.
-
-The local PR fixture detects removal in one direction and accepts addition in reverse. The strict PR run compares Hermes Core 0.13.1 to 0.13.2 under the pre-1.0 minor policy with 202 checks passed and 58 skipped. The `locked-registry` run verifies Hermes Core 0.13.0 against 0.13.2 with 229 patch checks passed and 31 skipped. The native checker and ad hoc archive builds outside this helper need separate evidence.
-
 ## Pin verification deadlines
 
 Atlas v0.1.10 addresses ATLAS-PIN-COMPILE-STEP-BOUND. The old five-minute drift and six-minute compile steps could cancel the gate before it reported an unavailable measurement. The drift bound now accounts for three setup calls and four waves of up to five Git calls for 29 registered members, including process-tree cleanup on each call. The compile gate resolves one Atlas commit and reads its pin snapshot once. The process budgets are 690 seconds for drift and 460 seconds for compile, against hosted step limits of 720 and 480 seconds. The 30-minute enclosing job reserves seven minutes beyond its bounded steps.
@@ -19,6 +11,14 @@ Five interleaved cold-target runs per revision on Apple silicon produce identica
 ## Current release dependency review — 2026-12-02
 
 The [Atlas v1 release coordination plan](docs/coordination/v1-release/README.md) audits all 29 current member gitlinks, including Electra, and assigns package-level handoffs, [patch sprints through v0.9.9](docs/coordination/v1-release/sprints.md), and final acceptance. The earlier release review below records its original scope and evidence. Use [the active Atlas checklist](backlog/atlas-stable-stack-001.md) for the new coordination work.
+
+## SemVer output isolation
+
+[Atlas #1045](https://github.com/ryancinsight/atlas/issues/1045) tracks a false baseline pass and an incorrect API version pair with reused Cargo outputs. The PR checker on cf6af620 separately names its final targets but writes intermediates to an inherited build directory. It also accepts a changed manifest after metadata collection. Its same-version API verdicts were correct in the reproduction.
+
+Atlas v0.1.11 binds both outputs to each comparison side in the shared rustdoc builder. The pinned JSON header gives the version without loading the item graph. Other layouts use the JSON parser. A version match cannot identify distinct commits of the same version, so isolation is required independently.
+
+The local PR fixture detects removal in one direction and accepts addition in reverse. The strict PR run compares Hermes Core 0.13.1 to 0.13.2 under the pre-1.0 minor policy with 202 checks passed and 58 skipped. The `locked-registry` run verifies Hermes Core 0.13.0 against 0.13.2 with 229 patch checks passed and 31 skipped. The native checker and ad hoc archive builds outside this helper need separate evidence.
 
 ## Incremental releases toward the first stable stack
 
