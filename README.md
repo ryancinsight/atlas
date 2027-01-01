@@ -1266,6 +1266,14 @@ nobody is looking at cannot rot silently:
   `python scripts/atlas-adr-canonical-form.py --check DIR` — the ADR index and
   the canonical heading form, for the umbrella or one member directory.
 
+### Audit duplicate dependencies
+
+Run `python3 scripts/atlas-lock-duplicates.py --stack --within-member --first-party-only`
+to find distinct version and source pairs for one crate in the same member's
+root lock. The command reads the checked-out members. Check their revisions
+before attributing results to an Atlas commit. Omit `--within-member` to
+compare versions across repositories. See the [audit procedure](backlog/atlas-lock-duplicates-001.md).
+
 ## Documentation
 
 Each package carries two documentation layers with different jobs. Rustdoc is
