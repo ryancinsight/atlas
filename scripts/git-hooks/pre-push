@@ -2147,24 +2147,76 @@ complete_stage() {
   [ -z "$progress" ] || printf "%s completed %s\n" "$1" \
     "$(( ${ATLAS_GATE_ELAPSED_BASE:-0} + SECONDS ))" >>"$progress/stages.log"
 }
+# Windows process spawn fails with os error 206 when one command line plus the
+# inherited environment exceeds the platform limit. A push that gates many
+# packages builds a very long `-p ... -p ...` tail, so every cargo gate below
+# runs in bounded-size batches (8 packages per spawn) instead of one giant
+# argv. Semantics are unchanged: any failing batch fails the stage.
+names=()
+while [ $# -gt 0 ]; do
+  case "$1" in
+    -p) names+=("$2"); shift 2 ;;
+    *) shift ;;
+  esac
+done
+run_batched_clippy() {
+  chunk=(); n=0
+  for name in "${names[@]}"; do
+    chunk+=(-p "$name"); n=$((n + 1))
+    if [ "$n" -ge 8 ]; then
+      if [ -n "$cast_gate" ]; then
+        "$cast_python" "$cast_gate" clippy --export "$command_root" --manifest "$manifest_relative" --sites "$cast_sites" "${chunk[@]}" || exit $?
+      else
+        "$cargo_command" clippy --manifest-path "$manifest" --all-targets --locked "${chunk[@]}" || exit $?
+      fi
+      chunk=(); n=0
+    fi
+  done
+  if [ "$n" -gt 0 ]; then
+    if [ -n "$cast_gate" ]; then
+      "$cast_python" "$cast_gate" clippy --export "$command_root" --manifest "$manifest_relative" --sites "$cast_sites" "${chunk[@]}" || exit $?
+    else
+      "$cargo_command" clippy --manifest-path "$manifest" --all-targets --locked "${chunk[@]}" || exit $?
+    fi
+  fi
+}
+run_batched_tests() {
+  chunk=(); n=0
+  for name in "${names[@]}"; do
+    chunk+=(-p "$name"); n=$((n + 1))
+    if [ "$n" -ge 8 ]; then
+      "$cargo_command" nextest run --manifest-path "$manifest" --locked --no-tests=pass "${chunk[@]}" || exit $?
+      chunk=(); n=0
+    fi
+  done
+  [ "$n" -eq 0 ] || "$cargo_command" nextest run --manifest-path "$manifest" --locked --no-tests=pass "${chunk[@]}" || exit $?
+}
+run_batched_rustdoc() {
+  chunk=(); n=0
+  for name in "${names[@]}"; do
+    chunk+=(-p "$name"); n=$((n + 1))
+    if [ "$n" -ge 8 ]; then
+      env -u CARGO_ENCODED_RUSTDOCFLAGS RUSTDOCFLAGS="-D warnings" \
+        "$cargo_command" doc --no-deps --manifest-path "$manifest" --locked "${chunk[@]}" || exit $?
+      chunk=(); n=0
+    fi
+  done
+  [ "$n" -eq 0 ] || env -u CARGO_ENCODED_RUSTDOCFLAGS RUSTDOCFLAGS="-D warnings" \
+    "$cargo_command" doc --no-deps --manifest-path "$manifest" --locked "${chunk[@]}" || exit $?
+}
 if [ "$run_clippy" = 1 ]; then
   record_stage clippy
-  if [ -n "$cast_gate" ]; then
-    "$cast_python" "$cast_gate" clippy --export "$command_root" --manifest "$manifest_relative" --sites "$cast_sites" "$@" || exit $?
-  else
-    "$cargo_command" clippy --manifest-path "$manifest" --all-targets --locked "$@" || exit $?
-  fi
+  run_batched_clippy
   complete_stage clippy
 fi
 if [ "$run_tests" = 1 ]; then
   record_stage tests
-  "$cargo_command" nextest run --manifest-path "$manifest" --locked --no-tests=pass "$@" || exit $?
+  run_batched_tests
   complete_stage tests
 fi
 if [ "$run_rustdoc" = 1 ]; then
   record_stage rustdoc
-  env -u CARGO_ENCODED_RUSTDOCFLAGS RUSTDOCFLAGS="-D warnings" \
-    "$cargo_command" doc --no-deps --manifest-path "$manifest" --locked "$@" || exit $?
+  run_batched_rustdoc
   complete_stage rustdoc
 fi
 record_stage verification
