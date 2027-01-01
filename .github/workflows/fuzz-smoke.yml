@@ -28,7 +28,7 @@ jobs:
         with:
           tool: cargo-fuzz@0.13.2
           checksum: true
-      - uses: Swatinem/rust-cache@23869a5bd66c73db3c0ac40331f3206eb23791dc # v2.9.1
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
           workspaces: fuzz
           key: fuzz-gnu
