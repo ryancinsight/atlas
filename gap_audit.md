@@ -3,10 +3,11 @@
 ## Local package test identity (#1042)
 
 Two Gaia Mesh 0.18.1 archives shared a target directory. The second contained
-seven tests, yet Cargo ran the first binary with six. The archive at
-`a60c7777` passes all seven with isolated target and build directories.
+seven tests, yet Cargo ran the first binary with six. The candidate archive from
+[gaia #502](https://github.com/ryancinsight/gaia/pull/502/commits/a60c7777c1a0a0b2a79bdf39c1893b04ae17cfaa) passes all seven with isolated target and build directories.
 The local [rehearsal](docs/local-archive-tests.md) checks names as well as
-counts. The nested Kwavers Solver 8.0.2 archive at `f2c0bc3c` also passes
+counts. The nested Kwavers Solver 8.0.2 archive from
+[kwavers #2368](https://github.com/ryancinsight/kwavers/pull/2368/commits/f2c0bc3c0c0aaa450652cebaec5877c8c5414446) also passes
 all five expected face-measurement tests. Existing receipt verification already uses private outputs and
 compares committed sources. Release authorization and registry consumer
 checks remain separate.
