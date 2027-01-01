@@ -20,7 +20,7 @@ on:
   # was the defect. A filter belongs on a job that is *not* required, or on
   # the push trigger below, where nothing waits on the report.
   pull_request:
-    types: [opened, synchronize, reopened, ready_for_review]
+    types: [opened, synchronize, reopened, ready_for_review, labeled, unlabeled]
   push:
     branches: [main]
     paths:
@@ -171,6 +171,41 @@ jobs:
           args=()
           [ -n "$base" ] && args=(--base "$base")
           python3 scripts/atlas-artifact-budget.py check --root . "${args[@]}"
+
+      - name: Review source and commit sizes using the immutable base checker
+        if: github.event_name == 'pull_request'
+        shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha }}
+          LABELS_JSON: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+        run: |
+          set -euo pipefail
+          # Full-history checkout already includes the PR history. A missing
+          # exact base/head or checker fails, never substitutes candidate code.
+          [[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ && "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$(git --no-replace-objects cat-file -t "$BASE_SHA")" == commit ]]
+          [[ "$(git --no-replace-objects cat-file -t "$HEAD_SHA")" == commit ]]
+          # Preserve exact label identity even when another label contains commas.
+          # The checker uses only judge-required; never flatten arbitrary labels.
+          labels="$(python3 - <<'PY'
+          import json, os
+          labels = json.loads(os.environ["LABELS_JSON"])
+          if not isinstance(labels, list) or not all(isinstance(s, str) for s in labels):
+              raise SystemExit("invalid PR label names")
+          print("judge-required" if "judge-required" in labels else "")
+          PY
+          )"
+          touched="$(git --no-replace-objects diff --name-only --no-ext-diff --no-textconv --no-renames "$BASE_SHA...$HEAD_SHA" -- scripts/atlas-review-budget.py)"
+          if [[ -n "$touched" && "$labels" != "judge-required" ]]; then
+            echo "::error::this pull request changes scripts/atlas-review-budget.py and needs the judge-required label"
+            exit 1
+          fi
+          checker="$(mktemp "$RUNNER_TEMP/atlas-review-budget.XXXXXX")"
+          trap 'rm -f "$checker"' EXIT
+          git --no-replace-objects show "$BASE_SHA:scripts/atlas-review-budget.py" > "$checker"
+          python3 "$checker" --root . --rev "$HEAD_SHA" --default "$BASE_SHA" --labels "$labels"
+          python3 "$checker" --root . --rev "$HEAD_SHA" --default "$BASE_SHA" --labels "$labels" --scope pr
 
       - name: Cast baseline ratchet (rows of scripts/cast-baseline.json only fall)
         shell: bash

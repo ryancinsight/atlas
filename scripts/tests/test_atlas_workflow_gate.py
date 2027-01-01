@@ -201,7 +201,7 @@ class AtlasWorkflowGateTests(unittest.TestCase):
         self.assertNotIn("paths", triggers["pull_request"])
         self.assertEqual(
             set(triggers["pull_request"]["types"]),
-            {"opened", "synchronize", "reopened", "ready_for_review"},
+            {"opened", "synchronize", "reopened", "ready_for_review", "labeled", "unlabeled"},
         )
         push_paths = set(triggers["push"]["paths"])
         self.assertIn("scripts/**", push_paths)
