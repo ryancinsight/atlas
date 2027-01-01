@@ -14,6 +14,12 @@ Five interleaved cold-target runs per revision on Apple silicon produce identica
 
 ## Optional Git configuration
 
+At 76942f94 a numbered process include redirected the selected transaction-c
+commit to a checkout advertising 0.2.0. Cargo could not resolve the required
+0.1.0. Git now expands command entries before filtering. The regression
+checks all three lock identities, multivalue ordering, inherited directory
+resets during preparation and rollback on an unsupported URL. See [#1051](https://github.com/ryancinsight/atlas/issues/1051).
+
 On cf6af620, Apple Git 2.54.0 exits 128 when the lock sweep explicitly lists a missing system file. The sweep also treats the strings `0` and `false` as disabling system settings. The scoped Git listing resolves both cases. Tests exercise real repositories, include order, empty and valueless entries, rejection of malformed configuration and Cargo resolution with competing URL rewrites. Track hosted portability in [#1032](https://github.com/ryancinsight/atlas/issues/1032).
 
 ## Current release dependency review — 2026-12-02

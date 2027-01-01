@@ -1,4 +1,4 @@
-"""Read ordered system and user settings for isolated Git source views."""
+"""Read ordered system, user and process settings for isolated Git source views."""
 
 from __future__ import annotations
 
@@ -9,16 +9,16 @@ import lockfile
 Pair = tuple[str, str]
 
 
-def source_config(environment: dict[str, str], cwd: Path) -> tuple[list[Pair], list[Pair]]:
+def source_config(environment: dict[str, str], cwd: Path) -> tuple[list[Pair], list[Pair], list[Pair]]:
     """Let Git resolve optional files, includes and GIT_CONFIG_NOSYSTEM.
 
     An explicit --system or --global listing can fail for an absent file.
     An effective listing omits absent files. Scope labels distinguish the
-    two inherited layers from local, worktree and command settings. Never
-    promote a repository's own safe.directory or URL rewrites to user scope.
-    The caller separately restores its process overrides exactly once.
+    inherited layers from repository and worktree settings. Git expands
+    includes from both numbered overrides and inherited command parameters.
+    Replay the expanded values once so URL filtering remains effective.
     """
-    probe = {**environment, "GIT_CONFIG_COUNT": "0"}
+    probe = environment.copy()
     # GIT_CONFIG redirects the config command alone to a single file.
     probe.pop("GIT_CONFIG", None)
     result = lockfile.run_bounded(
@@ -28,7 +28,7 @@ def source_config(environment: dict[str, str], cwd: Path) -> tuple[list[Pair], l
     if result.returncode:
         raise ValueError("cannot read effective Git configuration")
 
-    layers: dict[str, list[Pair]] = {"system": [], "global": []}
+    layers: dict[str, list[Pair]] = {"system": [], "global": [], "command": []}
     # With --null, each scope and record has a separate terminator. Only
     # the first newline separates key from value. No newline means true.
     fields = result.stdout.split("\0")
@@ -41,4 +41,4 @@ def source_config(environment: dict[str, str], cwd: Path) -> tuple[list[Pair], l
         key, separator, value = record.partition("\n")
         if not key.lower().startswith(("include.", "includeif.")):
             layers[scope].append((key, value if separator else "true"))
-    return layers["system"], layers["global"]
+    return layers["system"], layers["global"], layers["command"]

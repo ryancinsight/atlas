@@ -540,29 +540,21 @@ def selected_source_environment(plan: Plan, targets: dict[str, str],
     count_text = environment.get("GIT_CONFIG_COUNT", "0")
     if not count_text.isdecimal():
         raise ValueError("GIT_CONFIG_COUNT must be a non-negative integer")
-    inherited = []
-    for index in range(int(count_text)):
-        key = environment.pop(f"GIT_CONFIG_KEY_{index}", None)
-        value = environment.pop(f"GIT_CONFIG_VALUE_{index}", None)
-        if key is None or value is None:
-            raise ValueError("inherited Git process configuration is inconsistent")
-        inherited.append((key, value))
-    # The saved entries are restored after the isolated source views are built.
-    environment["GIT_CONFIG_COUNT"] = "0"
     root = plan.member.parent.parent
-    system_pairs, global_pairs = source_config(environment, root)
-    configured = [
-        *system_pairs,
-        *global_pairs,
-        *inherited,
-    ]
-    # Isolation drops every global setting, including the `safe.directory`
-    # entries that let Git read a member owned by another account. A stack
-    # shared between accounts is readable exactly because of them, so the
-    # isolated file keeps only those: the caller's trust is inherited, every
-    # other setting and every URL rewrite is still dropped.
-    trusted = [value for key, value in global_pairs
-               if key.lower() == "safe.directory"]
+    system_pairs, global_pairs, inherited = source_config(environment, root)
+    # Git already expanded both process channels. Retaining either channel
+    # would reintroduce unfiltered includes or duplicate multivalued keys.
+    environment.pop("GIT_CONFIG_PARAMETERS", None)
+    environment.pop("GIT_CONFIG", None)
+    for index in range(int(count_text)):
+        environment.pop(f"GIT_CONFIG_KEY_{index}", None)
+        environment.pop(f"GIT_CONFIG_VALUE_{index}", None)
+    environment["GIT_CONFIG_COUNT"] = "0"
+    configured = [*system_pairs, *global_pairs, *inherited]
+    # During view preparation Git sees only the inherited directory policy.
+    # Preserve all protected scopes in order, including empty entries that
+    # reset earlier grants. Local and worktree settings never enter configured.
+    trusted = [value for key, value in configured if key.lower() == "safe.directory"]
     isolated_config = views / "isolated.gitconfig"
     isolated_config.write_bytes(b"")
     for value in trusted:

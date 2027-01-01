@@ -1208,7 +1208,9 @@ nobody is looking at cannot rot silently:
   a runner ever took it. `--first-error` appends the failing step's first
   error line, `--fail-on-red` makes it a gate.
 - `python scripts/atlas-lock-sweep.py --help` lists the source selection
-  options. The sweep reads system and global Git settings in order. Repository
+  options. Git expands system, global and process settings in order.
+  The sweep filters competing provider rewrites after expansion and replays
+  the other settings without reopening included files. Repository
   settings cannot supply inherited trust. Missing optional config files are
   valid. Malformed configuration stops selection before any lock is changed.
 - `python scripts/atlas-semver-gate-adopt.py <member>` — adopts the shared

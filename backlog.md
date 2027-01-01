@@ -42,7 +42,7 @@
 <a id="atlas-kwavers-real-compute-028"></a>- [ATLAS-KWAVERS-REAL-COMPUTE-028](backlog/atlas-kwavers-real-compute-028.md) — Remove Kwavers production identity paths [major] [arch] — todo
 <a id="atlas-kwavers-swe3d-baseline-regression-2026-08-26"></a>- [ATLAS-KWAVERS-SWE3D-BASELINE-REGRESSION-2026-08-26](backlog/atlas-kwavers-swe3d-baseline-regression-2026-08-26.md) — integration oracle regression on main [major] — todo
 <a id="atlas-lane-sprawl-222"></a>- [ATLAS-LANE-SPRAWL-222](backlog/atlas-lane-sprawl-222.md) — Lane directories exceed the two-trees-per-repo bound and the canonical root [patch] — todo
-- [patch] Verify the [optional Git configuration repair](https://github.com/ryancinsight/atlas/issues/1032) on hosted lock sweeps.
+- [patch] Verify the [optional Git configuration repair](https://github.com/ryancinsight/atlas/issues/1032) and [process includes](https://github.com/ryancinsight/atlas/issues/1051) on hosted lock sweeps.
 <a id="atlas-lock-duplicates-001"></a>- [ATLAS-LOCK-DUPLICATES-001](backlog/atlas-lock-duplicates-001.md) — Unify duplicate crate versions across member locks [tightening] [patch] — todo
 <a id="atlas-lockfile-checker-single-source"></a>- [ATLAS-LOCKFILE-CHECKER-SINGLE-SOURCE](backlog/atlas-lockfile-checker-single-source.md) — Delete the member lockfile.py copies the hooks no longer run [patch] — todo
 <a id="atlas-member-dirt-rescue-001"></a>- [ATLAS-MEMBER-DIRT-RESCUE-001](backlog/atlas-member-dirt-rescue-001.md) — Rescue authored member dirt, then advance their stack pins [patch] — todo

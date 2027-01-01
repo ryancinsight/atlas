@@ -23,7 +23,7 @@ The baseline inventory implementation in [Atlas #885](https://github.com/ryancin
 - [x] **v0.1.9** Review the [scope, remaining gates and next increments](README.md#v019-scope-review) across Atlas and the 29 registered members.
 - [ ] [patch] **v0.1.10** Verify the [pin deadline repair](../../../gap_audit.md#pin-verification-deadlines) on the hosted schedule and record the reviewer and log artifacts. The local replay compiles the recorded Aequitas consumer against its locked Eunomia crates.
 
-- [x] [patch] **v0.1.11** Verify [source selection](../../../gap_audit.md#optional-git-configuration) with missing configuration files, competing rewrites and isolated trust ([#1032](https://github.com/ryancinsight/atlas/issues/1032)).
+- [x] [patch] **v0.1.11** Verify [source selection](../../../gap_audit.md#optional-git-configuration) with missing configuration files, [process includes](https://github.com/ryancinsight/atlas/issues/1051), competing rewrites and isolated trust ([#1032](https://github.com/ryancinsight/atlas/issues/1032)).
 
 The [WP-002 binding audit](../../parity/execution.md#wp-002-binding-conservation) records v0.1.6 validation of the current denominator and the remaining definition and ownership gaps.
 
