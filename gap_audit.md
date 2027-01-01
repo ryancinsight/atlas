@@ -24,6 +24,14 @@ On aarch64-apple-darwin at cf6af620 the default case expects a provider whose Ca
 
 The [Atlas v1 release coordination plan](docs/coordination/v1-release/README.md) audits all 29 current member gitlinks, including Electra, and assigns package-level handoffs, [patch sprints through v0.9.9](docs/coordination/v1-release/sprints.md), and final acceptance. The earlier release review below records its original scope and evidence. Use [the active Atlas checklist](backlog/atlas-stable-stack-001.md) for the new coordination work.
 
+## SemVer output isolation
+
+[Atlas #1045](https://github.com/ryancinsight/atlas/issues/1045) tracks a false baseline pass and an incorrect API version pair with reused Cargo outputs. The PR checker on cf6af620 separately names its final targets but writes intermediates to an inherited build directory. It also accepts a changed manifest after metadata collection. Its same-version API verdicts were correct in the reproduction.
+
+Atlas v0.1.11 binds both outputs to each comparison side in the shared rustdoc builder. The pinned JSON header gives the version without loading the item graph. Other layouts use the JSON parser. A version match cannot identify distinct commits of the same version, so isolation is required independently.
+
+The local PR fixture detects removal in one direction and accepts addition in reverse. The strict PR run compares Hermes Core 0.13.1 to 0.13.2 under the pre-1.0 minor policy with 202 checks passed and 58 skipped. The `locked-registry` run verifies Hermes Core 0.13.0 against 0.13.2 with 229 patch checks passed and 31 skipped. The native checker and ad hoc archive builds outside this helper need separate evidence.
+
 ## Incremental releases toward the first stable stack
 
 The 28 member plans below start from default-branch manifests reviewed on 2026-11-23. Each row follows one named package or application. The member checklist owns the other packages, acceptance tests and distribution channel. Versions are planning targets. When a gate closes through verification alone, carry the existing artifact forward. Select a new number only for a change that ships, after checking the registry and the package’s own compatibility baseline.
