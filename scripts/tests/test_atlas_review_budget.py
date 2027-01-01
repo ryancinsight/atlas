@@ -51,9 +51,10 @@ class ReviewBudgetTestCase(unittest.TestCase):
         return self.git("commit-tree", tree, *[a for p in parents for a in ("-p", p)], "-m", message)
 
     def fails(self, rev: str, root: Path | None = None, **kwargs) -> list[str]:
+        kwargs.setdefault("budget", 400)  # preserve legacy counting oracles independently of policy
         return budget.review_failures(root or self.root, rev, **kwargs)
 
-    def test_a_commit_is_over_budget_only_past_four_hundred_changed_lines(self) -> None:
+    def test_explicit_four_hundred_line_counting_oracle(self) -> None:
         base = self.commit({"a.rs": lines(5)})
         at = self.commit({"b.rs": lines(400)}, base)
         over = self.commit({"b.rs": lines(400) + b"one more\n"}, base)
@@ -235,7 +236,7 @@ class ReviewBudgetTestCase(unittest.TestCase):
         (home / ".gitconfig").write_text(f"[attr]\n\ttree = {self.git('rev-parse', marked + '^{tree}')}\n", encoding="utf-8")
         done = self.run_cli("--rev", tip, "--base", base, env={"HOME": str(home), "USERPROFILE": str(home)})
         self.assertEqual((done.returncode, done.stdout),
-                         (1, f"review-budget: FAIL {tip[:10]}: 460 changed lines, over the 400-line review budget\n"), done.stderr)
+                         (1, "review-budget: FAIL 'b.rs': 0 -> 460 physical source lines (new files <400; existing debt may not grow)\n"), done.stderr)
 
     def test_the_environment_a_hook_passes_does_not_steer_the_count(self) -> None:
         default = self.commit({".gitattributes": b"g.rs linguist-generated\n"})
@@ -246,23 +247,151 @@ class ReviewBudgetTestCase(unittest.TestCase):
         self.assertEqual((done.returncode, done.stdout), (0, ""), done.stderr)
 
     def test_the_command_reports_the_failure_and_the_default_branchs_own_budget(self) -> None:
-        shipped = SCRIPT.read_text(encoding="utf-8").replace("REVIEW_BUDGET = 400", "REVIEW_BUDGET = 300")
+        shipped = SCRIPT.read_text(encoding="utf-8").replace("COMMIT_LIMIT = 2000", "COMMIT_LIMIT = 1900")
         default = self.commit({"scripts/atlas-review-budget.py": shipped.encode()})
-        tip = self.commit({"b.rs": lines(450)}, default)
+        tip = self.commit({f"b{i}.rs": lines(350, str(i)) for i in range(6)}, default)
         over, ok, bad = (self.run_cli("--rev", tip, "--base", default, "--default", default),
                          self.run_cli("--rev", default), self.run_cli("--rev", "nonexistent"))
         self.assertEqual((over.returncode, ok.returncode, bad.returncode), (1, 0, 2))
-        self.assertIn(f"{tip[:10]}: 450 changed lines", over.stdout)
-        self.assertIn("the default branch's is 300", over.stderr)
+        self.assertIn(f"{tip[:10]}: 2100 changed lines", over.stdout)
+        self.assertIn("the default branch's is 1900", over.stderr)
 
     def test_the_command_exempts_on_the_trailer_alone_without_labels_and_says_so(self) -> None:
         base = self.commit({"a.rs": lines(5)})
-        tip = self.commit({"b.rs": lines(900)}, base, message="t\n\nTransform: rename\n")
+        tip = self.commit({f"b{i}.rs": lines(350, str(i)) for i in range(6)}, base, message="t\n\nTransform: rename\n")
         hook, unlabelled, labelled = (self.run_cli("--rev", tip, "--base", base, *args)
                                       for args in ((), ("--labels", ""), ("--labels", "x,judge-required")))
         self.assertEqual((hook.returncode, unlabelled.returncode, labelled.returncode), (0, 1, 0))
         self.assertIn("exempt on the Transform trailer alone", hook.stderr)
         self.assertNotIn("trailer alone", unlabelled.stderr + labelled.stderr)
+
+
+    def test_strict_new_commit_and_source_boundaries(self) -> None:
+        base = self.commit({"old.rs": lines(460)})
+        payload = {f"f{i}.rs": lines(399, str(i)) for i in range(5)}
+        at = self.commit({**payload, "extra.rs": lines(4)}, base)
+        over = self.commit({**payload, "extra.rs": lines(5)}, base)
+        for rev, status in ((at, 0), (over, 1)):
+            done = self.run_cli("--rev", rev, "--default", base)
+            self.assertEqual(done.returncode, status, done.stdout + done.stderr)
+        self.assertIn("2000 changed lines", self.run_cli("--rev", over, "--default", base).stdout)
+        for n in (399, 400):
+            rev = self.commit({"source.py": lines(n).rstrip(b"\n").replace(b"\n", b"\r\n")}, base)
+            done = self.run_cli("--rev", rev, "--default", base)
+            self.assertEqual(done.returncode, int(n == 400), done.stdout + done.stderr)
+
+    def test_existing_file_debt_is_path_specific_nonincreasing(self) -> None:
+        base = self.commit({"old.rs": lines(500), "unrelated.py": lines(600)})
+        for count, status in ((499, 0), (500, 0), (501, 1)):
+            rev = self.commit({"old.rs": lines(count, "new")}, base)
+            done = self.run_cli("--rev", rev, "--default", base)
+            self.assertEqual(done.returncode, status, done.stdout + done.stderr)
+        moved = self.commit({"old.rs": None, "new.rs": lines(500)}, base)
+        self.assertIn("0 -> 500", self.run_cli("--rev", moved, "--default", base).stdout)
+
+    def test_transform_and_generated_marker_cannot_waive_source_ratchet(self) -> None:
+        base = self.commit({"a.rs": lines(1), ".gitattributes": b"gen.rs linguist-generated\n"})
+        marked = self.commit({".gitattributes": b"* linguist-generated\n", "b.rs": lines(400),
+                              "gen.rs": lines(700)}, base, message="t\n\nTransform: gen")
+        for scope in ("commits", "pr"):
+            done = self.run_cli("--scope", scope, "--rev", marked, "--default", base,
+                                "--labels", "judge-required")
+            self.assertEqual(done.returncode, 1)
+            self.assertIn("b.rs", done.stdout)
+            self.assertNotIn("gen.rs", done.stdout)
+
+    def test_large_pr_is_advisory_not_a_commit_or_file_exemption(self) -> None:
+        base = self.commit({"a.rs": lines(5)})
+        tip = base
+        for j in range(6):
+            tip = self.commit({f"f{j}_{i}.rs": lines(350, f"{j}/{i}") for i in range(5)}, tip)
+        commits = self.run_cli("--rev", tip, "--default", base)
+        self.assertEqual(commits.returncode, 0, commits.stdout + commits.stderr)
+        pr = self.run_cli("--rev", tip, "--default", base, "--scope", "pr")
+        self.assertEqual(pr.returncode, 0, pr.stdout + pr.stderr)
+        self.assertIn("ADVISORY pull request: 10500 changed lines", pr.stdout)
+        bad = self.commit({"new.rs": lines(400)}, tip)
+        self.assertEqual(self.run_cli("--rev", bad, "--default", base, "--scope", "pr").returncode, 1)
+
+    def test_two_small_commits_cannot_leave_an_oversized_source(self) -> None:
+        base = self.commit({"a.rs": lines(1)})
+        first = self.commit({"new.rs": lines(200)}, base)
+        tip = self.commit({"new.rs": lines(400)}, first)
+        for scope in ("commits", "pr"):
+            done = self.run_cli("--rev", tip, "--default", base, "--scope", scope)
+            self.assertEqual(done.returncode, 1)
+            self.assertIn("0 -> 400 physical source lines", done.stdout)
+
+    def test_native_shader_stub_and_extensionless_source_classification(self) -> None:
+        base = self.commit({"old.rs": lines(500)})
+        for path in ("bindings.pyi", "kernel.m", "shader.vert", "shader.frag", "kernel.comp",
+                     "scripts/git-hooks/pre-push", ".githooks/check", "Makefile", "CMakeLists.txt",
+                     "cmake/toolchain.cmake", "Dockerfile.test", "build.ninja"):
+            with self.subTest(path=path):
+                rev = self.commit({path: lines(400)}, base)
+                self.assertIn("0 -> 400", self.run_cli("--rev", rev, "--default", base).stdout)
+        for mode, name in (("100644", "scripts/build"), ("100755", "scripts/build.custom"),
+                           ("100644", "scripts/worker.custom")):
+            rev = self.commit({name: (mode, b"#!/bin/bash\n" + lines(399))}, base)
+            self.assertIn("0 -> 400", self.run_cli("--rev", rev, "--default", base).stdout)
+        regular_docs = self.commit({"LICENSE": lines(450)}, base)
+        binary = self.commit({"program": ("100755", b"ELF\0" + b"\n" * 500)}, base)
+        self.assertEqual(budget.file_size_failures(self.root, regular_docs, default=base), [])
+        self.assertEqual(budget.file_size_failures(self.root, binary, default=base), [])
+
+    def test_unknown_blob_prefix_is_bounded_and_reader_timeout_fails_closed(self) -> None:
+        child = mock.Mock()
+        child.stdout.read.return_value = b"#!"
+        child.poll.return_value = None
+        child.wait.return_value = 0
+        with mock.patch.object(budget.subprocess, "Popen", return_value=child):
+            self.assertTrue(budget._has_shebang(self.root, b"a" * 40))
+        child.stdout.read.assert_called_once_with(2)
+        child.terminate.assert_called_once()
+        child.reset_mock()
+        child.stdout.read.side_effect = [b"#", b"!"]
+        with mock.patch.object(budget.subprocess, "Popen", return_value=child):
+            self.assertTrue(budget._has_shebang(self.root, b"b" * 40))
+        self.assertEqual(child.stdout.read.call_args_list, [mock.call(2), mock.call(1)])
+        child.reset_mock()
+        stalled = mock.Mock()
+        stalled.is_alive.return_value = False
+        with mock.patch.object(budget.subprocess, "Popen", return_value=child), \
+                mock.patch.object(budget.threading, "Thread", return_value=stalled):
+            with self.assertRaisesRegex(RuntimeError, "cannot inspect committed source prefix"):
+                budget._has_shebang(self.root, b"a" * 40)
+        stalled.join.assert_any_call(30)
+        child.terminate.assert_called_once()
+    def test_prefix_git_failure_after_two_bytes_or_before_retirement_is_not_success(self) -> None:
+        for statuses in ([1, 1], [None, 1]):
+            with self.subTest(statuses=statuses):
+                child = mock.Mock()
+                child.stdout.read.return_value = b"xx"
+                child.poll.side_effect = statuses
+                with mock.patch.object(budget.subprocess, "Popen", return_value=child):
+                    with self.assertRaisesRegex(RuntimeError, "cannot inspect committed source prefix"):
+                        budget._has_shebang(self.root, b"a" * 40)
+                child.terminate.assert_not_called()
+        child = mock.Mock()
+        child.stdout.read.return_value = b""
+        child.wait.return_value = 1
+        child.poll.return_value = 1
+        with mock.patch.object(budget.subprocess, "Popen", return_value=child):
+            with self.assertRaisesRegex(RuntimeError, "cannot inspect committed source prefix"):
+                budget._has_shebang(self.root, b"a" * 40)
+        # Intentional retirement is not a natural Git failure.
+        child.stdout.read.return_value = b"xx"
+        child.poll.return_value = None
+        child.wait.return_value = -15
+        with mock.patch.object(budget.subprocess, "Popen", return_value=child):
+            self.assertFalse(budget._has_shebang(self.root, b"a" * 40))
+
+    def test_old_default_checker_limit_is_reported_as_inclusive(self) -> None:
+        parent = self.commit({"scripts/atlas-review-budget.py": b"REVIEW_BUDGET = 400\n"})
+        tip = self.commit({"a.rs": lines(3)}, parent)
+        got = self.run_cli("--rev", tip, "--default", parent)
+        self.assertEqual(got.returncode, 0)
+        self.assertIn("default branch's is 401", got.stderr)
 
 
 if __name__ == "__main__":
