@@ -7,4 +7,6 @@ basis: The baseline uses the lockfile blobs at the 29 recorded gitlinks. Run `py
 priority: tightening; needs: none; scope: `scripts/atlas-lock-duplicates.py`, `scripts/tests/test_atlas_lock_duplicates.py`, member `Cargo.lock`s
 [minor] The [within-member report](https://github.com/ryancinsight/atlas/issues/1030) isolates package identities that coexist in one root lock. Run `python3 scripts/atlas-lock-duplicates.py --stack --within-member --first-party-only --json`. Compare the reported sources with `cargo tree --locked -e normal -i <package>` in the affected member. Inspect target and feature selections before changing a requirement. Version baselines cannot distinguish sources and are rejected in this mode. Missing locks are listed separately. Use `--fail-on-duplicates` for exit 2 on findings. Input errors take precedence with exit 1.
 
+[patch] Treat first-party reports with discovery errors as incomplete. Inspect the reported manifest paths and restore missing checkouts before accepting a stack-wide result. Discovery includes nested package declarations, including fixtures, outside `target`, `.git`, `node_modules` and `worktrees`.
+
 Next step: Use the baseline to sequence the consumer requirement changes, then compare regenerated locks. Keep the scan advisory until the repository owners decide which version splits belong in a ratchet.

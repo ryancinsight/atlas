@@ -254,6 +254,50 @@ class StackTests(unittest.TestCase):
         self.assertEqual(result["members_skipped"], ["alpha"])
         self.assertTrue(result["errors"])
 
+    def test_checkout_ancestor_does_not_hide_nested_packages(self) -> None:
+        self.root = self.root / "worktrees" / "checkout"
+        self.root.mkdir(parents=True)
+        self.member("alpha", SAMPLE_LOCK)
+        self.member("absent", None)
+        owner = self.root / "repos" / "alpha"
+        (owner / "Cargo.toml").write_text('[workspace]\nmembers = ["core"]')
+        (owner / "core").mkdir()
+        (owner / "core" / "Cargo.toml").write_text('[package]\nname = "rand"')
+        (owner / "target").mkdir()
+        (owner / "target" / "Cargo.toml").write_bytes(b"\xff")
+        result = _mod.audit_stack(self.root, first_party_only=True)
+        self.assertEqual(result["errors"], [])
+        self.assertEqual(result["members_skipped"], ["absent"])
+        self.assertEqual([row["name"] for row in result["duplicates"]], ["rand"])
+
+    def test_incomplete_census_keeps_known_findings_and_fails(self) -> None:
+        self.member("alpha", SAMPLE_LOCK)
+        self.member("beta", SAMPLE_LOCK)
+        (self.root / "repos/alpha/Cargo.toml").write_text('[package]\nname = "rand"')
+        manifest = self.root / "repos/beta/Cargo.toml"
+        nested = manifest.parent / "fixture"
+        nested.mkdir()
+        (nested / "Cargo.toml").write_text('[package]\nname = "fixture"')
+        args = ["--atlas-root", str(self.root), "--first-party-only"]
+        for content in (None, b"[broken", b"\xff", b"[package]\nname = 7", b""):
+            if content is not None:
+                manifest.write_bytes(content)
+            with self.subTest(content=content), redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(_mod.main([*args, "--stack", "--fail-on-duplicates", "--json"]), 1)
+                data = json.loads(output.getvalue())
+                self.assertIn("beta", data["errors"][0])
+                self.assertEqual([row["name"] for row in data["duplicates"]], ["rand"])
+            with redirect_stderr(io.StringIO()) as error:
+                self.assertEqual(_mod.main([*args, str(manifest.with_name("Cargo.lock"))]), 1)
+                self.assertIn("beta", error.getvalue())
+
+    def test_empty_census_does_not_claim_success(self) -> None:
+        with redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(_mod.main(["--stack", "--atlas-root", str(self.root),
+                                        "--first-party-only"]), 1)
+        self.assertNotIn("no duplicate", output.getvalue())
+        self.assertIn("error:", output.getvalue())
+
     def test_first_party_only_filters_out_third_party_crates(self) -> None:
         self.member(
             "alpha",
@@ -268,7 +312,9 @@ class StackTests(unittest.TestCase):
             "beta",
             '[[package]]\nname = "alpha-core"\nversion = "0.2.0"\n',
         )
+        (self.root / "repos/beta/Cargo.toml").write_text('[package]\nname = "beta"')
         result = _mod.audit_stack(self.root, first_party_only=True)
+        self.assertEqual(result["errors"], [])
         self.assertEqual([row["name"] for row in result["duplicates"]], ["alpha-core"])
 
     def test_stack_baseline_allows_recorded_versions_and_fails_new_ones(self) -> None:
