@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [patch] Share a locked tensor dependency check across four member automation tools.
+
 - [patch] Share read-only book figure and manifest checks between CFDrs and Helios.
 
 - [patch] Centralize [xtask migration rules](tools/xtask-policy/README.md) for CFDrs, Helios and Kwavers.

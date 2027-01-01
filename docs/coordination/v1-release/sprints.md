@@ -6,6 +6,8 @@ Each row has one checkable exit. Record the owner, candidate revision, command o
 
 After any v0.y.9, use v0.y.10 and later for compatible repairs or reruns that still belong to that minor. Add a separate row for each extra patch, record its exact entry issue and evidence, and rerun the affected handoffs. Promote to the next minor when its stated entry is met and the previous milestone exits are resolved. Actual package versions follow their own history and release channels.
 
+- [x] [patch] Verify [resolved tensor packages](../../../tools/xtask-policy/README.md#resolved-tensor-packages) through four member commands with an optional WebAssembly dependency.
+
 - [x] [patch] Compare both [book figure](../../../tools/xtask-figures/README.md) candidates with an independent digest inventory and exercise missing and stale files.
 
 - [x] [patch] Verify the [shared migration inventory](../../../tools/xtask-policy/README.md) on three isolated member revisions and compare the five reports.

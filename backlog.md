@@ -42,6 +42,8 @@
 <a id="atlas-kwavers-real-compute-028"></a>- [ATLAS-KWAVERS-REAL-COMPUTE-028](backlog/atlas-kwavers-real-compute-028.md) — Remove Kwavers production identity paths [major] [arch] — todo
 <a id="atlas-kwavers-swe3d-baseline-regression-2026-08-26"></a>- [ATLAS-KWAVERS-SWE3D-BASELINE-REGRESSION-2026-08-26](backlog/atlas-kwavers-swe3d-baseline-regression-2026-08-26.md) — integration oracle regression on main [major] — todo
 <a id="atlas-lane-sprawl-222"></a>- [ATLAS-LANE-SPRAWL-222](backlog/atlas-lane-sprawl-222.md) — Lane directories exceed the two-trees-per-repo bound and the canonical root [patch] — todo
+- [patch] [Atlas #1038](https://github.com/ryancinsight/atlas/issues/1038) Verify the four tensor graph checks at pin adoption. Evaluate workspace inheritance separately under #953.
+
 - [patch] [Atlas #953](https://github.com/ryancinsight/atlas/issues/953) Check [book figure snapshots](tools/xtask-figures/README.md) when adopting CFDrs and Helios pins.
 
 <a id="atlas-lock-duplicates-001"></a>- [ATLAS-LOCK-DUPLICATES-001](backlog/atlas-lock-duplicates-001.md) — Unify duplicate crate versions across member locks [tightening] [patch] — todo
