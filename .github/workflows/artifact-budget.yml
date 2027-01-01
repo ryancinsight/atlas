@@ -7,10 +7,11 @@
 # under it, a board over budget may not grow, and an oversized image may not be
 # added or modified -- so a member whose history already exceeds the budget is
 # not blocked outright, only from growing, and every touching PR shrinks it.
-# On a pull_request event it also runs scripts/atlas-review-budget.py from the
-# caller's pinned Atlas revision, never from the pull request, over each commit
-# the PR adds and over the PR as a whole; a PR that changes the script must carry
-# `judge-required`, since the pinned copy cannot judge a change to itself.
+# On pull_request it also runs the independently pinned Atlas review checker
+# at the reviewed base revision, not from the caller's atlas-ref or PR. A PR
+# changing the checker needs the exact judge-required label; this does not
+# attest review or waive any required approval. Callers must trigger on label
+# addition/removal as well as ordinary pull request updates.
 #
 # Callers:
 #   artifact-budget:
@@ -48,17 +49,27 @@ jobs:
     timeout-minutes: 5
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - name: Validate the immutable Atlas input
+        shell: bash
+        env:
+          ATLAS_REF: ${{ inputs.atlas-ref }}
+        run: |
+          set -euo pipefail
+          [[ "$ATLAS_REF" =~ ^[0-9a-f]{40}$ ]]
       - name: Fetch the base revision the ratchet compares against
         # A blobless full-history checkout cannot lazily fetch the transient
         # pull-request merge commit ("upload-pack: not our ref"), so the base
         # arrives by its own shallow fetch instead; GitHub serves any reachable
         # commit by full SHA.
         shell: bash
+        env:
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.before || '' }}
         run: |
           set -euo pipefail
-          base="${{ github.event.pull_request.base.sha || github.event.before || '' }}"
-          if [[ -n "$base" && "$base" != "0000000000000000000000000000000000000000" ]]; then
-            git fetch --no-tags --depth=1 origin "$base"
+          if [[ -n "$BASE_SHA" && "$BASE_SHA" != "0000000000000000000000000000000000000000" ]]; then
+            [[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ ]]
+            git fetch --no-tags --depth=1 origin "$BASE_SHA"
+            [[ "$(git --no-replace-objects cat-file -t "$BASE_SHA")" == commit ]]
           fi
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -68,6 +79,15 @@ jobs:
           # github.workflow_sha therefore identifies the caller revision, not
           # this repository. The caller supplies the exact Atlas ref instead.
           ref: ${{ inputs.atlas-ref }}
+      - name: Verify the exact Atlas input
+        shell: bash
+        env:
+          ATLAS_REF: ${{ inputs.atlas-ref }}
+        run: |
+          set -euo pipefail
+          [[ "$ATLAS_REF" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$(git --no-replace-objects -C _atlas rev-parse HEAD)" == "$ATLAS_REF" ]]
+          [[ "$(git --no-replace-objects -C _atlas cat-file -t "$ATLAS_REF")" == commit ]]
       - name: Check boards and tracked images against their budgets
         shell: bash
         run: |
@@ -93,17 +113,35 @@ jobs:
         env:
           BASE_SHA: ${{ github.event.pull_request.base.sha }}
           HEAD_SHA: ${{ github.event.pull_request.head.sha }}
-          LABELS: ${{ join(github.event.pull_request.labels.*.name, ',') }}
+          LABELS_JSON: ${{ toJSON(github.event.pull_request.labels.*.name) }}
+          # Independent immutable provider base (not a caller input).
+          REVIEW_CHECKER_SHA: 9e01337768806c5a5bda6dff67b6e345e86b8ec4
         run: |
           set -euo pipefail
+          [[ "$BASE_SHA" =~ ^[0-9a-f]{40}$ && "$HEAD_SHA" =~ ^[0-9a-f]{40}$ ]]
+          [[ "$REVIEW_CHECKER_SHA" =~ ^[0-9a-f]{40}$ ]]
           git fetch --no-tags --filter=blob:none --unshallow origin
-          # The checker above is the caller's pinned revision, which cannot judge a
-          # change to itself: that pull request needs a reviewer, named by the label.
-          touched="$(git diff --name-only --no-renames "$BASE_SHA...$HEAD_SHA" -- scripts/atlas-review-budget.py)"
-          if [[ -n "$touched" && ",$LABELS," != *",judge-required,"* ]]; then
+          [[ "$(git --no-replace-objects cat-file -t "$BASE_SHA")" == commit ]]
+          [[ "$(git --no-replace-objects cat-file -t "$HEAD_SHA")" == commit ]]
+          labels="$(python3 - <<'PY_LABELS'
+          import json, os
+          labels = json.loads(os.environ["LABELS_JSON"])
+          if not isinstance(labels, list) or not all(isinstance(s, str) for s in labels):
+              raise SystemExit("invalid PR label names")
+          print("judge-required" if "judge-required" in labels else "")
+          PY_LABELS
+          )"
+          touched="$(git --no-replace-objects diff --name-only --no-ext-diff --no-textconv --no-renames "$BASE_SHA...$HEAD_SHA" -- scripts/atlas-review-budget.py)"
+          if [[ -n "$touched" && "$labels" != "judge-required" ]]; then
             echo "::error::this pull request changes scripts/atlas-review-budget.py and needs the judge-required label"
             exit 1
           fi
-          python3 _atlas/scripts/atlas-review-budget.py --rev "$HEAD_SHA" --default "$BASE_SHA" --labels "$LABELS"
-          python3 _atlas/scripts/atlas-review-budget.py --rev "$HEAD_SHA" --default "$BASE_SHA" --labels "$LABELS" \
-            --scope pr
+          # The reviewed base is a direct commit in the Atlas provider checkout,
+          # not a script from the caller or a caller-selected older provider pin.
+          git -C _atlas fetch --no-tags --depth=1 origin "$REVIEW_CHECKER_SHA"
+          [[ "$(git --no-replace-objects -C _atlas cat-file -t "$REVIEW_CHECKER_SHA")" == commit ]]
+          checker="$(mktemp "$RUNNER_TEMP/atlas-review-budget.XXXXXX")"
+          trap 'rm -f "$checker"' EXIT
+          git --no-replace-objects -C _atlas show "$REVIEW_CHECKER_SHA:scripts/atlas-review-budget.py" > "$checker"
+          python3 "$checker" --root . --rev "$HEAD_SHA" --default "$BASE_SHA" --labels "$labels"
+          python3 "$checker" --root . --rev "$HEAD_SHA" --default "$BASE_SHA" --labels "$labels" --scope pr

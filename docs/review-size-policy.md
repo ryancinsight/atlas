@@ -44,13 +44,26 @@ that baseline.
 The canonical root and member hooks invoke the checker using the existing
 command interface. Older copied member hooks that lack this step must be
 updated separately, without installing hooks or changing their permissions
-implicitly. The Atlas root hosted conformance workflow currently checks
-boards and images but does not invoke this review checker; add a separately
-reviewed exact-base hosted review step before claiming root CI enforcement.
-The shared artifact-budget workflow invokes the pinned checker for
-both individual commits and the complete pull request. Its pinned revision
-must be advanced after the policy is independently reviewed and qualified;
-existing callers retain their prior behavior until then. Preserve the
-existing `judge-required` reviewer requirement for a change to the checker,
-and requalify the exact caller revision. Do not change consumers or release
-authorization merely to silence a size warning.
+implicitly. The Atlas root hosted conformance workflow invokes the exact
+base review checker for both scopes on pull requests; its landed hosted
+qualification remains a distinct requirement.
+
+The shared artifact-budget workflow pins its review checker to the reviewed
+Atlas base commit `9e01337768806c5a5bda6dff67b6e345e86b8ec4`, independently
+of the caller's `atlas-ref` (which still selects the board/image provider).
+It fetches that exact commit, rejects a tag or mutable ref, and uses its
+committed checker for both individual commits and the complete pull request.
+Advancing the shared review checker requires a separately reviewed provider
+change; it is not a caller input. After shared hosted qualification, update
+each caller's immutable `uses` and matching `atlas-ref` together to the new
+workflow revision. Include `labeled` and `unlabeled` pull request activity
+types alongside the caller's existing trigger types, and retain required
+check names, app identities, dependency/protection rules and the strict
+current-base requirement. Existing callers retain prior behavior until
+their own exact revision qualifies.
+
+The `judge-required` exception uses exact label membership, not a comma-joined
+string; removing the label requires fresh qualification. A label is not an
+approval or an attestation of formal review. As with the root workflow,
+candidate workflow edits still require independent code review. Do not
+change consumers or release authorization merely to silence a size warning.
