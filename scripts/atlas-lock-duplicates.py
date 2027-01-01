@@ -4,12 +4,16 @@
 Usage:
     python atlas-lock-duplicates.py path/to/Cargo.lock [--json]
     python atlas-lock-duplicates.py --stack [--atlas-root PATH] [--json]
-                                    [--fail-on-duplicates]
+                                    [--within-member] [--fail-on-duplicates]
 
 Single-lock mode exits 1 when it finds duplicates. Stack mode compares the
 registered member worktrees' root locks and reports missing locks. Findings
 in stack mode exit 0 unless --fail-on-duplicates is given, which exits 2.
 Both modes exit 1 for unreadable or malformed input.
+
+--within-member reports distinct (version, source) pins that coexist in a
+single member lock. A lock can include optional and target-specific crates.
+Confirm active dependencies with cargo tree for the requested feature set.
 """
 
 from __future__ import annotations
@@ -163,7 +167,20 @@ def render_json(rows: list[DuplicateRow]) -> str:
     return json.dumps({"duplicates": payload}, indent=2)
 
 
-def audit_stack(root: Path, *, first_party_only: bool = False) -> StackAudit:
+def _colliding_members(masks: Iterator[int]) -> int:
+    """Return the members occurring in at least two distinct pin masks."""
+    seen = collisions = 0
+    for mask in masks:
+        # Inductively, seen covers the preceding pins. Intersect before the
+        # union so a member cannot witness a collision with its own first pin.
+        collisions |= seen & mask
+        seen |= mask
+    return collisions
+
+
+def audit_stack(
+    root: Path, *, first_party_only: bool = False, within_member: bool = False,
+) -> StackAudit:
     """Scan registered worktree locks in order, retaining pin provenance."""
     result: StackAudit = {
         "members_audited": [],
@@ -201,12 +218,21 @@ def audit_stack(root: Path, *, first_party_only: bool = False) -> StackAudit:
     if not result["members_audited"] and not result["errors"]:
         result["errors"].append(f"{root}: no registered root Cargo.lock files could be audited")
     for name, pins in sorted(usage.items()):
-        if len(pins) < 2 or len({version for version, _ in pins}) < 2:
+        if len(pins) < 2:
+            continue
+        collisions = _colliding_members(iter(pins.values())) if within_member else None
+        if collisions == 0:
+            continue
+        if collisions is None and len({version for version, _ in pins}) < 2:
             continue
         rows: list[PinUsage] = []
         ordered_pins = sorted(pins, key=lambda pin: (pin[0], pin[1] or ""))
         for version, source in ordered_pins:
             bits = pins[version, source]
+            if collisions is not None:
+                bits &= collisions
+                if not bits:
+                    continue
             rows.append({
                 "version": version,
                 "source": source,
@@ -216,7 +242,7 @@ def audit_stack(root: Path, *, first_party_only: bool = False) -> StackAudit:
     return result
 
 
-def render_stack(result: StackAudit) -> str:
+def render_stack(result: StackAudit, *, within_member: bool = False) -> str:
     audited = result["members_audited"]
     lines = [f"members audited: {len(audited)} ({', '.join(audited) or 'none'})"]
     if result["members_skipped"]:
@@ -224,7 +250,8 @@ def render_stack(result: StackAudit) -> str:
         lines.append(f"members skipped (no root Cargo.lock): {skipped}")
     lines.extend(f"error: {error}" for error in result["errors"])
     rows = result["duplicates"]
-    lines.append(f"{len(rows)} duplicate crate(s)" if rows else "no duplicate crate versions")
+    empty = "no duplicate crate identities" if within_member else "no duplicate crate versions"
+    lines.append(f"{len(rows)} duplicate crate(s)" if rows else empty)
     for row in rows:
         lines.append(f"{row['name']}:")
         for pin in row["pins"]:
@@ -237,6 +264,8 @@ def main(argv: list[str] | None = None) -> int:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("lockfile", nargs="?", type=Path, help="path to a Cargo.lock file")
     parser.add_argument("--stack", action="store_true", help="compare registered members' root locks")
+    parser.add_argument("--within-member", action="store_true",
+                        help="restrict --stack to multiple package identities in one member lock")
     parser.add_argument("--atlas-root", type=Path, help="Atlas checkout to scan in stack mode")
     parser.add_argument("--first-party-only", action="store_true",
                         help="report only crates declared under registered repos/*")
@@ -245,11 +274,17 @@ def main(argv: list[str] | None = None) -> int:
     parser.add_argument("--fail-on-duplicates", action="store_true", help="exit 2 on stack findings")
     parser.add_argument("--json", action="store_true", help="emit JSON rows")
     args = parser.parse_args(argv)
+    if args.within_member and not args.stack:
+        parser.error("--within-member requires --stack")
+    if args.within_member and args.baseline is not None:
+        parser.error("--baseline records versions only and cannot qualify --within-member sources")
     root = args.atlas_root or ROOT
     if args.stack:
         if args.lockfile is not None:
             parser.error("choose one lockfile or --stack")
-        result = audit_stack(root, first_party_only=args.first_party_only)
+        result = audit_stack(
+            root, first_party_only=args.first_party_only, within_member=args.within_member,
+        )
         regressions = result["duplicates"]
         baselined = resolved = 0
         if args.baseline is not None:
@@ -262,7 +297,10 @@ def main(argv: list[str] | None = None) -> int:
             result["duplicates"] = regressions
             if not args.json:
                 print(f"baseline: {baselined} duplicate crate(s) covered, {resolved} baseline entry(ies) resolved")
-        print(json.dumps(result, indent=2) if args.json else render_stack(result))
+        if args.json:
+            print(json.dumps(result, indent=2))
+        else:
+            print(render_stack(result, within_member=args.within_member))
         if result["errors"]:
             return 1
         return 2 if args.fail_on_duplicates and regressions else 0
