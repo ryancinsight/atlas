@@ -28,8 +28,9 @@ RUSTUP_TOOLCHAIN=1.97.0 sh tools/xtask-policy/check.sh repos/CFDrs repos/kwavers
 The check also accepts isolated member worktrees in the same order. It
 fails on missing files and byte differences. Check the consumer changes
 before updating gitlinks. Run `cargo run --locked -p xtask -- legacy-migration-audit`
-in each checkout and `burn-migration-audit` in Helios and Kwavers. Investigate
-findings before changing an allowlist.
+in CFDrs, Helios and Kwavers. Run `burn-migration-audit` in Helios and
+Kwavers and `dependency-alignment` in RITK. Investigate findings before
+changing an allowlist.
 
 The key matcher compares literal assignment keys with an optional single
 `.workspace` suffix. Stripping it once removes the old per-candidate string
