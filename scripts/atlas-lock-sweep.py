@@ -86,6 +86,7 @@ SCRIPTS = Path(__file__).resolve().parent
 sys.path.insert(0, str(SCRIPTS))
 
 import lockfile  # noqa: E402  (overlay-free cargo runner; shared, not copied)
+from atlas_git_config import source_config  # noqa: E402
 from atlas_git_process import restamp_tree  # noqa: E402
 from atlas_pull_request import open_pull_request  # noqa: E402
 from atlas_stack import ROOT, git, member_pins, registered_member_names, registered_members  # noqa: E402
@@ -529,30 +530,6 @@ def retarget_lock(plan: Plan, targets: dict[str, str], tree: Path) -> Outcome | 
     return None
 
 
-def git_config_pairs(environment: dict[str, str], scope: str, cwd: Path
-                     ) -> list[tuple[str, str]]:
-    """Read one effective Git scope, preserving valueless Boolean truth."""
-    if scope == "system" and environment.get("GIT_CONFIG_NOSYSTEM"):
-        return []
-    probe = {**environment, "GIT_CONFIG_COUNT": "0"}
-    result = lockfile.run_bounded(
-        ["git", "config", f"--{scope}", "--includes", "--null", "--list"],
-        cwd=cwd, env=probe, deadline=lockfile.GIT_DEADLINE_SECONDS,
-    )
-    if result.returncode not in (0, 1):
-        raise ValueError(f"cannot read effective {scope} Git configuration")
-    pairs = []
-    for record in result.stdout.split("\0"):
-        if not record:
-            continue
-        key, separator, value = record.partition("\n")
-        if not separator:
-            value = "true"
-        if not key.lower().startswith(("include.", "includeif.")):
-            pairs.append((key, value))
-    return pairs
-
-
 def selected_source_environment(plan: Plan, targets: dict[str, str],
                                 packages: list[LockedPackage], views: Path,
                                 base_env: dict[str, str] | None = None
@@ -563,29 +540,21 @@ def selected_source_environment(plan: Plan, targets: dict[str, str],
     count_text = environment.get("GIT_CONFIG_COUNT", "0")
     if not count_text.isdecimal():
         raise ValueError("GIT_CONFIG_COUNT must be a non-negative integer")
-    inherited = []
-    for index in range(int(count_text)):
-        key = environment.pop(f"GIT_CONFIG_KEY_{index}", None)
-        value = environment.pop(f"GIT_CONFIG_VALUE_{index}", None)
-        if key is None or value is None:
-            raise ValueError("inherited Git process configuration is inconsistent")
-        inherited.append((key, value))
-    # The saved entries are restored after the isolated source views are built.
-    environment["GIT_CONFIG_COUNT"] = "0"
     root = plan.member.parent.parent
-    global_pairs = git_config_pairs(environment, "global", root)
-    configured = [
-        *git_config_pairs(environment, "system", root),
-        *global_pairs,
-        *inherited,
-    ]
-    # Isolation drops every global setting, including the `safe.directory`
-    # entries that let Git read a member owned by another account. A stack
-    # shared between accounts is readable exactly because of them, so the
-    # isolated file keeps only those: the caller's trust is inherited, every
-    # other setting and every URL rewrite is still dropped.
-    trusted = [value for key, value in global_pairs
-               if key.lower() == "safe.directory"]
+    system_pairs, global_pairs, inherited = source_config(environment, root)
+    # Git already expanded both process channels. Retaining either channel
+    # would reintroduce unfiltered includes or duplicate multivalued keys.
+    environment.pop("GIT_CONFIG_PARAMETERS", None)
+    environment.pop("GIT_CONFIG", None)
+    for index in range(int(count_text)):
+        environment.pop(f"GIT_CONFIG_KEY_{index}", None)
+        environment.pop(f"GIT_CONFIG_VALUE_{index}", None)
+    environment["GIT_CONFIG_COUNT"] = "0"
+    configured = [*system_pairs, *global_pairs, *inherited]
+    # During view preparation Git sees only the inherited directory policy.
+    # Preserve all protected scopes in order, including empty entries that
+    # reset earlier grants. Local and worktree settings never enter configured.
+    trusted = [value for key, value in configured if key.lower() == "safe.directory"]
     isolated_config = views / "isolated.gitconfig"
     isolated_config.write_bytes(b"")
     for value in trusted:
