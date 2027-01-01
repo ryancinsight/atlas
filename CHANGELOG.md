@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [patch] Share read-only book figure and manifest checks between CFDrs and Helios.
+
 - [patch] Centralize [xtask migration rules](tools/xtask-policy/README.md) for CFDrs, Helios and Kwavers.
 
 - [minor] Atlas 0.2.0 adds `--within-member` to the stack lockfile audit. Report same-version source splits and show only affected members ([#1030](https://github.com/ryancinsight/atlas/issues/1030)).
