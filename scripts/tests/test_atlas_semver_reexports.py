@@ -411,7 +411,7 @@ class GateTests(unittest.TestCase):
         utils = {"name": "moirai-utils", "version": "0.12.1", "features": {},
                  "targets": [{"kind": ["lib"], "name": "moirai-utils"}],
                  "workspace_root": str(self.root)}
-        tree = json.dumps(document())
+        tree = document()
         # The head's resolved package graph: (package, workspace member).
         graph = [(crate, True), (utils, True)]
 
@@ -425,44 +425,42 @@ class GateTests(unittest.TestCase):
             if argv[1] == "doc":
                 out = Path(argv[argv.index("--target-dir") + 1]) / "doc"
                 out.mkdir(parents=True)
-                built = tree.replace(BUILD, str(out.parent))
+                version = "0.12.0" if out.parent.name == "base" else "0.12.1"
+                built = placed(dict(tree, crate_version=version), out.parent)
                 (out / "moirai_async.json").write_text(built, encoding="utf-8")
                 return types.SimpleNamespace(returncode=0, stdout=b"", stderr=b"")
             return types.SimpleNamespace(returncode=100, stdout=(FUNCTIONS + STRUCTS).encode(),
                                          stderr=summary(2).encode())
 
+        def compare(members, directory):
+            return atlas_semver_pr.compare_package(
+                "moirai-async", (self.root / "b.toml", self.root / "h.toml"), members,
+                self.root / directory, {}, "nightly-pin", strict=True)
+
         packages = ({"moirai-async": dict(crate, version="0.12.0")},
                     {"moirai-async": crate, "moirai-utils": utils})
         with mock.patch.object(atlas_semver_pr, "run", fake):
-            outcome = atlas_semver_pr.compare_package(
-                "moirai-async", (self.root / "b.toml", self.root / "h.toml"), packages,
-                self.root / "doc", {}, "nightly-pin", strict=True)
+            outcome = compare(packages, "doc")
         self.assertEqual(outcome.status, "clean")
         self.assertIn("accepted 7", outcome.detail)
         broken = copy.deepcopy(document())
         broken["index"]["1"]["inner"]["module"]["items"].remove(4)
-        tree = json.dumps(broken)
+        tree = broken
         with mock.patch.object(atlas_semver_pr, "run", fake):
-            outcome = atlas_semver_pr.compare_package(
-                "moirai-async", (self.root / "b.toml", self.root / "h.toml"), packages,
-                self.root / "doc2", {}, "nightly-pin", strict=True)
+            outcome = compare(packages, "doc2")
         self.assertEqual(outcome.status, "update-required")
         # Without moirai-utils in the head workspace its items are not siblings.
-        tree = json.dumps(document())
+        tree = document()
         graph = [(crate, True)]
         alone = (packages[0], {"moirai-async": crate})
         with mock.patch.object(atlas_semver_pr, "run", fake):
-            outcome = atlas_semver_pr.compare_package(
-                "moirai-async", (self.root / "b.toml", self.root / "h.toml"), alone,
-                self.root / "doc3", {}, "nightly-pin", strict=True)
+            outcome = compare(alone, "doc3")
         self.assertEqual(outcome.status, "update-required")
         # A package outside the workspace with a member's library name (a renamed older
         # release of moirai-utils) could be the crate rustdoc names, so it is no sibling.
         graph = [(crate, True), (utils, True), (dict(utils, version="0.11.0"), False)]
         with mock.patch.object(atlas_semver_pr, "run", fake):
-            outcome = atlas_semver_pr.compare_package(
-                "moirai-async", (self.root / "b.toml", self.root / "h.toml"), packages,
-                self.root / "doc4", {}, "nightly-pin", strict=True)
+            outcome = compare(packages, "doc4")
         self.assertEqual(outcome.status, "update-required")
         # An optional dependency counts too: cargo lists it only with --all-features.
         graph = [(crate, True), (utils, True)]
@@ -478,9 +476,7 @@ class GateTests(unittest.TestCase):
             return fake(argv, cwd, env)
 
         with mock.patch.object(atlas_semver_pr, "run", featured):
-            outcome = atlas_semver_pr.compare_package(
-                "moirai-async", (self.root / "b.toml", self.root / "h.toml"), packages,
-                self.root / "doc6", {}, "nightly-pin", strict=True)
+            outcome = compare(packages, "doc6")
         self.assertEqual(outcome.status, "update-required")
         # So does a proc-macro package outside the workspace that takes a member's name.
         macros = {"name": "moirai-utils-macros", "version": "0.1.0", "features": {},
@@ -488,16 +484,12 @@ class GateTests(unittest.TestCase):
                   "workspace_root": str(self.root)}
         graph = [(crate, True), (utils, True), (macros, False)]
         with mock.patch.object(atlas_semver_pr, "run", fake):
-            outcome = atlas_semver_pr.compare_package(
-                "moirai-async", (self.root / "b.toml", self.root / "h.toml"), packages,
-                self.root / "doc7", {}, "nightly-pin", strict=True)
+            outcome = compare(packages, "doc7")
         self.assertEqual(outcome.status, "update-required")
         graph = [(crate, True), (utils, True)]
         # A failed resolution names no siblings, so nothing is accepted.
         with mock.patch.object(atlas_semver_pr, "run", side_effect=lambda argv, cwd, env:
                                types.SimpleNamespace(returncode=101, stdout=b"", stderr=b"no")
                                if argv[1] == "metadata" else fake(argv, cwd, env)):
-            outcome = atlas_semver_pr.compare_package(
-                "moirai-async", (self.root / "b.toml", self.root / "h.toml"), packages,
-                self.root / "doc5", {}, "nightly-pin", strict=True)
+            outcome = compare(packages, "doc5")
         self.assertEqual(outcome.status, "update-required")

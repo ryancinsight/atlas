@@ -22,6 +22,7 @@ The baseline inventory implementation in [Atlas #885](https://github.com/ryancin
 - [x] **v0.1.8** Open [evidence slots](README.md#v018-evidence-slots) for hardware, independent oracles, registry visibility and reviewer capacity.
 - [x] **v0.1.9** Review the [scope, remaining gates and next increments](README.md#v019-scope-review) across Atlas and the 29 registered members.
 - [ ] [patch] **v0.1.10** Verify the [pin deadline repair](../../../gap_audit.md#pin-verification-deadlines) on the hosted schedule and record the reviewer and log artifacts. The local replay compiles the recorded Aequitas consumer against its locked Eunomia crates.
+- [ ] [patch] **v0.1.11** Confirm the [SemVer isolation tests](../../../gap_audit.md#semver-output-isolation) run on the hosted pinned toolchain and audit the native `registry` and `tag` modes before closing [#1045](https://github.com/ryancinsight/atlas/issues/1045).
 
 The [WP-002 binding audit](../../parity/execution.md#wp-002-binding-conservation) records v0.1.6 validation of the current denominator and the remaining definition and ownership gaps.
 
