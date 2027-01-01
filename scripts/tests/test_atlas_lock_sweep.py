@@ -1,13 +1,11 @@
 #!/usr/bin/env python3
-"""Tests for atlas-lock-sweep.py's pure decisions.
+"""Lock sweep planning, reporting and Git inventory contracts.
 
-The sweep's repository operations are exercised by running it; what unit
-tests pin is every decision that could silently exclude or misplace a
-consumer: which lock entries are first-party sources a sweep may move, which
-of them are stale against the named targets, when an updated lock missed a
-target, and what the branch, commit, and report look like. A wrong answer to
-any of these is a consumer skipped without a row, or a lock committed at a
-revision nobody named -- the failures the tool exists to prevent.
+The decision tests cover provider selection, stale locks, missed targets
+and the resulting branch, commit and report. InventoryTests reads real Git
+objects to verify which locks belong to a pinned revision. Source selection
+and inherited Git trust run together in test_atlas_lock_source_views.py,
+where a real member exercises the same source environment as Cargo.
 """
 
 from __future__ import annotations
@@ -356,44 +354,6 @@ class ReportTests(unittest.TestCase):
         for name in ("leto", "kwavers", "iris"):
             self.assertIn(name, report)
         self.assertEqual(len(report.splitlines()), 2 + len(rows))
-
-
-class SourceEnvironmentTests(unittest.TestCase):
-    def test_global_trust_and_inherited_process_config_can_coexist(self) -> None:
-        with tempfile.TemporaryDirectory() as directory:
-            root = Path(directory)
-            views = root / "views"
-            views.mkdir()
-            global_config = root / "caller.gitconfig"
-            # Deliberately fictional paths; do not serialize the host's configuration.
-            if os.name == "nt":
-                expected_path = "C:/fixture/shared repo"
-                contents = b'[safe]\n\tdirectory = "C:/fixture/shared repo"\n'
-            else:
-                expected_path = "/fixture/shared repo"
-                contents = b'[safe]\n\tdirectory = "/fixture/shared repo"\n'
-            global_config.write_bytes(contents)
-            original = global_config.read_bytes()
-            caller = {
-                **{key: value for key, value in os.environ.items()
-                   if not key.upper().startswith("GIT_CONFIG")},
-                "GIT_CONFIG_GLOBAL": str(global_config),
-                "GIT_CONFIG_NOSYSTEM": "1",
-                "GIT_CONFIG_COUNT": "1",
-                "GIT_CONFIG_KEY_0": "core.abbrev",
-                "GIT_CONFIG_VALUE_0": "12",
-            }
-            snapshot = caller.copy()
-            plan = sweep.Plan(root / "repos" / "leto", OLD, [])
-            with mock.patch.object(sweep, "registered_member_names", return_value=[]):
-                selected_env, sources = sweep.selected_source_environment(plan, {}, [], views, caller)
-            self.assertEqual(sources, {})
-            self.assertEqual(sweep.git_config_pairs(selected_env, "global", root), [("safe.directory", expected_path)])
-            self.assertEqual(selected_env["GIT_CONFIG_COUNT"], "2")
-            self.assertEqual(selected_env["GIT_CONFIG_KEY_1"], "core.abbrev")
-            self.assertEqual(selected_env["GIT_CONFIG_VALUE_1"], "12")
-            self.assertEqual(caller, snapshot)
-            self.assertEqual(global_config.read_bytes(), original)
 
 
 class InventoryTests(unittest.TestCase):

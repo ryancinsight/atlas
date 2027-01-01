@@ -8,6 +8,10 @@ Local verification on the candidate compiles Aequitas at `5615ccfd9f3df95f34df4e
 
 Five interleaved cold-target runs per revision on Apple silicon produce identical compile reports. The median wall time is 2.41 seconds on the base and 2.37 seconds on the candidate. Median maximum resident size is about 302 MiB on both. Git Trace2 shows three snapshot commands after the repair, down from four.
 
+## Optional Git configuration
+
+On cf6af620, Apple Git 2.54.0 exits 128 when the lock sweep explicitly lists a missing system file. The sweep also treats the strings `0` and `false` as disabling system settings. The scoped Git listing resolves both cases. Tests exercise real repositories, include order, empty and valueless entries, rejection of malformed configuration and Cargo resolution with competing URL rewrites. Track hosted portability in [#1032](https://github.com/ryancinsight/atlas/issues/1032).
+
 ## Current release dependency review — 2026-12-02
 
 The [Atlas v1 release coordination plan](docs/coordination/v1-release/README.md) audits all 29 current member gitlinks, including Electra, and assigns package-level handoffs, [patch sprints through v0.9.9](docs/coordination/v1-release/sprints.md), and final acceptance. The earlier release review below records its original scope and evidence. Use [the active Atlas checklist](backlog/atlas-stable-stack-001.md) for the new coordination work.

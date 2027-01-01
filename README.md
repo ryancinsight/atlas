@@ -1207,6 +1207,10 @@ nobody is looking at cannot rot silently:
   repository is; each row names the trigger, and a cancelled run says whether
   a runner ever took it. `--first-error` appends the failing step's first
   error line, `--fail-on-red` makes it a gate.
+- `python scripts/atlas-lock-sweep.py --help` lists the source selection
+  options. The sweep reads system and global Git settings in order. Repository
+  settings cannot supply inherited trust. Missing optional config files are
+  valid. Malformed configuration stops selection before any lock is changed.
 - `python scripts/atlas-semver-gate-adopt.py <member>` — adopts the shared
   SemVer gate in one member as an API pull request with auto-merge enabled
   (`--merge`, through `scripts/atlas_pull_request.py`, the PR-opening path
