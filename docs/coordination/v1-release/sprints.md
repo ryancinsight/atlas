@@ -169,6 +169,7 @@ Hermes and Leto replays in v0.2.7.
 - [ ] **v0.7.4** Test cross-version file, project, checkpoint and data exchanges using retained real fixtures.
 - [ ] **v0.7.5** Qualify binding semantics and language/environment floors on equivalent Rust product paths.
 - [ ] **v0.7.6** Rehearse artifact checksums, consumer locks and restoration to the prior tested graph.
+  - [patch] For local Rust archives, [verify the revision and executed test inventory](../../local-archive-tests.md) in fresh Cargo output directories.
 - [ ] **v0.7.7** Resolve migration and packaging decisions for all held packages, including optional product routes.
 - [ ] **v0.7.8** Recheck drift between member defaults, candidate pins and published artifacts.
 - [ ] **v0.7.9** Approve the first distribution rehearsal and record all open adoption gates.

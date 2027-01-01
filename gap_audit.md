@@ -1,5 +1,17 @@
 # atlas — cross-repository integration gap audit
 
+## Local package test identity (#1042)
+
+Two Gaia Mesh 0.18.1 archives shared a target directory. The second contained
+seven tests, yet Cargo ran the first binary with six. The candidate archive from
+[gaia #502](https://github.com/ryancinsight/gaia/pull/502/commits/a60c7777c1a0a0b2a79bdf39c1893b04ae17cfaa) passes all seven with isolated target and build directories.
+The local [rehearsal](docs/local-archive-tests.md) checks names as well as
+counts. The nested Kwavers Solver 8.0.2 archive from
+[kwavers #2368](https://github.com/ryancinsight/kwavers/pull/2368/commits/f2c0bc3c0c0aaa450652cebaec5877c8c5414446) also passes
+all five expected face-measurement tests. Existing receipt verification already uses private outputs and
+compares committed sources. Release authorization and registry consumer
+checks remain separate.
+
 ## Migration token coverage
 
 On the same two-token probe Kwavers 588074a5 reported zero and Helios b87a8ec8 reported two. The [shared policy](tools/xtask-policy/README.md) yields two in both trials. Five clean reports match their original bytes after removing a misleading Kwavers example alias. The shared fixture reserves a directory before writing it. Both affected suites passed 100 parallel repetitions after a timestamp collision in Kwavers. Pin adoption remains open.
