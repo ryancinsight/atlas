@@ -7,9 +7,11 @@ import json
 import os
 from pathlib import Path
 import subprocess
+import stat
 import sys
 import tempfile
 import unittest
+import zlib
 from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
@@ -180,6 +182,31 @@ class CandidateProofTests(unittest.TestCase):
         with self.assertRaisesRegex(guard.CandidateError, "replacement or graft"):
             f.compare()
 
+    def test_raw_git_object_bytes_rehash_commit_and_blob(self):
+        f = self.f
+        workflow = f.git(f.origin, "rev-parse", f.merge + ":" + f.workflow)
+        for kind, oid in (("commit", f.merge), ("blob", workflow)):
+            original = guard.object_bytes(f.origin, kind, oid)
+            changed = original[:-1] + bytes([original[-1] ^ 1])
+            self.assertEqual(len(changed), len(original))
+            # Synthesize a corrupt loose object under the old filename. Git
+            # cat-file can report the old OID/type/length and return new bytes.
+            loose = f.origin / ".git/objects" / oid[:2] / oid[2:]
+            stored = loose.read_bytes()
+            mode = stat.S_IMODE(loose.stat().st_mode)
+            loose.chmod(mode | stat.S_IWRITE)
+            try:
+                loose.write_bytes(zlib.compress(f"{kind} {len(changed)}\0".encode() + changed))
+                raw = subprocess.check_output(["git", "--no-replace-objects", "-C", str(f.origin),
+                                               "cat-file", kind, oid])
+                self.assertEqual(raw, changed)
+                with self.assertRaisesRegex(guard.CandidateError, "content does not match OID"):
+                    guard.object_bytes(f.origin, kind, oid)
+            finally:
+                loose.write_bytes(stored)
+                loose.chmod(mode)
+            self.assertEqual(guard.object_bytes(f.origin, kind, oid), original)
+
     def test_extra_parent_and_wrong_merge_commit_reject(self):
         f = self.f
         extra = f.git(f.origin, "commit-tree", f.merge_tree, "-p", f.base, "-p", f.head,
@@ -249,16 +276,65 @@ class CandidateProofTests(unittest.TestCase):
             with self.assertRaises(guard.CandidateError):
                 f.compare(metadata=f.supplied(m))
 
+    def test_event_fields_reject_with_recomputed_digest(self):
+        f = self.f
+        paths = (
+            (("repository", "id"), 999), (("repository", "full_name"), "other/repo"),
+            (("number",), 229), (("pull_request", "id"), 999),
+            (("pull_request", "number"), 229), (("pull_request", "state"), "closed"),
+            (("pull_request", "merged"), True), (("pull_request", "merge_commit_sha"), f.head),
+            (("pull_request", "base", "sha"), f.head), (("pull_request", "head", "sha"), f.base),
+            (("pull_request", "base", "ref"), "other"), (("pull_request", "head", "ref"), "other"),
+            (("pull_request", "base", "repo", "id"), 999),
+            (("pull_request", "head", "repo", "id"), 999),
+            (("pull_request", "base", "repo", "full_name"), "other/repo"),
+            (("pull_request", "head", "repo", "full_name"), "other/repo"),
+        )
+        for path, wrong in paths:
+            event = deepcopy(f.event)
+            item = event
+            for key in path[:-1]:
+                item = item[key]
+            item[path[-1]] = wrong
+            mutated = f.dump(event)
+            changed = replace(f.b, event_sha256=guard.digest(mutated))
+            with self.subTest(path=path), self.assertRaises(guard.CandidateError):
+                f.compare(b=changed, event=mutated)
+
+    def test_malformed_nested_metadata_maps_fail_typed(self):
+        f = self.f
+        for section, field in (("current_base", "object"), ("merge_ref", "object"),
+                               ("pull_request", "base"), ("pull_request", "head")):
+            for invalid in (None, [], 1, "foreign"):
+                m = deepcopy(f.metadata)
+                m[section][field] = invalid
+                with self.subTest(section=section, invalid=invalid), self.assertRaises(guard.CandidateError):
+                    f.compare(metadata=f.supplied(m))
+        for side in ("head", "base"):
+            m = deepcopy(f.metadata)
+            m["pull_request"][side]["repo"] = None
+            with self.assertRaises(guard.CandidateError):
+                f.compare(metadata=f.supplied(m))
+        m = deepcopy(f.metadata)
+        m["run"]["pull_requests"] = [None]
+        with self.assertRaises(guard.CandidateError):
+            f.compare(metadata=f.supplied(m))
+
     def test_strict_json_duplicate_and_invalid_numeric_reject(self):
         f = self.f
         for malformed in (b'{"repository":{},"repository":{}}', b'{"value":NaN}',
-                          b'{"value":Infinity}', b"[]", b"", b" "*(guard.MAX_EVENT_BYTES+1)):
+                          b'{"value":Infinity}', b'{"value":1e999}', b'{"nested":[{"v":-1e999}]}',
+                          b"[]", b"", b" "*(guard.MAX_EVENT_BYTES+1)):
             with self.subTest(size=len(malformed)), self.assertRaises(guard.CandidateError):
                 changed = replace(f.b, event_sha256=guard.digest(malformed))
                 f.compare(b=changed, event=malformed)
         raw = f.supplied()
         with self.assertRaises(guard.CandidateError):
             f.compare(metadata=replace(raw, run=b'{"id":404,"id":404}'))
+        # Even unrelated nested overflow in otherwise exact metadata rejects.
+        with self.assertRaisesRegex(guard.CandidateError, "nonfinite candidate JSON"):
+            f.compare(metadata=replace(raw, run=raw.run[:-1] + b',"ignored":[1e999]}'))
+        self.assertEqual(guard.parse_object(b'{"v":[1,-0.5,1e300]}', 100)["v"], [1, -0.5, 1e300])
 
     def test_hidden_source_and_root_alias_fail_closed(self):
         f = self.f

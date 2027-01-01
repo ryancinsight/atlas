@@ -8,12 +8,14 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 import hashlib
+import math
 import os
 from pathlib import Path
 import re
+import subprocess
 from collections.abc import Mapping
 
-from atlas_git_process import execute
+from atlas_git_process import GitProcessError, execute
 from atlas_release_provider import identity, strict
 
 SHA = re.compile(r"[0-9a-f]{40}")
@@ -47,6 +49,24 @@ def digest(data):
     return hashlib.sha256(data).hexdigest()
 
 
+def reject_nonfinite(value):
+    # Reuse the canonical parser. JSON exponent overflow is not a literal
+    # NaN/Infinity constant; inspect parsed floats without copying the tree.
+    stack = [iter((value,))]
+    while stack:
+        try:
+            item = next(stack[-1])
+        except StopIteration:
+            stack.pop()
+            continue
+        if type(item) is float:
+            require(math.isfinite(item), "nonfinite candidate JSON number")
+        elif type(item) is dict:
+            stack.append(iter(item.values()))
+        elif type(item) is list:
+            stack.append(iter(item))
+
+
 def parse_object(raw, limit):
     require(type(raw) is bytes and 0 < len(raw) <= limit, "missing or oversized candidate JSON")
     try:
@@ -54,15 +74,19 @@ def parse_object(raw, limit):
     except (ValueError, UnicodeError, RecursionError) as exc:
         raise CandidateError("malformed or ambiguous candidate JSON") from exc
     require(type(value) is dict, "candidate JSON is not an object")
+    reject_nonfinite(value)
     return value
 
 
 def git(repo, *args):
     # execute sanitizes repository-selection variables, including the
     # no-replacement environment flag. Explicit options are therefore needed.
-    result = execute(repo, ("--no-replace-objects", "--no-optional-locks", "-c",
-                           "core.fsmonitor=false", *args),
-                     env={**os.environ, "GIT_NO_LAZY_FETCH": "1"}, timeout=30)
+    try:
+        result = execute(repo, ("--no-replace-objects", "--no-optional-locks", "-c",
+                               "core.fsmonitor=false", *args),
+                         env={**os.environ, "GIT_NO_LAZY_FETCH": "1"}, timeout=30)
+    except GitProcessError as exc:
+        raise CandidateError("exact candidate Git operation failed") from exc
     require(result.returncode == 0, "exact candidate Git object unavailable")
     return result.stdout
 
@@ -78,6 +102,7 @@ def reject_alternate_history(repo):
 
 def object_bytes(repo, kind, oid):
     commit_sha(oid)
+    require(kind in ("commit", "blob"), "unsupported candidate Git object kind")
     require(git(repo, "cat-file", "-t", oid).strip() == kind.encode(),
             "candidate Git object has wrong kind")
     size = git(repo, "cat-file", "-s", oid).strip()
@@ -85,6 +110,12 @@ def object_bytes(repo, kind, oid):
             "candidate Git object exceeds proof budget")
     raw = git(repo, "cat-file", kind, oid)
     require(len(raw) == int(size), "candidate Git object length changed")
+    # Git's storage filename is not an independent proof of its contents.
+    # This is Git SHA-1 object identity, not a new cryptographic protocol.
+    object_id = hashlib.sha1(usedforsecurity=False)
+    object_id.update(f"{kind} {len(raw)}\0".encode("ascii"))
+    object_id.update(raw)
+    require(object_id.hexdigest() == oid, "candidate Git object content does not match OID")
     return raw
 
 
@@ -206,17 +237,21 @@ def repo_identity(value, b):
 
 
 def pr_identity(pr, b):
-    require(positive(pr.get("id")) and positive(pr.get("number"))
-            and pr["id"] == b.pr_id and pr["number"] == b.pr
-            and pr["base"]["sha"] == b.base and pr["base"]["ref"] == b.base_ref
-            and pr["head"]["sha"] == b.head and pr["head"]["ref"] == b.head_ref
-            and all(positive(pr[k]["repo"].get("id")) and pr[k]["repo"]["id"] == b.repository_id
-                    for k in ("head", "base")), "wrong PR association")
+    require(type(pr) is dict and positive(pr.get("id")) and positive(pr.get("number"))
+            and pr["id"] == b.pr_id and pr["number"] == b.pr, "wrong PR association")
+    for key, sha, ref in (("base", b.base, b.base_ref), ("head", b.head, b.head_ref)):
+        side = pr.get(key)
+        require(type(side) is dict and side.get("sha") == sha and side.get("ref") == ref,
+                "wrong PR association")
+        repo = side.get("repo")
+        require(type(repo) is dict and positive(repo.get("id")) and repo["id"] == b.repository_id,
+                "wrong PR repository association")
 
 
 def verify_event(b, event_bytes, env: Mapping):
     require(digest(event_bytes) == b.event_sha256, "candidate event digest differs")
-    require(all(env.get(key) == value for key, value in expected_environment(b).items()),
+    require(isinstance(env, Mapping)
+            and all(env.get(key) == value for key, value in expected_environment(b).items()),
             "trusted runtime identity differs")
     event = parse_object(event_bytes, MAX_EVENT_BYTES)
     candidate_parents(event, b.base, b.head)
@@ -230,8 +265,10 @@ def verify_event(b, event_bytes, env: Mapping):
 
 
 def ref_identity(ref, name, sha):
-    require(ref.get("ref") == name and ref.get("object", {}).get("type") == "commit"
-            and ref["object"].get("sha") == sha, "current Git reference differs")
+    require(type(ref) is dict and ref.get("ref") == name, "current Git reference differs")
+    obj = ref.get("object")
+    require(type(obj) is dict and obj.get("type") == "commit" and obj.get("sha") == sha,
+            "current Git reference differs")
 
 
 def verify_run(run, b):
@@ -318,6 +355,6 @@ def compare_fixture(b, head_root, merge_root, event_bytes, env, supplied):
         verify_event(b, event_bytes, env)
         verify_metadata(b, supplied)
         parents = verify_git(b, head_root, merge_root)
-    except (KeyError, TypeError, UnicodeError, ValueError, OSError) as exc:
+    except (KeyError, TypeError, UnicodeError, ValueError, OSError, subprocess.SubprocessError) as exc:
         raise CandidateError("candidate source or supplied metadata malformed") from exc
     return Observation(b, parents)
