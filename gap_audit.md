@@ -8,6 +8,10 @@ Local verification on the candidate compiles Aequitas at `5615ccfd9f3df95f34df4e
 
 Five interleaved cold-target runs per revision on Apple silicon produce identical compile reports. The median wall time is 2.41 seconds on the base and 2.37 seconds on the candidate. Median maximum resident size is about 302 MiB on both. Git Trace2 shows three snapshot commands after the repair, down from four.
 
+## Native SemVer dependency selection
+
+On aarch64-apple-darwin at cf6af620 the default case expects a provider whose Cargo dependency and Rust call are both conditional on x86_64. Cargo correctly omits it. The [#1046](https://github.com/ryancinsight/atlas/issues/1046) fixture now asks the checker toolchain for its host and that host's target_arch. The provider and excluded dependency have complementary predicates. The optional provider remains independent of the architecture and follows feature selection. The production dependency collector is unchanged.
+
 ## Current release dependency review — 2026-12-02
 
 The [Atlas v1 release coordination plan](docs/coordination/v1-release/README.md) audits all 29 current member gitlinks, including Electra, and assigns package-level handoffs, [patch sprints through v0.9.9](docs/coordination/v1-release/sprints.md), and final acceptance. The earlier release review below records its original scope and evidence. Use [the active Atlas checklist](backlog/atlas-stable-stack-001.md) for the new coordination work.

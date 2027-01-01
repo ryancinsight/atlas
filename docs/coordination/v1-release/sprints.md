@@ -25,6 +25,8 @@ The baseline inventory implementation in [Atlas #885](https://github.com/ryancin
 
 The [WP-002 binding audit](../../parity/execution.md#wp-002-binding-conservation) records v0.1.6 validation of the current denominator and the remaining definition and ownership gaps.
 
+- [ ] [patch] **v0.1.12** Verify [native SemVer dependency selection](../../../gap_audit.md#native-semver-dependency-selection) on both ARM and x86 hosts with all four feature policies and the excluded provider check intact.
+
 ### v0.1.2 default-branch evidence
 
 The 2026-12-03 GitHub comparison used all 29 gitlinks at Atlas [`efb7538e`](https://github.com/ryancinsight/atlas/commit/efb7538e6293845e105e41f6ca817abca431d9d0). The published defaults matched four gitlinks (apollo, harmonia, moirai, proteus). The other 25 pins were ancestors of their observed defaults, two to 20 commits behind. No pin was ahead or diverged.

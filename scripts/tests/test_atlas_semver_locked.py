@@ -234,19 +234,23 @@ class NativeContract(unittest.TestCase):
                 (0, 100, 0, "minor", "compatible", "minor", "pass"),
             )
 
+    def commit_provider(self, provider):
+        """Create the locked initial library used by both dependency scenarios."""
+        (provider / "Cargo.toml").write_text(
+            f'[package]\nname="{self.package(provider)}"\nversion="0.1.0"\nedition="2024"\n',
+            encoding="utf-8")
+        (provider / "src/lib.rs").write_text(
+            "pub fn value() -> usize { 1 }\n", encoding="utf-8")
+        self.command(["cargo", "generate-lockfile"], provider)
+        return self.commit(provider, "provider 0.1")
+
     def advance_provider(self, provider, consumer, candidate_body=None):
         """Commit a consumer at provider 0.1, then a candidate after provider 0.2."""
         provider_name = self.package(provider)
         for repo in (provider, consumer):
             (repo / "src").mkdir()
             self.initialize(repo)
-        (provider / "Cargo.toml").write_text(
-            f'[package]\nname="{provider_name}"\nversion="0.1.0"\nedition="2024"\n',
-            encoding="utf-8")
-        (provider / "src/lib.rs").write_text(
-            "pub fn value() -> usize { 1 }\n", encoding="utf-8")
-        self.command(["cargo", "generate-lockfile"], provider)
-        old_provider = self.commit(provider, "provider 0.1")
+        old_provider = self.commit_provider(provider)
         (consumer / "Cargo.toml").write_text(
             f'[package]\nname="{self.package(consumer)}"\nversion="0.1.0"\nedition="2024"\n'
             f'[dependencies]\n{provider_name} = {{ git = "{provider.as_uri()}", version = "^0.1" }}\n',
@@ -329,50 +333,49 @@ class NativeContract(unittest.TestCase):
             )
             self.assertEqual((code, evidence["disposition"]), (101, "failed"))
 
+    def native_build(self, root):
+        """Query the compiler selected by the checker pin for the Cargo host."""
+        toolchain = self.checker.provenance["source"]["toolchain"]
+        host = self.command(["rustc", f"+{toolchain}", "--print", "host-tuple"], root).stdout.strip()
+        env = dict(os.environ, RUSTUP_TOOLCHAIN=toolchain)
+        env.setdefault("CARGO_TARGET_DIR", str(SCRIPT.parents[1] / "target"))
+        return host, env
+
     def test_dependency_evidence_matches_features_and_target(self):
         with (tempfile.TemporaryDirectory(prefix="semver-features-") as consumer_directory,
               tempfile.TemporaryDirectory(prefix="semver-optional-") as optional_directory,
               tempfile.TemporaryDirectory(prefix="semver-platform-") as platform_directory,
               tempfile.TemporaryDirectory(prefix="semver-excluded-") as excluded_directory):
-            consumer = Path(consumer_directory)
-            optional = Path(optional_directory)
-            platform = Path(platform_directory)
-            excluded = Path(excluded_directory)
+            consumer, optional, platform, excluded = map(
+                Path, (consumer_directory, optional_directory, platform_directory, excluded_directory))
             for repo in (consumer, optional, platform, excluded):
                 (repo / "src").mkdir()
                 self.initialize(repo)
             for provider in (optional, platform, excluded):
-                (provider / "Cargo.toml").write_text(
-                    f'[package]\nname="{self.package(provider)}"\n'
-                    'version="0.1.0"\nedition="2024"\n', encoding="utf-8")
-                (provider / "src/lib.rs").write_text(
-                    "pub fn value() -> usize { 1 }\n", encoding="utf-8")
-                self.command(["cargo", "generate-lockfile"], provider)
-                self.commit(provider, "provider")
-            optional_name = self.package(optional)
-            platform_name = self.package(platform)
-            excluded_name = self.package(excluded)
+                self.commit_provider(provider)
+            optional_name, platform_name, excluded_name = map(
+                self.package, (optional, platform, excluded))
+            host, env = self.native_build(consumer)
+            # A target triple prefix need not equal rustc's target_arch value.
+            # Complementary predicates select exactly one platform provider.
+            cfg = self.command(["rustc", "+" + env["RUSTUP_TOOLCHAIN"], "--target", host,
+                                "--print", "cfg"], consumer).stdout.splitlines()
+            architecture, = (line for line in cfg if line.startswith("target_arch="))
             consumer_name = self.package(consumer)
             (consumer / "Cargo.toml").write_text(
                 f'[package]\nname="{consumer_name}"\nversion="0.1.0"\nedition="2024"\n'
                 f'[features]\ndefault=["extra"]\nextra=["dep:{optional_name}"]\n'
                 f'[dependencies]\n{optional_name}={{git="{optional.as_uri()}",optional=true}}\n'
-                f'[target.\'cfg(target_arch = "x86_64")\'.dependencies]\n'
+                f'[target.\'cfg({architecture})\'.dependencies]\n'
                 f'{platform_name}={{git="{platform.as_uri()}"}}\n'
-                f'[target.\'cfg(target_arch = "wasm32")\'.dependencies]\n'
+                f'[target.\'cfg(not({architecture}))\'.dependencies]\n'
                 f'{excluded_name}={{git="{excluded.as_uri()}"}}\n', encoding="utf-8")
             (consumer / "src/lib.rs").write_text(
                 f'#[cfg(feature="extra")]\npub fn extra() -> usize {{ {optional_name}::value() }}\n'
-                f'#[cfg(target_arch="x86_64")]\npub fn platform() -> usize {{ {platform_name}::value() }}\n',
+                f'#[cfg({architecture})]\npub fn platform() -> usize {{ {platform_name}::value() }}\n',
                 encoding="utf-8")
             self.command(["cargo", "generate-lockfile"], consumer)
             self.commit(consumer, "consumer")
-            host = next(line[6:] for line in self.command(
-                ["rustc", "+1.97.0", "-vV"], consumer).stdout.splitlines()
-                        if line.startswith("host: "))
-            env = dict(os.environ, RUSTUP_TOOLCHAIN="1.97.0")
-            env["CARGO_TARGET_DIR"] = os.environ.get(
-                "CARGO_TARGET_DIR", str(SCRIPT.parents[1] / "target"))
             cases = (
                 ("default", [], {optional_name, platform_name}),
                 ("explicit", [], {platform_name}),
@@ -414,12 +417,7 @@ class NativeContract(unittest.TestCase):
                 "pub fn value() -> usize { common::value() + helper::value() }\n",
                 encoding="utf-8")
             self.command(["cargo", "generate-lockfile"], root)
-            host = next(line[6:] for line in self.command(
-                ["rustc", "+1.97.0", "-vV"], root).stdout.splitlines()
-                        if line.startswith("host: "))
-            env = dict(os.environ, RUSTUP_TOOLCHAIN="1.97.0")
-            env["CARGO_TARGET_DIR"] = os.environ.get(
-                "CARGO_TARGET_DIR", str(SCRIPT.parents[1] / "target"))
+            host, env = self.native_build(root)
             config = {"feature_policy": "explicit", "features": [], "target": host}
             check, compiled = MODULE.compiled_packages(
                 root / "Cargo.toml", "a", env, config)
