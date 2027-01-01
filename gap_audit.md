@@ -1,5 +1,9 @@
 # atlas — cross-repository integration gap audit
 
+## Migration token coverage
+
+On the same two-token probe Kwavers 588074a5 reported zero and Helios b87a8ec8 reported two. The [shared policy](tools/xtask-policy/README.md) yields two in both trials. Five clean reports match their original bytes after removing a misleading Kwavers example alias. The shared fixture reserves a directory before writing it. Both affected suites passed 100 parallel repetitions after a timestamp collision in Kwavers. Pin adoption remains open.
+
 ## Within-member package identities
 
 At [cf6af620](https://github.com/ryancinsight/atlas/tree/cf6af620a68cf1cd5f27040e132c0c522455d1a2), extract each registered gitlink's root lock and Cargo manifests under its registered path with the matching `.gitmodules`. The [stack report](backlog/atlas-lock-duplicates-001.md) with `--within-member --first-party-only` matches independent per-lock sets of (version, source) across all 31 locks. There are 116 affected member and crate pairs across 32 crate names. Of those pairs, 100 have only one version. Apollo locks Hermes SIMD 0.10.0 from Git and crates.io. Confirm active features and targets before inferring runtime duplication. Provider alignment remains open in [#1025](https://github.com/ryancinsight/atlas/issues/1025).
