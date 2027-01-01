@@ -2,6 +2,7 @@
 from dataclasses import replace
 import hashlib
 import json
+import os
 from pathlib import Path
 import shutil
 import subprocess
@@ -13,6 +14,7 @@ from unittest.mock import patch
 sys.path.insert(0, str(Path(__file__).resolve().parents[1]))
 import atlas_release_checkout as tool
 import atlas_release_receipt as receipts
+from atlas_git_process import clean_process_env
 
 
 @unittest.skipUnless(shutil.which("git") and shutil.which("cargo"), "needs Git and Cargo")
@@ -20,17 +22,42 @@ class Checkout(unittest.TestCase):
     def setUp(self):
         self.temp = tempfile.TemporaryDirectory(prefix="atlas-receipt-fixture-")
         self.addCleanup(self.temp.cleanup)
-        self.root = Path(self.temp.name).resolve()
-        self.run_git("init", "-b", "main")
+        private = Path(self.temp.name).resolve()
+        self.root = private / "checkout"
+        self.root.mkdir()
+        # Cargo must never consult outside registry caches/config or fetch.
+        global_config = private / "gitconfig"
+        global_config.touch()
+        hooks = private / "empty-hooks"
+        hooks.mkdir()
+        environment = clean_process_env()
+        for name in tuple(environment):
+            if (name in ("GIT_CONFIG_PARAMETERS", "GIT_CONFIG_COUNT", "GIT_TEMPLATE_DIR")
+                    or name.startswith(("GIT_CONFIG_KEY_", "GIT_CONFIG_VALUE_"))):
+                environment.pop(name)
+        environment.update({
+            "CARGO_HOME": str(private / "cargo-home"), "CARGO_NET_OFFLINE": "true",
+            "GIT_CONFIG_GLOBAL": str(global_config), "GIT_CONFIG_NOSYSTEM": "1",
+        })
+        fixture_env = patch.dict(os.environ, environment, clear=True)
+        fixture_env.start()
+        self.addCleanup(fixture_env.stop)
+        self.run_git("init", "-b", "main", f"--template={hooks}")
+        self.run_git("config", "core.hooksPath", str(hooks))
+        self.run_git("config", "gc.auto", "0")
+        self.run_git("config", "core.autocrlf", "false")
+        self.run_git("config", "core.safecrlf", "false")
         self.run_git("remote", "add", "origin", "https://github.com/ryancinsight/fixture.git")
         (self.root / "Cargo.toml").write_text(
-            '[workspace]\nmembers = ["crates/receipt-fixture", "crates/unrelated"]\nresolver = "3"\n')
+            '[workspace]\nmembers = ["crates/receipt-fixture", "crates/unrelated"]\nresolver = "3"\n[workspace.package]\nreadme = "README.md"\n', newline="\n")
+        (self.root / "README.md").write_text("# Real workspace source\n", newline="\n")
         for name, version in (("receipt-fixture", "0.2.1"), ("unrelated", "0.1.0")):
             member = self.root / "crates" / name
             (member / "src").mkdir(parents=True)
             (member / "Cargo.toml").write_text(
-                f'[package]\nname = "{name}"\nversion = "{version}"\nedition = "2024"\n')
-            (member / "src/lib.rs").write_text("pub fn x() -> u32 { 1 }\n")
+                f'[package]\nname = "{name}"\nversion = "{version}"\nedition = "2024"\nreadme.workspace = true\n',
+                newline="\n")
+            (member / "src/lib.rs").write_text("pub fn x() -> u32 { 1 }\n", newline="\n")
         self.package = self.root / "crates/receipt-fixture"
         subprocess.run(["cargo", "generate-lockfile", "--offline"], cwd=self.root, check=True,
                        stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)
@@ -39,7 +66,7 @@ class Checkout(unittest.TestCase):
         identity = hashlib.sha256()
         for program in ("rustc", "cargo"):
             identity.update(subprocess.check_output([program, f"+{toolchain}", "--version", "--verbose"],
-                            cwd=self.root).rstrip(b"\n") + b"\n")
+                            cwd=self.root).rstrip(b"\r\n").replace(b"\r\n", b"\n") + b"\n")
         initial = receipts.Receipt("ryancinsight/fixture", "receipt-fixture", "0.2.1",
                                   self.a, "a" * 64, ".github/workflows/rust-release.yml", toolchain, identity.hexdigest(),
                                   1, 1, 2, 3, "b" * 64)
@@ -54,8 +81,9 @@ class Checkout(unittest.TestCase):
     def run_git(self, *args):
         return subprocess.check_output(["git", "-C", str(self.root), *args], stderr=subprocess.DEVNULL).decode().strip()
 
-    def commit(self):
-        self.run_git("add", ".")
+    def commit(self, *, staged=False):
+        if not staged:
+            self.run_git("add", ".")
         self.run_git("-c", "user.name=Fixture", "-c", "user.email=fixture@example.invalid",
                      "-c", "commit.gpgsign=false", "commit", "-m", "fixture")
         return self.run_git("rev-parse", "HEAD")
@@ -70,13 +98,24 @@ class Checkout(unittest.TestCase):
 
     def test_real_git_a_to_b_unchanged_package(self):
         self.assertEqual(self.path, "crates/receipt-fixture")
-        (self.root / "crates/unrelated/src/lib.rs").write_text("pub fn x() -> u32 { 2 }\n")
+        (self.root / "crates/unrelated/src/lib.rs").write_text("pub fn x() -> u32 { 2 }\n", newline="\n")
         current = self.commit()
         self.assertEqual(tool.verify_checkout(self.receipt, current, self.root, fetch=self.fetch),
                          self.receipt)
 
     def test_real_b_source_change_is_not_old_archive(self):
-        (self.package / "src/lib.rs").write_text("pub fn x() -> u32 { 2 }\n")
+        (self.package / "src/lib.rs").write_text("pub fn x() -> u32 { 2 }\n", newline="\n")
+        current = self.commit()
+        with self.assertRaisesRegex(ValueError, "payload drift"):
+            tool.verify_checkout(self.receipt, current, self.root, fetch=self.fetch)
+
+    def test_real_inherited_readme_and_normalized_manifest_are_bound(self):
+        payload = receipts.archive_payload(self.archive, self.receipt.name,
+                                          self.receipt.version, self.a, self.path)
+        self.assertEqual(payload["README.md"].sha256,
+                         hashlib.sha256(b"# Real workspace source\n").hexdigest())
+        self.assertNotEqual(payload["Cargo.toml"], payload["Cargo.toml.orig"])
+        (self.root / "README.md").write_text("# Changed workspace source\n", newline="\n")
         current = self.commit()
         with self.assertRaisesRegex(ValueError, "payload drift"):
             tool.verify_checkout(self.receipt, current, self.root, fetch=self.fetch)
@@ -91,8 +130,12 @@ class Checkout(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "repository-relative"):
             tool.committed_ledger(self.root, self.root / "ledger.json",
                                   self.receipt.repository, current)
-        (self.root / "link.json").symlink_to("ledger.json")
-        current = self.commit()
+        # Inject a real Git symlink tree entry without needing Windows
+        # symlink creation privileges. The strict source policy rejects it.
+        (self.root / "link.json").write_bytes(b"ledger.json")
+        oid = self.run_git("hash-object", "-w", "link.json")
+        self.run_git("update-index", "--add", "--cacheinfo", f"120000,{oid},link.json")
+        current = self.commit(staged=True)
         with self.assertRaisesRegex(ValueError, "nonregular|regular committed"):
             tool.committed_ledger(self.root, Path("link.json"), self.receipt.repository, current)
 
@@ -108,7 +151,7 @@ class Checkout(unittest.TestCase):
         self.run_git("update-index", "--no-assume-unchanged", "ledger.json")
         ledger.write_text("{}")
         self.run_git("update-index", "--skip-worktree", "crates/receipt-fixture/src/lib.rs")
-        (self.package / "src/lib.rs").write_text("pub fn x() -> u32 { 99 }\n")
+        (self.package / "src/lib.rs").write_text("pub fn x() -> u32 { 99 }\n", newline="\n")
         with self.assertRaisesRegex(ValueError, "hidden"):
             tool.package_checkout(self.root, self.receipt, current)
 

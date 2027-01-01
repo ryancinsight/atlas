@@ -48,6 +48,7 @@ class AtlasWorkflowGateTests(unittest.TestCase):
         jobs = self.python_tests["jobs"]
         self.assertEqual(set(jobs), set(expected) | {
             "windows-lock-protocol", "strict-checkout-native", "strict-checkout-complete",
+            "receipt-checkout-native", "receipt-checkout-complete",
         })
         for job_name, command in expected.items():
             with self.subTest(job=job_name):

@@ -51,3 +51,17 @@ no ledger insertion, publishing, receipt reuse in an existing workflow, or
 consumer activation. Exact hosted/native tests and independently verified real
 archive evidence are prerequisites to any admission, and the current release
 workflow/toolchain receipt log integration requires its own review.
+
+The isolated native qualification job runs all six actual Git/Cargo fixtures on
+Linux, macOS and Windows. It provisions only the pinned Rust 1.97.0 toolchain
+before the fixture. Each fixture creates its own dependency-free workspace,
+private Cargo home, external target and intermediate directories, and enforces
+offline Cargo. The registry and admission evidence in those fixtures is
+synthetic; the Git checkout, archive generation, normalization and inherited
+workspace README are real. A missing, skipped or failed test or matrix result
+fails the aggregate. The isolated real fixture file is outside the existing
+ordinary pytest testpaths, so the general fast/slow partitions do not repeat
+the dedicated native Cargo work. The shared process-tree runner caps the entire
+fixture process at 300 seconds with its existing retirement budget; the job
+leaves the remaining time for setup. There are no member checkouts or
+publication actions.
