@@ -2,6 +2,8 @@
 
 from __future__ import annotations
 
+import io
+import json
 import os
 import shutil
 import subprocess
@@ -19,11 +21,28 @@ import atlas_semver_pr as gate
 import process_tree
 
 
+class RustdocVersionTests(unittest.TestCase):
+    def test_header_agrees_with_top_level_json_across_orders_and_sizes(self):
+        version = "1.2.3-rc.1+build.2"
+        nested = {"crate_version": "2.0.0"}
+        documents = [
+            {"root": 123, "crate_version": version, "index": nested},
+            {"root": 0, "index": nested, "crate_version": version},
+            {"index": nested},
+            {"root": 12, "crate_version": "1.2.3+" + "a" * io.DEFAULT_BUFFER_SIZE},
+        ]
+        with tempfile.TemporaryDirectory() as directory:
+            path = Path(directory) / "crate.json"
+            for document in documents:
+                path.write_text(json.dumps(document, separators=(",", ":")), encoding="utf-8")
+                self.assertEqual(gate.rustdoc_version(path), document.get("crate_version"))
+
+
 class ComparisonTests(unittest.TestCase):
     NIGHTLY = "nightly-pin"
 
     def compare(self, code: int, names=("alpha", "beta")):
-        crate = {"name": "alpha", "features": {"default": [], "nightly": []},
+        crate = {"name": "alpha", "version": "0.1.0", "features": {"default": [], "nightly": []},
                  "targets": [{"kind": ["lib"], "name": "alpha"}]}
         calls = []
 
@@ -32,7 +51,7 @@ class ComparisonTests(unittest.TestCase):
             if argv[1] == "doc" and code == 0:
                 out = Path(argv[argv.index("--target-dir") + 1]) / "doc"
                 out.mkdir(parents=True)
-                (out / "alpha.json").write_text("{}", encoding="utf-8")
+                (out / "alpha.json").write_text('{"crate_version":"0.1.0"}', encoding="utf-8")
             return types.SimpleNamespace(returncode=code, stdout=b"", stderr=b"boom")
 
         with tempfile.TemporaryDirectory() as directory, mock.patch.object(gate, "run", fake):
@@ -65,7 +84,7 @@ class ComparisonTests(unittest.TestCase):
             calls = []
             fake = lambda argv, cwd, env: calls.append(argv) or types.SimpleNamespace(  # noqa: E731
                 returncode=1, stdout=b"", stderr=b"")
-            crate = {"name": "alpha", "features": {}, "workspace_root": directory,
+            crate = {"name": "alpha", "version": "0.1.0", "features": {}, "workspace_root": directory,
                      "targets": [{"kind": ["lib"], "name": "alpha"}]}
             with mock.patch.object(gate, "run", fake):
                 outcome = gate.compare_package(
@@ -84,12 +103,12 @@ class ComparisonTests(unittest.TestCase):
             if argv[1] == "doc":
                 out = Path(argv[argv.index("--target-dir") + 1]) / "doc"
                 out.mkdir(parents=True, exist_ok=True)
-                (out / f"{package}.json").write_text("{}", encoding="utf-8")
+                (out / f"{package}.json").write_text('{"crate_version":"0.1.0"}', encoding="utf-8")
             return types.SimpleNamespace(returncode=0, stdout=b"", stderr=b"")
         with tempfile.TemporaryDirectory() as directory, mock.patch.object(gate, "run", fake):
             root = Path(directory)
             names = ("gamma", "alpha", "beta")
-            packages = ({n: {"name": n, "features": {}, "workspace_root": directory,
+            packages = ({n: {"name": n, "version": "0.1.0", "features": {}, "workspace_root": directory,
                              "targets": [{"kind": ["lib"], "name": n}]} for n in names},) * 2
             outcomes = [gate.compare_package(n, (root / "b.toml", root / "h.toml"), packages,
                                              root / "doc", {}, self.NIGHTLY) for n in names]
@@ -309,6 +328,31 @@ class MovedGitDependencyTests(unittest.TestCase):
         self.crate(self.ws, "alpha", "0.1.0", dependency("0.12.0"), "pub fn a() {}\n")
         self.assertEqual(self.sh(self.ws, "cargo", "update").returncode, 0)
         self.commit(self.ws, "head")
+
+    def test_same_version_revisions_never_share_intermediates(self) -> None:
+        shared = self.ws.parent / "inherited-build"
+        self.env["CARGO_BUILD_BUILD_DIR"] = str(shared)
+        head = self.sh(self.ws, "git", "rev-parse", "HEAD").stdout.strip()
+        results = []
+        for baseline, candidate in ((self.base, head), (head, self.base)):
+            self.assertEqual(self.sh(self.ws, "git", "checkout", "-q", candidate).returncode, 0)
+            with mock.patch.dict(os.environ, self.env):
+                results.append(gate.main(["--repo", str(self.ws), "--base", baseline,
+                                          "--package", "alpha", "--rustdoc-toolchain", PINNED,
+                                          "--strict"]))
+        # Removing b breaks the API. Adding it back is compatible.
+        self.assertEqual(results, [100, 0])
+        self.assertFalse(shared.exists(), "rustdoc used the inherited build directory")
+
+    def test_changed_manifest_after_metadata_invalidates_rustdoc(self) -> None:
+        manifest = self.ws / "Cargo.toml"
+        package = gate.workspace_packages(manifest, self.env)["alpha"]
+        manifest.write_text(manifest.read_text(encoding="utf-8").replace("0.1.0", "0.1.1"),
+                            encoding="utf-8")
+        self.assertEqual(self.sh(self.ws, "cargo", "update", "--offline").returncode, 0)
+        with self.assertRaisesRegex(RuntimeError, "rustdoc version.*0.1.1.*0.1.0"):
+            gate.locked_rustdoc(manifest, package, "alpha", self.ws.parent / "docs",
+                                self.env, PINNED, strict=True)
 
     def test_the_native_baseline_cannot_resolve_but_the_locked_one_compares(self) -> None:
         native = self.sh(self.ws, "cargo", "semver-checks", "--package", "alpha",

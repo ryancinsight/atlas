@@ -25,8 +25,10 @@ Exit status: 0 no update required, 100 an update is required, 101 a comparison f
 from __future__ import annotations
 
 import argparse
+import io
 import json
 import os
+import re
 import tempfile
 from pathlib import Path
 from typing import NamedTuple
@@ -90,6 +92,20 @@ def library_name(package: dict) -> str | None:
                  if LIBRARY_KINDS & set(t["kind"])), None)
 
 
+def rustdoc_version(path: Path) -> str | None:
+    """Read the pinned rustdoc header without materializing the entire item graph."""
+    with path.open("rb") as stream:
+        # Cargo versions are ASCII SemVer. Only accept the exact top-level
+        # prefix here. Other field orders and longer headers use the JSON parser.
+        match = re.match(rb'^\{"root":[0-9]+,"crate_version":"([a-zA-Z0-9.+-]+)",',
+                         stream.read(io.DEFAULT_BUFFER_SIZE))
+        if match:
+            return match[1].decode("ascii")
+        stream.seek(0)
+        document = json.load(stream)
+        return document.get("crate_version") if isinstance(document, dict) else None
+
+
 def locked_rustdoc(manifest: Path, package: dict, library: str, target_dir: Path,
                    env: dict[str, str], toolchain: str, *, strict: bool = False) -> Path:
     """Build one side's rustdoc JSON from its committed lock when it has one."""
@@ -107,6 +123,10 @@ def locked_rustdoc(manifest: Path, package: dict, library: str, target_dir: Path
     flags = f"{env.get('RUSTDOCFLAGS', '')} {RUSTDOCFLAGS}".strip()
     # RUSTC/RUSTDOC overrides would defeat the pinned toolchain.
     pinned = {k: v for k, v in env.items() if k not in ("RUSTC", "RUSTDOC")}
+    # --target-dir alone leaves build.build-dir free to share fingerprints
+    # between revisions. Keep intermediates under the same side as the JSON
+    # so the re-export audit can also verify sibling library provenance.
+    pinned.update(CARGO_BUILD_BUILD_DIR=str(target_dir), CARGO_TARGET_DIR=str(target_dir))
     result = run(command, manifest.parent,
                  dict(pinned, RUSTUP_TOOLCHAIN=toolchain, RUSTDOCFLAGS=flags))
     if result.returncode != 0:
@@ -115,6 +135,13 @@ def locked_rustdoc(manifest: Path, package: dict, library: str, target_dir: Path
     produced = target_dir / "doc" / f"{library}.json"
     if not produced.is_file():
         raise RuntimeError(f"rustdoc build produced no {produced.name}")
+    try:
+        version = rustdoc_version(produced)
+    except (OSError, ValueError) as error:
+        raise RuntimeError(f"cannot read {produced.name}: {error}") from error
+    if version != package["version"]:
+        raise RuntimeError(f"{library} rustdoc version {version!r} differs from "
+                           f"manifest version {package['version']!r}")
     return produced
 
 
