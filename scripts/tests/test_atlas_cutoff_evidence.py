@@ -79,6 +79,28 @@ class EvidenceControls(unittest.TestCase):
             with self.subTest(field=field), self.assertRaises(ValueError):
                 upload_marker(log, mutated, CONTRACT)
 
+    def test_official_initial_bom_and_whole_second_rest_marker_bucket(self):
+        _, _, job, _, raw, _ = mode_fixture()
+        # Actual hosted source returned one BOM; REST marker step starts and
+        # completes in the same whole second while log output has nanoseconds.
+        job["steps"][3].update(started_at="2027-01-01T00:00:04Z",
+                               completed_at="2027-01-01T00:00:04Z")
+        marker = "Atlas qualification artifact ID 91 SHA-256 " + hashlib.sha256(raw).hexdigest()
+        initial = b"\xef\xbb\xbf" + stamp("##[group]" + GROUP, "00:00:04.0601773")
+        prefix = initial + stamp("##[endgroup]", "00:00:04.0603351")
+        exact = prefix + stamp(marker, "00:00:04.999999999")
+        self.assertEqual(upload_marker(exact, job, CONTRACT)[0], 91)
+        with self.assertRaisesRegex(ValueError, "outside reviewed"):
+            upload_marker(prefix + stamp(marker, "00:00:05"), job, CONTRACT)
+        for malformed in (b"\xef\xbb\xbf" + exact, exact + b"\xef\xbb\xbf" + stamp(marker),
+                          exact + stamp("message\ufeffhidden", "00:00:05")):
+            with self.assertRaisesRegex(ValueError, "record timestamp"):
+                upload_marker(malformed, job, CONTRACT)
+        # An explicitly fractional REST bound remains exact, even .000Z.
+        job["steps"][3]["completed_at"] = "2027-01-01T00:00:04.000Z"
+        with self.assertRaisesRegex(ValueError, "outside reviewed"):
+            upload_marker(exact, job, CONTRACT)
+
     def test_malformed_or_unframed_duplicate_cannot_be_ignored(self):
         _, _, job, _, raw, log = mode_fixture()
         marker = "Atlas qualification artifact ID 91 SHA-256 " + hashlib.sha256(raw).hexdigest()

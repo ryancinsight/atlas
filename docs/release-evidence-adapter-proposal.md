@@ -76,3 +76,19 @@ this adapter. Future hosted tests must exercise ordinary push, rerun, newer red,
 official upload/download bytes and release-tag event, prove no token/upload on
 missing/changed evidence, and verify actual ZIP dialect. No native test or real
 publication receipt claimed.
+
+## First actual synthetic fixture observation
+
+The first hosted PR fixture (run 53075807548 attempt 1; producer
+164353794247 successful; verifier 164354655575 failed) proved that the
+official raw job log starts with one UTF-8 BOM. It also reports REST step
+timestamps at whole-second resolution while the group and marker occur
+within that second at nanosecond precision. Accept a BOM only at byte zero,
+and treat a whole-second completed_at as the upper inclusive second bucket
+(next second excluded); any explicit fractional boundary remains exact.
+The actual marker ID 18375527472 and ZIP SHA-256
+873ea4041c9dab19e4fd448f39ef8b99cfc1e358145789802ef1e33f16202972
+match the unexpired official artifact metadata and downloaded 568-byte ZIP.
+The original strict ZIP parser accepted its two signed-descriptor entries.
+This is partial synthetic evidence only, not a successful enclosing fixture,
+native qualification, historical admission, or production release approval.

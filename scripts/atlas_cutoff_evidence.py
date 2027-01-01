@@ -68,6 +68,10 @@ def upload_marker(log, job, contract):
     require(all(s["status"] == "completed" and s["conclusion"] == "success" for s in (upload, marker_step)),
             "upload and marker steps did not succeed")
     start, end = step_instant(marker_step["started_at"]), step_instant(marker_step["completed_at"])
+    # Official REST step boundaries are reported at whole-second resolution.
+    # That completed_at second is a bucket, not a zero-nanosecond cutoff.
+    # Preserve exact comparisons whenever a fractional boundary is supplied.
+    coarse_end = "." not in marker_step["completed_at"]
     require(step_instant(upload["completed_at"]) <= start <= end, "invalid official upload step times")
     group = b"##[group]" + contract.group.encode("ascii")
     groups = 0
@@ -76,7 +80,14 @@ def upload_marker(log, job, contract):
     opened = False
     output = False
     previous = None
-    for line in BytesIO(log):
+    records = BytesIO(log)
+    # The official job-log endpoint may emit a single initial UTF-8 BOM.
+    # No interior BOM, unframed continuation, or duplicate marker is accepted.
+    bom = b"\xef\xbb\xbf"
+    offset = len(bom) if log.startswith(bom) else 0
+    require(log.find(bom, offset) == -1, "invalid authenticated log record timestamp (embedded BOM)")
+    records.seek(offset)
+    for line in records:
         record = line.removesuffix(b"\n").removesuffix(b"\r")
         if not record:
             continue
@@ -88,7 +99,8 @@ def upload_marker(log, job, contract):
         current = instant(time)
         require(previous is None or previous <= current, "nonchronological authenticated log")
         previous = current
-        valid_time = start <= current <= end
+        valid_time = start <= current and (
+            current <= end or (coarse_end and current[0] == end[0]))
         if message == group:
             require(valid_time and not opened, "upload marker group outside reviewed step")
             groups += 1
