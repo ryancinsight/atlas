@@ -139,26 +139,33 @@ def verify_native_evidence(target, qualification, run, jobs, contracts, domain, 
             and type(contracts) is tuple and all(type(c) is JobEvidence for c in contracts)
             and len(contracts) == len(jobs) and {c.name for c in contracts} == {j["name"] for j in jobs}
             and download is not None, "missing reviewed evidence adapter contracts")
-    root = f"repos/{target.repository}/actions"
     receipts = []
     evidence = hashlib.sha256()
     for job in sorted(jobs, key=lambda j: j["id"]):
         contract = next(c for c in contracts if c.name == job["name"])
-        # Official exact job log endpoint (not run-level logs, not an artifact
-        # self-reported ID). No user-controlled URL or redirect destination.
-        log = read(f"{root}/jobs/{job['id']}/logs", raw_log=True)
-        identifier, marker_digest = upload_marker(log, job, contract)
-        metadata = read_json(read, f"{root}/artifacts/{identifier}")
-        seal_artifact(target, run, job, identifier, marker_digest, metadata)
-        raw = download(f"{root}/artifacts/{identifier}/zip")
-        artifact = verify_artifact_bytes(target, run, job, identifier, marker_digest, metadata, raw)
-        files = raw_files(raw, target, run, job, contract)
-        domain_digest = domain(target, qualification, run, job, files)
-        require(isinstance(domain_digest, str) and HEX64.fullmatch(domain_digest),
-                "native domain evidence unavailable")
+        artifact, domain_digest, log_digest = verify_job_evidence(
+            target, qualification, run, job, contract, domain, read, download)
         evidence.update(bytes.fromhex(domain_digest))
         evidence.update(bytes.fromhex(artifact.sha256))
-        evidence.update(bytes.fromhex(digest(log)))
+        evidence.update(bytes.fromhex(log_digest))
         receipts.append(artifact)
     require(len({a.id for a in receipts}) == len(receipts), "duplicate exact job artifact")
     return Evidence(evidence.hexdigest(), tuple(receipts))
+
+
+def verify_job_evidence(target, qualification, run, job, contract, domain, read, download):
+    """Shared per-job primitive; caller authenticates exact run/job first."""
+    root = f"repos/{target.repository}/actions"
+    # Official exact job log endpoint (not run-level logs, not an artifact
+    # self-reported ID). No user-controlled URL or redirect destination.
+    log = read(f"{root}/jobs/{job['id']}/logs", raw_log=True)
+    identifier, marker_digest = upload_marker(log, job, contract)
+    metadata = read_json(read, f"{root}/artifacts/{identifier}")
+    seal_artifact(target, run, job, identifier, marker_digest, metadata)
+    raw = download(f"{root}/artifacts/{identifier}/zip")
+    artifact = verify_artifact_bytes(target, run, job, identifier, marker_digest, metadata, raw)
+    files = raw_files(raw, target, run, job, contract)
+    domain_digest = domain(target, qualification, run, job, files)
+    require(isinstance(domain_digest, str) and HEX64.fullmatch(domain_digest),
+            "native domain evidence unavailable")
+    return artifact, domain_digest, digest(log)
