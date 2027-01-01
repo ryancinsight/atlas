@@ -73,7 +73,7 @@ class ReviewBudgetStepTestCase(unittest.TestCase):
                               env=self.env | {"BASE_SHA": base, "HEAD_SHA": head, "LABELS": labels})
 
     def test_a_transform_commit_counts_unless_the_pull_request_carries_the_label(self) -> None:
-        files = [{"gen.rs": lines(450, "g")}, {"gen.rs": lines(350, "g")}]
+        files = [{f"gen{i}.rs": lines(350, f"g{i}") for i in range(6)}, {"gen0.rs": lines(300, "g0")}]
         messages = ["t\n\nTransform: gen", "trim"]
         results = [self.step(labels, files, messages).returncode for labels in ("", "docs", "docs,judge-required")]
         self.assertEqual(results, [1, 1, 0])
