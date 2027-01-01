@@ -2,7 +2,7 @@
 
 ## Migration token coverage
 
-On the same two-token probe Kwavers 588074a5 reported zero and Helios b87a8ec8 reported two. The [shared policy](tools/xtask-policy/README.md) yields two in both trials. Five clean reports match their original bytes after removing a misleading Kwavers example alias. Pin adoption remains open.
+On the same two-token probe Kwavers 588074a5 reported zero and Helios b87a8ec8 reported two. The [shared policy](tools/xtask-policy/README.md) yields two in both trials. Five clean reports match their original bytes after removing a misleading Kwavers example alias. The shared fixture reserves a directory before writing it. Both affected suites passed 100 parallel repetitions after a timestamp collision in Kwavers. Pin adoption remains open.
 
 ## Pin verification deadlines
 

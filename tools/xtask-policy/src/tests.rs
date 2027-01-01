@@ -1,4 +1,5 @@
 mod burn;
+mod fixture;
 mod legacy;
 
 use burn::{burn_source_reference_count, BURN_MANIFEST_DEPS};

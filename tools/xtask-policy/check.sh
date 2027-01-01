@@ -16,3 +16,6 @@ done
 for member in "$2" "$3"; do
     cmp "$src/burn.rs" "$member/xtask/src/migration_audit/burn.rs"
 done
+for member in "$1" "$2"; do
+    cmp "$src/fixture.rs" "$member/xtask/src/migration_audit/fixture.rs"
+done
