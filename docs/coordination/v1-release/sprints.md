@@ -72,6 +72,7 @@ rejecting the runtime-only candidates under the public-scope policy.
 
 ## v0.2.x · Freeze the first provider contracts
 
+- [x] [minor] **v0.2.0** Verify the [within-member identity report](../../../gap_audit.md#within-member-package-identities) against the pinned locks before attributing duplicate dependencies to a consumer.
 - [ ] **v0.2.0** Complete WP-003/004 semantic mapping and provider decisions for the [first consumer slice](../../parity/execution.md#wp-003004-first-consumer-slice).
 - [ ] **v0.2.1** Qualify Eunomia subnormal integer powers and scalar layout at the Rust floor (F01).
 - [ ] **v0.2.2** Qualify Aequitas native dimension algebra and affine boundary conversions (F02).
