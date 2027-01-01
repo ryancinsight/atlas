@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- [patch] Share read-only book figure and manifest checks between CFDrs and Helios.
+
 - [patch] Centralize [xtask migration rules](tools/xtask-policy/README.md) for CFDrs, Helios and Kwavers.
 
 - [arch] Register Kleio for relational records and admit its transactional profile. An Atlas reference compares every answer with a model of a keyed table and with SQLite, kills a writer inside a transaction, cuts a commit short in the log, and checks the dependency boundary. [ADR 0078](docs/adr/0078-kleio-relational-storage-admission.md)

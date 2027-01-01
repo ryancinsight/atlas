@@ -9,7 +9,7 @@ a new package. They add no public API or simulation dependency.
 
 For [#953](https://github.com/ryancinsight/atlas/issues/953), update the
 canonical files here first. From the Atlas root with clean member worktrees,
-propagate a reviewed change and check all seven snapshots.
+propagate a reviewed change and check all eight snapshots.
 
 ```sh
 for member in CFDrs helios kwavers; do
@@ -18,8 +18,9 @@ done
 for member in helios kwavers; do
     cp tools/xtask-policy/src/burn.rs "repos/$member/xtask/src/migration_audit/"
 done
-for member in CFDrs kwavers; do
-    cp tools/xtask-policy/src/fixture.rs "repos/$member/xtask/src/migration_audit/"
+cp tools/xtask-policy/src/fixture.rs repos/kwavers/xtask/src/migration_audit/
+for member in CFDrs helios; do
+    cp tools/xtask-policy/src/fixture.rs "repos/$member/xtask/src/"
 done
 RUSTUP_TOOLCHAIN=1.97.0 sh tools/xtask-policy/check.sh repos/CFDrs repos/kwavers repos/helios
 ```
@@ -41,6 +42,6 @@ with one specialization per caller. CFDrs counts them. Kwavers and Helios
 exclude them. Burn occurrences use the union of the two inventories.
 Directory traversal, crate reporting and approved paths remain local.
 
-The test-only fixture module uses exclusive directory creation for CFDrs
-and Kwavers. Retry only an occupied name. Parallel tests can otherwise
+The test-only fixture module uses exclusive directory creation in all three
+worktrees. Retry only an occupied name. Parallel tests can otherwise
 delete a peer's manifest when both read the same system time.
