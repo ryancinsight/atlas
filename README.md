@@ -1185,7 +1185,7 @@ member and a hand-rolled copy is the duplication defect. GitHub forbids
 | --- | --- | --- |
 | `lockfile-guard.yml` | `Cargo.lock` resolves under `--locked` outside the stack overlay, with first-party git sources intact | `manifest-path`, `rust-toolchain` |
 | `adr-index-guard.yml` | `docs/adr/README.md` matches the one generator, `scripts/adr-index.py`; `strict: true` also requires the canonical `# ADR NNNN: Title` heading and heading/filename number agreement | `directory` (default `docs/adr`), `strict` |
-| `semver-gate.yml` | `cargo-semver-checks` over the published surface; the release gate fails a break under a non-major bump, the informational twin reports | `package`, `manifest-path`, `rust-toolchain`, `rustdoc-toolchain` |
+| `semver-gate.yml` | `cargo-semver-checks` over the published surface; the release gate fails a break under a non-major bump, the informational twin reports. The PR and `locked-registry` modes isolate Cargo output by comparison side and verify rustdoc versions against manifest metadata | `package`, `manifest-path`, `rust-toolchain`, `rustdoc-toolchain` |
 | `book-pages.yml` | mdBook build with `mdbook test`, Pages artifact and deploy | book path and Pages inputs |
 | `artifact-budget.yml` | PM boards (`backlog.md`, `checklist.md`, `gap_audit.md`, resolved by canonical name whatever case a member spells them -- four track `CHECKLIST.md`) within their line budget and tracked images within their byte budget, ratchet-to-budget against the PR base: an over-budget board may not grow, an oversized image may not be added or touched | `line-budget` (default 1000), `image-budget-bytes` (default 204800) |
 | `crates-publish.yml` | dependency-ordered `cargo publish` through OIDC trusted publishing | release inputs |
@@ -1318,6 +1318,10 @@ new book joins that gate automatically through the repository glob in the same
 change that creates it.
 
 ## Publication
+
+For a trusted local crate, [rehearse its integration tests](docs/local-archive-tests.md)
+with isolated Cargo outputs and a reviewed list of expected tests before
+using the result as local evidence.
 
 Where a package has an external audience it publishes a crate to crates.io, and
 a wheel to PyPI when it carries a PyO3 binding surface. Ten packages have a

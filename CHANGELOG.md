@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- [patch] Local archive rehearsals can now check the revision, digest and
+  executed test names with fresh Cargo build outputs for every run
+  ([#1042](https://github.com/ryancinsight/atlas/issues/1042)).
+
 - [patch] Centralize [xtask migration rules](tools/xtask-policy/README.md) for CFDrs, Helios and Kwavers.
 
 - [minor] Atlas 0.2.0 adds `--within-member` to the stack lockfile audit. Report same-version source splits and show only affected members ([#1030](https://github.com/ryancinsight/atlas/issues/1030)).
@@ -10,11 +14,15 @@
 
 - [patch] Plan the move of Kwavers, CFDrs and the rest of the stack onto shared owners. The new [consolidation plan](docs/coordination/v1-release/consolidation-plan.md) gives each shared component one owner, lists the copies that move onto it and the 39 gaps owners fill first, orders the releases from one provider cohort (one Moirai line, 0.14 for most Moirai crates, Aequitas 0.12, Eunomia 0.13.6 and one Leto line) up to each consumer, and adds eight roadmap patches and decision 11, adopted on 2026-12-20: activation op types and scalar math in Leto, device kernels in Hephaestus. [ADR 0077](docs/adr/0077-rendering-and-presentation-ownership.md), accepted the same day, records rendering and presentation ownership: Métis takes Moirai's window, webview and DOM code, Moirai exposes a UI-thread wake hook, and Hephaestus owns render pipelines and browser WebGPU.
 
+- [patch] Atlas v0.1.11 isolates Cargo intermediates across SemVer comparison sides and rejects rustdoc versions that disagree with manifest metadata in the PR and `locked-registry` modes ([#1045](https://github.com/ryancinsight/atlas/issues/1045)).
+
 - [patch] Hold a version-change publish that moves a normal dependency to another Cargo compatibility line inside its own. Mnemosyne published mnemosyne-backend 0.6.1 on 2026-12-17 as a patch to 0.6.0 while moving `mnemosyne-memory-core` from `^0.3.0` to `^0.4.0`, so every graph that also resolved mnemosyne-arena 0.8 saw two `MemoryBackend` traits (E0277); cargo-semver-checks compares the crate's own API and passed it. The plan step now compares each pending version's normal dependencies, optional and target-specific ones included and matched by registry name across renames, with the newest unyanked release in its compatibility line, read from the same index records, and fails naming the dependency, both requirements and the predecessor. A dependency whose requirements bind the same versions on both sides passes unchanged, whatever they bind; a changed one is compared on the line cargo resolves it to, that of the highest version it admits (`>=0.3, <0.5` and `^0.4` both resolve to 0.4), and fails closed when it has no highest line (`>=1.2`, `*`, `<0.1`). Narrowing within a line passes. The breaking-changelog hold reads the same unyanked predecessor. The requirement parser is the bump guard's, now shared with the planner.
 
 - [patch] Cut two of the slowest fast-suite tests. The source check that every `mkdtemp` fixture removes its tree walked every class once for every function and re-walked each scope on every round of its fixed point; it now walks each once, finding the same fixtures, and drops from about 43 s to under 5 s. The secret-scan streaming test builds an 8.8 MB patch instead of 24 MB, still over twice its 4 MB memory bound, so a scan that holds the patch whole still fails. Refs [#950](https://github.com/ryancinsight/atlas/issues/950).
 
 - [patch] Read a changelog heading that says Unreleased as this release's only when it names this version or no version at all. Moirai's workspace changelog still headed its shipped 0.11.0 notes `## [0.11.0] - Unreleased`, so their `### Breaking` entry would have held the compatible 0.12.1 cohort; a heading such as `## moirai-http 0.12.6 — Unreleased` now counts only for 0.12.6.
+
+- [patch] Atlas v0.1.12 derives the native dependency test's target predicates from the pinned Rust compiler so ARM hosts exercise the same four feature policies as x86 hosts ([#1046](https://github.com/ryancinsight/atlas/issues/1046)).
 
 - [patch] Pass the SemVer gates when every reported removal is a re-export of an item that another library of the candidate's Cargo workspace defines, which cargo-semver-checks does not follow; each path must still resolve in the candidate's rustdoc JSON (formats 57 to 61), with rustc's shadowing of glob imports, through public, non-hidden re-exports, to an item of the same kind, and the gate prints each accepted path with its target. A re-export of std or any crate outside the workspace still fails, and the moved item's own API is checked only by its crate's release gate. Moirai's moirai-async 0.12.1, which moved `sync::oneshot` into moirai-utils and re-exported it, failed the release gate this way.
 

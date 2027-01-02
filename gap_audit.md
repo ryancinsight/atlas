@@ -1,5 +1,17 @@
 # atlas — cross-repository integration gap audit
 
+## Local package test identity (#1042)
+
+Two Gaia Mesh 0.18.1 archives shared a target directory. The second contained
+seven tests, yet Cargo ran the first binary with six. The candidate archive from
+[gaia #502](https://github.com/ryancinsight/gaia/pull/502/commits/a60c7777c1a0a0b2a79bdf39c1893b04ae17cfaa) passes all seven with isolated target and build directories.
+The local [rehearsal](docs/local-archive-tests.md) checks names as well as
+counts. The nested Kwavers Solver 8.0.2 archive from
+[kwavers #2368](https://github.com/ryancinsight/kwavers/pull/2368/commits/f2c0bc3c0c0aaa450652cebaec5877c8c5414446) also passes
+all five expected face-measurement tests. Existing receipt verification already uses private outputs and
+compares committed sources. Release authorization and registry consumer
+checks remain separate.
+
 ## Migration token coverage
 
 On the same two-token probe Kwavers 588074a5 reported zero and Helios b87a8ec8 reported two. The [shared policy](tools/xtask-policy/README.md) yields two in both trials. Five clean reports match their original bytes after removing a misleading Kwavers example alias. The shared fixture reserves a directory before writing it. Both affected suites passed 100 parallel repetitions after a timestamp collision in Kwavers. Pin adoption remains open.
@@ -16,9 +28,21 @@ Local verification on the candidate compiles Aequitas at `5615ccfd9f3df95f34df4e
 
 Five interleaved cold-target runs per revision on Apple silicon produce identical compile reports. The median wall time is 2.41 seconds on the base and 2.37 seconds on the candidate. Median maximum resident size is about 302 MiB on both. Git Trace2 shows three snapshot commands after the repair, down from four.
 
+## Native SemVer dependency selection
+
+On aarch64-apple-darwin at cf6af620 the default case expects a provider whose Cargo dependency and Rust call are both conditional on x86_64. Cargo correctly omits it. The [#1046](https://github.com/ryancinsight/atlas/issues/1046) fixture now asks the checker toolchain for its host and that host's target_arch. The provider and excluded dependency have complementary predicates. The optional provider remains independent of the architecture and follows feature selection. The production dependency collector is unchanged.
+
 ## Current release dependency review — 2026-12-02
 
 The [Atlas v1 release coordination plan](docs/coordination/v1-release/README.md) audits all 29 current member gitlinks, including Electra, and assigns package-level handoffs, [patch sprints through v0.9.9](docs/coordination/v1-release/sprints.md), and final acceptance. The earlier release review below records its original scope and evidence. Use [the active Atlas checklist](backlog/atlas-stable-stack-001.md) for the new coordination work.
+
+## SemVer output isolation
+
+[Atlas #1045](https://github.com/ryancinsight/atlas/issues/1045) tracks a false baseline pass and an incorrect API version pair with reused Cargo outputs. The PR checker on cf6af620 separately names its final targets but writes intermediates to an inherited build directory. It also accepts a changed manifest after metadata collection. Its same-version API verdicts were correct in the reproduction.
+
+Atlas v0.1.11 binds both outputs to each comparison side in the shared rustdoc builder. The pinned JSON header gives the version without loading the item graph. Other layouts use the JSON parser. A version match cannot identify distinct commits of the same version, so isolation is required independently.
+
+The local PR fixture detects removal in one direction and accepts addition in reverse. The strict PR run compares Hermes Core 0.13.1 to 0.13.2 under the pre-1.0 minor policy with 202 checks passed and 58 skipped. The `locked-registry` run verifies Hermes Core 0.13.0 against 0.13.2 with 229 patch checks passed and 31 skipped. The native checker and ad hoc archive builds outside this helper need separate evidence.
 
 ## Incremental releases toward the first stable stack
 
