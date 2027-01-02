@@ -79,7 +79,6 @@ _DIFF = (
 )
 _MOVED = ("--color=always", "--color-moved=zebra", "--color-moved-ws=allow-indentation-change")
 _SGR = re.compile(rb"\x1b\[([0-9;]*)m")
-_OBJECT_ID = re.compile(rb"\b[0-9a-f]{40}(?:[0-9a-f]{24})?\b")
 
 
 # A hook inherits GIT_DIR, GIT_INDEX_FILE and the pushing git's -c settings; none may steer a count.
@@ -157,7 +156,9 @@ def _per_path(root: Path, bare: Path, revs: tuple[str, ...], parents: int) -> di
     raw = _git(root, *_DIFF, *merge, "--raw", "-z", *revs).split(b"\0")
     paths, kinds = raw[1:-1:2], raw[0:-1:2]
     # A partial clone fetches a blob when first read, which the empty repository below cannot.
-    wanted = {oid for oid in _OBJECT_ID.findall(b" ".join(kinds)) if oid.strip(b"0")}
+    # Gitlinks (mode 160000) name commits in member repositories, which no fetch from here supplies.
+    wanted = {oid for f in (kind.lstrip(b":").split() for kind in kinds)
+              for mode, oid in zip(f[:len(f) // 2], f[len(f) // 2:-1]) if mode != b"160000" and oid.strip(b"0")}
     subprocess.run(["git", "-C", str(root), "cat-file", "--batch"], input=b"\n".join(sorted(wanted)) + b"\n",
                    stdout=subprocess.DEVNULL, check=True, env=_ENV)
     if parents > 1:  # a combined diff keeps no file order worth trusting: one diff per path
