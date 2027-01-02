@@ -126,6 +126,13 @@ def _registry_versions(lockfile: Path) -> dict[str, str]:
     versions = {}
     for name in REGISTRY_PACKAGES:
         entries = [package for package in packages if package.get("name") == name]
+        # Eunomia supports builds without derive. Aequitas can use only the
+        # scalar traits. A referenced or present macro must still be locked.
+        if name == "eunomia-derive" and not entries and not any(
+            str(dep).split(" ", 1)[0] == name
+            for package in packages for dep in package.get("dependencies", [])
+        ):
+            continue
         if len(entries) != 1:
             raise MeasurementError(f"Cargo.lock has {len(entries)} entries for {name}, expected one")
         entry = entries[0]
@@ -214,7 +221,7 @@ def _compile_registry(
         cargo + ["metadata", "--format-version", "1"] + locked,
         consumer, environment,
     )
-    for name, package in _selected_packages(metadata, REGISTRY_PACKAGES).items():
+    for name, package in _selected_packages(metadata, tuple(versions)).items():
         if package.get("version") != versions[name] or package.get("source") != CRATES_IO:
             raise MeasurementError(f"Cargo did not select locked crates.io {name}@{versions[name]}")
     provider_labels = ", ".join(f"{name}@{version}" for name, version in versions.items())

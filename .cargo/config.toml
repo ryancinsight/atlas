@@ -152,23 +152,9 @@ strip = "symbols"
 
 [patch."https://github.com/ryancinsight/apollo"]
 apollo-dctdst-core = { path = "repos/apollo/crates/apollo-dctdst-core" }
-apollo-fft = { path = "repos/apollo/crates/apollo-fft" }
 
 [patch."https://github.com/ryancinsight/apollo.git"]
 apollo-dctdst-core = { path = "repos/apollo/crates/apollo-dctdst-core" }
-apollo-fft = { path = "repos/apollo/crates/apollo-fft" }
-
-[patch."https://github.com/ryancinsight/Coeus"]
-coeus-autograd = { path = "repos/coeus/crates/coeus-autograd" }
-coeus-core = { path = "repos/coeus/crates/coeus-core" }
-coeus-ops = { path = "repos/coeus/crates/coeus-ops" }
-coeus-tensor = { path = "repos/coeus/crates/coeus-tensor" }
-
-[patch."https://github.com/ryancinsight/Coeus.git"]
-coeus-autograd = { path = "repos/coeus/crates/coeus-autograd" }
-coeus-core = { path = "repos/coeus/crates/coeus-core" }
-coeus-ops = { path = "repos/coeus/crates/coeus-ops" }
-coeus-tensor = { path = "repos/coeus/crates/coeus-tensor" }
 
 [patch."https://github.com/ryancinsight/consus"]
 consus-compression = { path = "repos/consus/crates/consus-compression" }
@@ -197,12 +183,6 @@ hephaestus-wgpu = { path = "repos/hephaestus/crates/hephaestus-wgpu" }
 [patch."https://github.com/ryancinsight/hephaestus.git"]
 hephaestus-core = { path = "repos/hephaestus/crates/hephaestus-core" }
 hephaestus-wgpu = { path = "repos/hephaestus/crates/hephaestus-wgpu" }
-
-[patch."https://github.com/ryancinsight/hermes"]
-hermes-simd = { path = "repos/hermes/crates/hermes-simd" }
-
-[patch."https://github.com/ryancinsight/hermes.git"]
-hermes-simd = { path = "repos/hermes/crates/hermes-simd" }
 
 [patch."https://github.com/ryancinsight/horae"]
 horae-civil-time = { path = "repos/horae/crates/horae-civil-time" }
